@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import androidx.car.app.CarContext
-import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.PaneTemplate
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.testing.TestCarContext
 import androidx.car.app.versioning.CarAppApiLevels
@@ -29,15 +29,16 @@ import java.io.File
 class CarClusterTest {
     private val app: HejjeApp get() = ApplicationProvider.getApplicationContext()
 
-    @Test fun dashboardTemplateHasNoSavedPlacesOrActions() {
+    @Test fun dashboardTemplateUsesItsPanelForTripMetrics() {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         val car = TestCarContext.createCarContext(app).apply {
             CarContext::class.java.getDeclaredField("mCarAppApiLevel").apply { isAccessible = true }
                 .setInt(this, CarAppApiLevels.LEVEL_7)
         }
         val template = ClusterScreen(car).onGetTemplate() as MapWithContentTemplate
-        val content = template.contentTemplate as ListTemplate
-        assertTrue(content.singleList!!.items.isEmpty())
+        val content = template.contentTemplate as PaneTemplate
+        assertEquals(listOf("Driving time", "TRIP", "Elevation"), content.pane.rows.map { it.title.toString() })
+        assertTrue(content.pane.rows.all { it.texts.single().toString() == "–" })
         assertEquals(null, template.actionStrip)
     }
 
@@ -67,17 +68,15 @@ class CarClusterTest {
             val speed = history.last()
             return CarFrame(
                 turn = heading, heading = headingLabel(heading), trace = trace.state.value, here = sim.points.last(),
-                odometer = if (startOfDrive) .7f else 124.7f,
-                distanceUnit = "KM", elapsed = if (startOfDrive) "1:24" else "1:18:42", timeLabel = "DRIVING TIME",
-                tripLabel = "TRIP", dark = dark, speed = speed / 3.6f, speedText = "$speed km/h",
-                speedLabel = "SPEED OVER TIME", elevation = "428 m", elapsedSeconds = end,
+                dark = dark, speed = speed / 3.6f, speedText = "$speed km/h",
+                speedLabel = "SPEED OVER TIME", elapsedSeconds = end,
                 speedSamples = history.mapIndexed { index, kmh -> SpeedSample(index * end / history.lastIndex, kmh / 3.6f) },
             )
         }
 
         fun capture(name: String, frame: CarFrame) {
             val bitmap = Bitmap.createBitmap(1280, 600, Bitmap.Config.ARGB_8888)
-            renderer.draw(Canvas(bitmap), 1280, 600, Rect(0, 0, 1280, 600), 1.5f, frame)
+            renderer.draw(Canvas(bitmap), 1280, 600, Rect(620, 0, 1280, 600), 1.5f, frame)
             File(dir, "auto-cluster-$name.png").outputStream().use {
                 assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
