@@ -109,9 +109,13 @@ class TripRepository(private val db: HejjeDb) {
         val before = bundle(id) ?: return null
         val (a, b) = TripEditor.split(segments(id), at)
         if (a.isEmpty() || b.isEmpty()) return null
-        save(before.trip, before.trip.uuid, a)
-        val newId = save(null, UUID.randomUUID().toString(), b)
-        before.tagIds.forEach { dao.addTripTag(TripTagEntity(newId, it)) }
+        // All or nothing: a split cut short must not leave the first half saved and the second lost.
+        val newId = db.withTransaction {
+            save(before.trip, before.trip.uuid, a)
+            save(null, UUID.randomUUID().toString(), b).also { id ->
+                before.tagIds.forEach { dao.addTripTag(TripTagEntity(id, it)) }
+            }
+        }
         return Undo(listOf(before), listOf(newId))
     }
 
@@ -122,9 +126,11 @@ class TripRepository(private val db: HejjeDb) {
         val (first, second) = if (a.trip.startTime <= b.trip.startTime) a to b else b to a
         val merged = TripEditor.merge(segments(first.trip.id), segments(second.trip.id))
         val note = listOf(first.trip.note, second.trip.note).filter { it.isNotBlank() }.joinToString("\n")
-        save(first.trip.copy(note = note, endPlace = second.trip.endPlace, endLat = second.trip.endLat, endLon = second.trip.endLon), first.trip.uuid, merged)
-        second.tagIds.forEach { dao.addTripTag(TripTagEntity(first.trip.id, it)) }
-        dao.delete(second.trip.id)
+        db.withTransaction {
+            save(first.trip.copy(note = note, endPlace = second.trip.endPlace, endLat = second.trip.endLat, endLon = second.trip.endLon), first.trip.uuid, merged)
+            second.tagIds.forEach { dao.addTripTag(TripTagEntity(first.trip.id, it)) }
+            dao.delete(second.trip.id)
+        }
         return Undo(listOf(a, b))
     }
 
@@ -147,10 +153,10 @@ class TripRepository(private val db: HejjeDb) {
         }
     }
 
+    /** The trips just before and after this one, in start time order. */
     suspend fun neighbours(id: Long): Pair<TripEntity?, TripEntity?> {
-        val all = dao.all()
-        val i = all.indexOfFirst { it.id == id }
-        return if (i < 0) null to null else all.getOrNull(i - 1) to all.getOrNull(i + 1)
+        val trip = dao.trip(id) ?: return null to null
+        return dao.before(trip.startTime, trip.id) to dao.after(trip.startTime, trip.id)
     }
 
     suspend fun setNote(id: Long, note: String) {

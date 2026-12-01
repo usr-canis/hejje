@@ -8,6 +8,7 @@ import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 /**
  * Crash-safe store for incoming GPS fixes.
@@ -23,6 +24,7 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
     private var out: DataOutputStream? = null
     private var file: FileOutputStream? = null
     private var sinceSync = 0
+    private val syncer = Executors.newSingleThreadExecutor { r -> Thread(r, "hejje-journal").apply { isDaemon = true } }
 
     init {
         dir.mkdirs()
@@ -42,7 +44,8 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
                 flush()
             }
             if (++sinceSync >= SYNC_EVERY) {
-                file?.fd?.sync()
+                // Forcing the journal to storage can take a while; fixes arrive on the main thread.
+                file?.let { f -> syncer.execute { runCatching { f.fd.sync() } } }
                 sinceSync = 0
             }
         } catch (_: Exception) {

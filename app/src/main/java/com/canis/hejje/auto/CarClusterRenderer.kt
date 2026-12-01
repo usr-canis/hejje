@@ -46,10 +46,30 @@ internal class CarClusterRenderer(context: Context) {
     private var measurer: TextMeasurer? = null
     private var measurerDensity = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    private val ring = RectF()
+
+    // The speed ring's colours depend only on where the dial sits and the theme: built once per change, not per frame.
+    private var shader: SweepGradient? = null
+    private var shaderX = Float.NaN
+    private var shaderY = Float.NaN
+    private var shaderDark: Boolean? = null
+
+    private fun speedShader(x: Float, y: Float, dark: Boolean): SweepGradient {
+        shader?.takeIf { x == shaderX && y == shaderY && dark == shaderDark }?.let { return it }
+        val ramp = (if (dark) DarkPalette else LightPalette).speedRamp
+        val colors = (ramp + listOf(ramp.last(), ramp.first(), ramp.first())).map { it.toArgb() }.toIntArray()
+        return SweepGradient(x, y, colors, floatArrayOf(0f, .1875f, .375f, .5625f, .75f, .96f, .98f, 1f)).also {
+            it.setLocalMatrix(android.graphics.Matrix().apply { setRotate(135f, x, y) })
+            shader = it
+            shaderX = x
+            shaderY = y
+            shaderDark = dark
+        }
+    }
 
     fun draw(canvas: Canvas, width: Int, height: Int, visible: Rect, density: Float, f: CarFrame) {
         val dash = if (f.dark) DarkDash else LightDash
-        val palette = if (f.dark) DarkPalette else LightPalette
         val m = measurer?.takeIf { measurerDensity == density }
             ?: TextMeasurer(fonts, Density(density), LayoutDirection.Ltr, cacheSize = 32).also {
                 measurer = it
@@ -72,7 +92,7 @@ internal class CarClusterRenderer(context: Context) {
             drawRect(Brush.verticalGradient(listOf(dash.panelTop, dash.panelBottom)))
             compass(dash, cc, r * .88f, f.turn, f.trace, f.here, m)
         }
-        val ring = RectF(cc.x - r, cc.y - r, cc.x + r, cc.y + r)
+        ring.set(cc.x - r, cc.y - r, cc.x + r, cc.y + r)
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
@@ -82,12 +102,7 @@ internal class CarClusterRenderer(context: Context) {
         canvas.drawArc(ring, 135f, 270f, false, paint)
         if (f.speed.isFinite() && f.speed > 0f) {
             val fraction = (f.speed * 3.6f / 120f).coerceIn(0f, 1f)
-            val stops = palette.speedRamp + listOf(palette.speedRamp.last(), palette.speedRamp.first(), palette.speedRamp.first())
-            val colors = stops.map { it.toArgb() }.toIntArray()
-            val shader = SweepGradient(cc.x, cc.y, colors, floatArrayOf(0f, .1875f, .375f, .5625f, .75f, .96f, .98f, 1f))
-            val rotation = android.graphics.Matrix().apply { setRotate(135f, cc.x, cc.y) }
-            shader.setLocalMatrix(rotation)
-            paint.shader = shader
+            paint.shader = speedShader(cc.x, cc.y, f.dark)
             canvas.drawArc(ring, 135f, 270f * fraction, false, paint)
         }
 
@@ -97,7 +112,7 @@ internal class CarClusterRenderer(context: Context) {
             paint.color = dash.text.toArgb()
             paint.textSize = d * .085f / .72f
             paint.letterSpacing = .06f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            paint.typeface = bold
             paint.fontFeatureSettings = "tnum"
             paint.textAlign = Paint.Align.CENTER
             canvas.drawText(f.heading, cc.x, top + d * blockHeight, paint)

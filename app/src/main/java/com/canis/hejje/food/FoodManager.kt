@@ -191,8 +191,11 @@ class FoodManager(
 
     // ---- While driving --------------------------------------------------------------------
 
-    private var tracks: List<TripTrack>? = null
+    @Volatile private var tracks: List<TripTrack>? = null
     private var loading = false
+
+    /** Counts drives, so trips loaded for one that has ended are not kept for the next. */
+    @Volatile private var drive = 0
     private var driveStart: RawPoint? = null
     private val announced = HashSet<Long>()
     private val approach = HashMap<Long, Double>()
@@ -230,6 +233,7 @@ class FoodManager(
     }
 
     private fun endDrive() {
+        drive++
         tracks = null; loading = false; driveStart = null
         announced.clear(); approach.clear(); lastCheck = 0; lastNext = 0
         _next.value = null
@@ -274,7 +278,11 @@ class FoodManager(
     private fun tracksOrLoad(): List<TripTrack>? = tracks ?: run {
         if (!loading) {
             loading = true
-            scope.launch { tracks = runCatching { trips.tracks() }.getOrDefault(emptyList()) }
+            val forDrive = drive
+            scope.launch {
+                val loaded = runCatching { trips.tracks() }.getOrDefault(emptyList())
+                if (drive == forDrive) tracks = loaded
+            }
         }
         null
     }

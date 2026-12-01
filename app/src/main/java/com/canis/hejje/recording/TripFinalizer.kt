@@ -82,12 +82,12 @@ class TripFinalizer(
 
     /** A recording whose end we never saw (crash, power loss): it ends at its last fix. */
     suspend fun finalizeOrphan(session: String) {
-        val first = rawDao.points(session).firstOrNull() ?: return
+        val first = rawDao.firstTime(session) ?: return
         val last = rawDao.lastTime(session) ?: return
-        if (last <= first.t) {
+        if (last <= first) {
             rawDao.delete(session)
             return
         }
-        finalize(session, first.t, last)
+        finalize(session, first, last)
     }
 }

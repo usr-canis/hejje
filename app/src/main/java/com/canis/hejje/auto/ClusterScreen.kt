@@ -72,9 +72,10 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
                     val start = snapshot.live?.startedAt
                     if (start != topStart) {
                         topStart = start
-                        topSpeed = if (start == null) 0f else recordedFixes(start).maxOfOrNull { usable(it.speed) } ?: 0f
+                        // The smoothed speed stored with each fix; raw GPS only for fixes recorded without it.
+                        topSpeed = if (start == null) 0f else recordedFixes(start).maxOfOrNull { usable(it.fSpeed ?: it.speed) } ?: 0f
                     }
-                    snapshot.live?.last?.let { topSpeed = maxOf(topSpeed, usable(it.speed)) }
+                    snapshot.live?.let { carSpeed(it, System.currentTimeMillis()) }?.let { topSpeed = maxOf(topSpeed, it) }
                     now = snapshot
                     wake.trySend(Unit)
                 }
@@ -126,7 +127,7 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         val odometer = live?.let { floor(it.distanceM / if (f.miles) 160.9344 else 100.0).toFloat() / 10f } ?: 0f
         val fix = currentFix(live, time)
         val elevation = fix?.alt?.takeIf { it.isFinite() }?.let(f::height) ?: "–"
-        val speed = fix?.speed?.takeIf { it.isFinite() && it >= 0f }?.let(f::speed) ?: "–"
+        val speed = live?.let { carSpeed(it, time) }?.let(f::speed) ?: "–"
         val top = topSpeed.takeIf { live != null && it > 0f }?.let(f::speed) ?: "–"
         val seconds = live?.let { (time - it.startedAt) / 1000.0 } ?: 0.0
         val average = live?.takeIf { seconds >= 60 && it.distanceM >= 100 }
@@ -149,7 +150,7 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
     }
 
     private fun currentFix(live: LiveState?, time: Long) =
-        live?.last?.takeIf { live.hasFix && time - it.t <= 10_000L }
+        live?.last?.takeIf { live.hasFix && time - it.t <= FIX_FRESH_MS }
 
     fun onCarConfigurationChanged() {
         wake.trySend(Unit)
@@ -207,7 +208,7 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         val area = visible ?: Rect(0, 0, sc.width, sc.height)
         if (area.width() <= 0 || area.height() <= 0) return
         val live = now.live
-        val speed = currentFix(live, time)?.speed?.takeIf { it.isFinite() && it >= 0f }
+        val speed = live?.let { carSpeed(it, time) }
         val frame = CarFrame(
             turn = turn,
             heading = headingLabel(now.trace.heading),
@@ -228,3 +229,12 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         const val FRAME_MS = 33L
     }
 }
+
+private const val FIX_FRESH_MS = 10_000L
+
+/**
+ * The speed the phone shows (GPS and motion sensors combined), or null while there is none to
+ * trust: no recent fix, or GPS lost for too long to estimate one.
+ */
+internal fun carSpeed(live: LiveState, time: Long): Float? =
+    live.speed.takeIf { live.hasFix && !live.gap && time - live.lastFixAt <= FIX_FRESH_MS && it.isFinite() && it >= 0f }

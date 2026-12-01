@@ -13,9 +13,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.domain.DriveSim
+import com.canis.hejje.recording.LiveState
 import com.canis.hejje.recording.LiveTrace
 import com.canis.hejje.ui.trips.headingLabel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +44,17 @@ class CarClusterTest {
         assertEquals(listOf("–", "000.0 km", "–", "–", "–", "–"), tiles.map { it.title.toString() })
         assertEquals(listOf("Driving time", "Trip", "Speed", "Avg speed", "Elevation", "Top speed"), tiles.map { it.text.toString() })
         assertEquals(null, template.actionStrip)
+    }
+
+    @Test fun carSpeed_isThePhonesSmoothedSpeed_andBlankWithoutGps() {
+        val now = 1_000_000L
+        val fix = DriveSim(lat = 13.05, lon = 77.7).drive(2, 20f).points.last().copy(speed = 40f)
+        val live = LiveState(startedAt = 0, manual = false, hasFix = true, lastFixAt = now - 1_000, last = fix, speed = 12f)
+        // The smoothed speed, not the raw GPS one (a 40 m/s glitch here).
+        assertEquals(12f, carSpeed(live, now))
+        assertNull(carSpeed(live.copy(gap = true), now)) // GPS lost too long to estimate a speed
+        assertNull(carSpeed(live.copy(hasFix = false), now))
+        assertNull(carSpeed(live, now + 20_000)) // no fix for 20 s
     }
 
     @Test fun tripCard_odometerReading() {

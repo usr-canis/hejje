@@ -10,6 +10,7 @@ import com.canis.hejje.domain.Totals
 import com.canis.hejje.food.NextStop
 import com.canis.hejje.recording.LiveState
 import com.canis.hejje.recording.TraceState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.time.Duration
@@ -82,7 +84,8 @@ class TripsViewModel(private val container: AppContainer) : ViewModel() {
             week = Totals(week.size, week.sumOf { it.trip.distanceM }, week.sumOf { it.trip.movingMs }, week.sumOf { it.trip.totalMs }),
             settings = settings,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TripsState())
+    }.flowOn(Dispatchers.Default) // filtering and grouping every trip stays off the main thread
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TripsState())
 
     fun selectTag(tag: String?) = filter.update { it.copy(tag = if (it.tag == tag) null else tag) }
 

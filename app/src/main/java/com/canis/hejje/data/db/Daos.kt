@@ -24,8 +24,15 @@ interface TripDao {
     @Query("SELECT * FROM trips ORDER BY endTime DESC LIMIT 1")
     suspend fun latest(): TripEntity?
 
-    @Query("SELECT * FROM trips ORDER BY startTime")
+    @Query("SELECT * FROM trips ORDER BY startTime, id")
     suspend fun all(): List<TripEntity>
+
+    /** The trip ordered just before (startTime, id), the same order as [all]. */
+    @Query("SELECT * FROM trips WHERE startTime < :start OR (startTime = :start AND id < :id) ORDER BY startTime DESC, id DESC LIMIT 1")
+    suspend fun before(start: Long, id: Long): TripEntity?
+
+    @Query("SELECT * FROM trips WHERE startTime > :start OR (startTime = :start AND id > :id) ORDER BY startTime, id LIMIT 1")
+    suspend fun after(start: Long, id: Long): TripEntity?
 
     @Query("SELECT * FROM trips WHERE startPlace IS NULL OR endPlace IS NULL ORDER BY startTime DESC LIMIT :limit")
     suspend fun withoutPlaces(limit: Int): List<TripEntity>
@@ -161,6 +168,9 @@ interface RawDao {
 
     @Query("SELECT * FROM raw_points WHERE session = :session ORDER BY t")
     suspend fun points(session: String): List<RawPointEntity>
+
+    @Query("SELECT MIN(t) FROM raw_points WHERE session = :session")
+    suspend fun firstTime(session: String): Long?
 
     @Query("SELECT MAX(t) FROM raw_points WHERE session = :session")
     suspend fun lastTime(session: String): Long?

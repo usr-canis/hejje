@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -125,7 +126,8 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
             routes = routes, markers = markers, allTags = tags, settings = settings, previous = loaded.previous, next = loaded.next,
             timeline = loaded.timeline,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
+    }.flowOn(Dispatchers.Default) // trimming the route to private places stays off the main thread
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
 
     fun setTag(name: String, on: Boolean) = viewModelScope.launch { trips.setTag(tripId, name, on) }
 

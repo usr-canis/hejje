@@ -82,9 +82,6 @@ class RecordingController(
     /** The line driven so far and the heading, for the live card on the Trips tab. */
     val trace = LiveTrace()
 
-    /** Distance already recorded before this process started (a drive carried on after a restart). */
-    private var distanceBase = 0.0
-
     /** True while the service has work: recording, or saving a drive that just ended. */
     private val _active = MutableStateFlow(machine.state.recording)
     val active: StateFlow<Boolean> = _active.asStateFlow()
@@ -172,7 +169,6 @@ class RecordingController(
         session = UUID.randomUUID().toString()
         lastPoint = null
         trace.reset()
-        distanceBase = 0.0
         autoStartPending = !e.manual
         _live.value = LiveState(e.at, e.manual)
         log?.add(LogKind.REC_STARTED, if (e.manual) DriveLog.MANUAL else DriveLog.AUTO)
@@ -323,25 +319,30 @@ class RecordingController(
         val lastSeen = lastTime ?: s.startedAt
         if (now() - lastSeen > STALE_MS) {
             log?.add(LogKind.STALE_CLOSED)
-            machine.state = RecordingStateMachine.State()
+            // The drive is over, but whether the car is still connected is not: keep it, so its disconnect still counts.
+            machine.state = RecordingStateMachine.State(carConnected = s.carConnected)
             main.removeCallbacks(timer)
             persist()
             stop(s.startedAt, lastSeen)
+            checkCarStillConnected(lastTime)
             return
         }
         log?.add(LogKind.RECOVERED)
-        distanceBase = distance
         if (_live.value == null) _live.value = LiveState(s.startedAt, s.manual, distance, lastFixAt = lastTime ?: 0)
         if (!launchService()) return
         if (s.disconnectAt != 0L) {
             apply(machine.onTimer(now()))
             return
         }
-        // We may have missed the disconnect while the app was not running: check the car directly.
+        checkCarStillConnected(lastTime)
+    }
+
+    /** We may have missed the disconnect while the app was not running: check the car directly. */
+    private fun checkCarStillConnected(lastTime: Long?) {
         val address = settings.current.carAddress
-        if (address != null && s.carConnected) {
+        if (address != null && machine.state.carConnected) {
             CarBluetooth.isConnected(app, address) { connected ->
-                if (!connected && machine.state.recording && machine.state.disconnectAt == 0L) {
+                if (!connected && machine.state.carConnected && machine.state.disconnectAt == 0L) {
                     carDisconnected(lastTime ?: now())
                 }
             }

@@ -1,6 +1,7 @@
 package com.canis.hejje.work
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -43,8 +44,9 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val c = applicationContext.container
         val delayed = inputData.getBoolean(KEY_DELAYED, false)
-        // If another drive is under way the trip is still growing; its summary is scheduled again later.
-        if (delayed && c.controller.isRecording) return Result.success()
+        // Another drive is under way: wait for it to end. If it joins this trip, the summary is
+        // scheduled afresh for the longer trip (same trip, same job); otherwise this one follows.
+        if (delayed && c.controller.isRecording) return Result.retry()
         val trip = c.trips.trip(inputData.getLong(KEY_TRIP, -1)) ?: return Result.success()
         c.notifier.summary(trip)
         return Result.success()
@@ -53,6 +55,7 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     companion object {
         private const val KEY_TRIP = "trip"
         private const val KEY_DELAYED = "delayed"
+        private const val TAG = "summary"
 
         fun schedule(context: Context, tripId: Long, s: SettingsData) {
             runCatching { scheduleOrThrow(context, tripId, s) }
@@ -65,15 +68,18 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 1 -> 5L
                 2 -> s.mergeGapMin.toLong() + 1
                 else -> {
-                    wm.cancelUniqueWork("summary")
+                    wm.cancelAllWorkByTag(TAG)
                     return
                 }
             }
+            // One job per trip: a later, separate trip must not replace an earlier trip's summary.
             wm.enqueueUniqueWork(
-                "summary", ExistingWorkPolicy.REPLACE,
+                "$TAG-$tripId", ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequestBuilder<SummaryWorker>()
+                    .addTag(TAG)
                     .setInputData(workDataOf(KEY_TRIP to tripId, KEY_DELAYED to (delayMin > 0)))
                     .setInitialDelay(delayMin, TimeUnit.MINUTES)
+                    .setBackoffCriteria(BackoffPolicy.LINEAR, 5, TimeUnit.MINUTES)
                     .build(),
             )
         }
