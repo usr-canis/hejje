@@ -34,10 +34,13 @@ internal class CarFrame(
     val dark: Boolean,
     /** Speed in m/s for the coloured ring around the dial; NaN without a recent fix. */
     val speed: Float = Float.NaN,
+    /** "47 km/h · 16:45" (speed and driving time) under the heading while recording, else empty. */
+    val readout: String = "",
 )
 
 /**
- * Draws the compass, with the speed ring around it and the heading under it, as one block scaled
+ * Draws the compass, with the speed ring around it and the heading, speed and driving time under
+ * it, as one block scaled
  * to fill the area the host makes available and centred in it both ways.
  */
 internal class CarClusterRenderer(context: Context) {
@@ -80,9 +83,11 @@ internal class CarClusterRenderer(context: Context) {
         area.inset(pad, pad)
 
         // Heights as fractions of the dial's diameter d: the ring 1 (plus half its stroke on each
-        // side), a gap of .07, then the heading's capitals .085. The block is centred on the area.
+        // side), a gap of .07, the heading's capitals .085, a gap of .06, then the readout's
+        // digits .085. The block is centred on the area.
         val stroke = .045f
-        val blockHeight = 1 + stroke + .07f + .085f
+        val headingBase = 1 + stroke + .07f + .085f
+        val blockHeight = headingBase + .06f + .085f
         val d = minOf(area.width() * .92f / (1 + stroke), area.height() * .96f / blockHeight)
         val r = d / 2
         val top = area.centerY() - d * blockHeight / 2
@@ -106,16 +111,18 @@ internal class CarClusterRenderer(context: Context) {
             canvas.drawArc(ring, 135f, 270f * fraction, false, paint)
         }
 
-        if (f.heading.any(Char::isLetterOrDigit)) {
+        fun line(text: String, color: Int, baseline: Float) {
             paint.reset()
             paint.isAntiAlias = true
-            paint.color = dash.text.toArgb()
+            paint.color = color
             paint.textSize = d * .085f / .72f
             paint.letterSpacing = .06f
             paint.typeface = bold
             paint.fontFeatureSettings = "tnum"
             paint.textAlign = Paint.Align.CENTER
-            canvas.drawText(f.heading, cc.x, top + d * blockHeight, paint)
+            canvas.drawText(text, cc.x, baseline, paint)
         }
+        if (f.heading.any(Char::isLetterOrDigit)) line(f.heading, dash.text.toArgb(), top + d * headingBase)
+        if (f.readout.isNotEmpty()) line(f.readout, dash.accent.toArgb(), top + d * blockHeight)
     }
 }

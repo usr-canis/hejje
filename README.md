@@ -45,8 +45,8 @@
 - Shows where you left the car and how long ago.
 
 **Android Auto**
-- Your saved stops on the car screen, the next one on your route first. Tap one to navigate there.
-- A compass, driving time and trip distance drawn on the map.
+- A compass with the road you've driven, and your speed and driving time under it, updated live.
+- Trip distance, average speed, elevation and top speed beside it.
 
 **Replay video**
 - Turn any trip into a short vertical video, made on your phone: a close, 3D view of your route over real hills, fields, lakes and towns, with the real sky of that hour (night, sunrise, sunset) and the real weather.
@@ -65,7 +65,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/store/auto-cluster.png" alt="Android Auto: compass, driving time and trip distance" width="80%">
+  <img src="docs/store/auto-cluster.png" alt="Android Auto: compass, speed, driving time and trip figures" width="80%">
 </p>
 
 ## Private by design

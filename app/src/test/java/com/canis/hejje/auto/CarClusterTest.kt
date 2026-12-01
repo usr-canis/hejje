@@ -41,8 +41,10 @@ class CarClusterTest {
         val screen = ClusterScreen(car)
         val template = screen.onGetTemplate() as MapWithContentTemplate
         val tiles = (template.contentTemplate as GridTemplate).singleList!!.items.map { it as GridItem }
-        assertEquals(listOf("–", "000.0 km", "–", "–", "–", "–"), tiles.map { it.title.toString() })
-        assertEquals(listOf("Driving time", "Trip", "Speed", "Avg speed", "Elevation", "Top speed"), tiles.map { it.text.toString() })
+        assertEquals(listOf("000.0 km", "–", "–", "–"), tiles.map { it.title.toString() })
+        assertEquals(listOf("Trip", "Avg speed", "Elevation", "Top speed"), tiles.map { it.text.toString() })
+        // Not recording: the header says how to start.
+        assertEquals("Open Hejje on your phone to start recording", (template.contentTemplate as GridTemplate).header?.title.toString())
         assertEquals(null, template.actionStrip)
     }
 
@@ -58,7 +60,7 @@ class CarClusterTest {
     }
 
     @Test fun tripCard_odometerReading() {
-        fun card(km: Float) = CarCard("18:42", km, "km", "826 m", "42 km/h", "46 km/h", "88 km/h", "Driving time", "Trip", "Elevation", "Avg speed", "Speed", "Top speed")
+        fun card(km: Float) = CarCard(km, "km", "826 m", "42 km/h", "88 km/h", "Trip", "Elevation", "Avg speed", "Top speed")
         assertEquals("012.4 km", card(12.4f).trip)
         assertEquals("012.3 km", card(12.39f).trip)
         assertEquals("1234.5 km", card(1234.5f).trip)
@@ -76,7 +78,7 @@ class CarClusterTest {
             val speed = if (startOfDrive) 0 else 78
             return CarFrame(
                 turn = heading, heading = headingLabel(heading), trace = trace.state.value, here = sim.points.last(),
-                dark = dark, speed = speed / 3.6f,
+                dark = dark, speed = speed / 3.6f, readout = "$speed km/h · 16:45",
             )
         }
 

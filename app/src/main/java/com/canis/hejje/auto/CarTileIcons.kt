@@ -14,10 +14,8 @@ internal object CarTileIcons {
     private const val SIZE = 96
     private const val ORANGE = 0xFFFF7A33.toInt()
 
-    val time: CarIcon by lazy { icon(::clock) }
     val trip: CarIcon by lazy { icon(::road) }
     val elevation: CarIcon by lazy { icon(::mountain) }
-    val speed: CarIcon by lazy { icon(::gauge) }
     val average: CarIcon by lazy { icon(::average) }
     val top: CarIcon by lazy { icon(::peak) }
 
@@ -32,13 +30,6 @@ internal object CarTileIcons {
         }
         draw(Canvas(bitmap), paint)
         return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
-    }
-
-    private fun clock(c: Canvas, p: Paint) {
-        val m = SIZE / 2f
-        c.drawCircle(m, m, SIZE * .38f, p)
-        c.drawLine(m, m, m, SIZE * .26f, p)
-        c.drawLine(m, m, SIZE * .68f, SIZE * .6f, p)
     }
 
     private fun road(c: Canvas, p: Paint) {
@@ -75,12 +66,5 @@ internal object CarTileIcons {
         c.drawLine(SIZE * .5f, SIZE * .86f, SIZE * .5f, SIZE * .32f, p)
         c.drawLine(SIZE * .28f, SIZE * .52f, SIZE * .5f, SIZE * .3f, p)
         c.drawLine(SIZE * .72f, SIZE * .52f, SIZE * .5f, SIZE * .3f, p)
-    }
-
-    private fun gauge(c: Canvas, p: Paint) {
-        val m = SIZE / 2f
-        val r = SIZE * .38f
-        c.drawArc(RectF(m - r, m - r + SIZE * .08f, m + r, m + r + SIZE * .08f), 150f, 240f, false, p)
-        c.drawLine(m, m + SIZE * .08f, SIZE * .7f, SIZE * .34f, p)
     }
 }

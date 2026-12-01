@@ -36,10 +36,10 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 /**
- * Receives the Android Auto drawing surface and streams the live driving instruments: the compass
- * is drawn on the surface, and the trip figures (driving time, odometer, speeds, elevation) are
- * tiles in the panel Android Auto draws beside it. The host lays those out and centres them; it
- * shows no large pictures in that panel.
+ * Receives the Android Auto drawing surface and streams the live driving instruments: the compass,
+ * with the speed and driving time under it, is drawn on the surface, which can update every frame.
+ * The slower trip figures (odometer, average and top speed, elevation) are tiles in the panel
+ * Android Auto draws beside it; the host refreshes that panel only every few seconds.
  */
 internal class ClusterScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback {
     private val container = (carContext.applicationContext as HejjeApp).container
@@ -101,18 +101,15 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         fun tile(icon: CarIcon, value: String, label: String) =
             GridItem.Builder().setImage(icon, GridItem.IMAGE_TYPE_ICON).setTitle(value).setText(label).build()
         val tiles = ItemList.Builder()
-            .addItem(tile(CarTileIcons.time, card.elapsed, card.timeLabel))
             .addItem(tile(CarTileIcons.trip, card.trip, card.tripLabel))
-            .addItem(tile(CarTileIcons.speed, card.speed, card.speedLabel))
             .addItem(tile(CarTileIcons.average, card.average, card.averageLabel))
             .addItem(tile(CarTileIcons.elevation, card.elevation, card.elevationLabel))
             .addItem(tile(CarTileIcons.top, card.top, card.topLabel))
             .build()
-        val status = carContext.getString(if (now.live != null) R.string.recording_now else R.string.car_start_on_phone)
-        val content = GridTemplate.Builder()
-            .setHeader(Header.Builder().setTitle(status).build())
-            .setSingleList(tiles)
-            .build()
+        // While recording the tiles get the whole panel; otherwise a header says how to start.
+        val content = GridTemplate.Builder().setSingleList(tiles).apply {
+            if (now.live == null) setHeader(Header.Builder().setTitle(carContext.getString(R.string.car_start_on_phone)).build())
+        }.build()
         return if (carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_7) {
             MapWithContentTemplate.Builder().setContentTemplate(content).build()
         } else {
@@ -120,31 +117,26 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         }
     }
 
-    /** What the trip card shows at [time]; it changes at most once a second. */
+    /** What the trip card shows at [time]. */
     internal fun card(time: Long): CarCard {
         val live = now.live
         val f = f
         val odometer = live?.let { floor(it.distanceM / if (f.miles) 160.9344 else 100.0).toFloat() / 10f } ?: 0f
         val fix = currentFix(live, time)
         val elevation = fix?.alt?.takeIf { it.isFinite() }?.let(f::height) ?: "–"
-        val speed = live?.let { carSpeed(it, time) }?.let(f::speed) ?: "–"
         val top = topSpeed.takeIf { live != null && it > 0f }?.let(f::speed) ?: "–"
         val seconds = live?.let { (time - it.startedAt) / 1000.0 } ?: 0.0
         val average = live?.takeIf { seconds >= 60 && it.distanceM >= 100 }
             ?.let { f.speed((it.distanceM / seconds).toFloat()) } ?: "–"
         return CarCard(
-            elapsed = live?.let { elapsed(time - it.startedAt) } ?: "–",
             odometer = odometer,
             distanceUnit = f.distanceUnit,
             elevation = elevation,
             average = average,
-            speed = speed,
             top = top,
-            timeLabel = carContext.getString(R.string.car_time),
             tripLabel = carContext.getString(R.string.car_trip),
             elevationLabel = carContext.getString(R.string.detail_elevation),
             averageLabel = carContext.getString(R.string.share_avg_speed),
-            speedLabel = carContext.getString(R.string.car_speed),
             topLabel = carContext.getString(R.string.stat_max_speed),
         )
     }
@@ -184,7 +176,7 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
             draw(time)
             when {
                 moving -> delay(FRAME_MS)
-                now.live != null || shownCard?.elapsed != "–" ->
+                now.live != null ->
                     withTimeoutOrNull(1000L) { wake.receive() }
                 else -> wake.receive()
             }
@@ -216,6 +208,7 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
             here = live?.last,
             dark = carContext.isDarkMode,
             speed = speed ?: Float.NaN,
+            readout = live?.let { "${speed?.let(f::speed) ?: "–"} · ${elapsed(time - it.startedAt)}" }.orEmpty(),
         )
         val canvas = runCatching { s.lockHardwareCanvas() }.getOrNull() ?: return
         try {

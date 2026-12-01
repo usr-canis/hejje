@@ -39,8 +39,8 @@ GitHub release), and the privacy policy is published.
 > • Made on your phone; share it or save it to your gallery
 >
 > ON ANDROID AUTO
-> • Your saved stops on the car screen, the next one on your road first; tap to navigate
-> • Driving time, trip distance and a compass with the road you've driven
+> • A compass with the road you've driven, and your live speed and driving time
+> • Trip distance, average speed, elevation and top speed beside it
 >
 > YOUR DATA STAYS YOURS
 > • Trips are stored only on your phone

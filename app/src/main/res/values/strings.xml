@@ -130,8 +130,6 @@
     <string name="cluster_speed_unknown">Speed unknown, waiting for GPS, heading %1$s</string>
     <string name="cluster_next_stop">Next stop</string>
     <string name="car_start_on_phone">Open Hejje on your phone to start recording</string>
-    <string name="car_time">Driving time</string>
-    <string name="car_speed">Speed</string>
     <string name="car_trip">Trip</string>
     <string name="summary_idle_auto">Records when your car connects</string>
     <string name="summary_idle_setup">Set up your car</string>
