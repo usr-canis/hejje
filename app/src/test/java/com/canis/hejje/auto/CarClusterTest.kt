@@ -4,7 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import androidx.car.app.CarContext
-import androidx.car.app.model.PaneTemplate
+import androidx.car.app.model.GridItem
+import androidx.car.app.model.GridTemplate
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.testing.TestCarContext
 import androidx.car.app.versioning.CarAppApiLevels
@@ -29,28 +30,25 @@ import java.io.File
 class CarClusterTest {
     private val app: HejjeApp get() = ApplicationProvider.getApplicationContext()
 
-    @Test fun dashboardTemplateUsesItsPanelForTripMetrics() {
+    @Test fun dashboardTemplateShowsTheTripCardInItsPanel() {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         val car = TestCarContext.createCarContext(app).apply {
             CarContext::class.java.getDeclaredField("mCarAppApiLevel").apply { isAccessible = true }
                 .setInt(this, CarAppApiLevels.LEVEL_7)
         }
-        val template = ClusterScreen(car).onGetTemplate() as MapWithContentTemplate
-        val content = template.contentTemplate as PaneTemplate
-        assertEquals(listOf("Driving time", "TRIP", "Elevation"), content.pane.rows.map { it.title.toString() })
-        assertTrue(content.pane.rows.all { it.texts.single().toString() == "–" })
+        val screen = ClusterScreen(car)
+        val template = screen.onGetTemplate() as MapWithContentTemplate
+        val tiles = (template.contentTemplate as GridTemplate).singleList!!.items.map { it as GridItem }
+        assertEquals(listOf("–", "000.0 km", "–", "–", "–", "–"), tiles.map { it.title.toString() })
+        assertEquals(listOf("Driving time", "Trip", "Speed", "Avg speed", "Elevation", "Top speed"), tiles.map { it.text.toString() })
         assertEquals(null, template.actionStrip)
     }
 
-    @Test fun speedHistoryResetsBetweenDrivesAndKeepsGpsGaps() {
-        val history = CarSpeedHistory()
-        history.record(1000, 2000, 10f)
-        history.record(1000, 2000, 15f)
-        history.record(1000, 14_000, 20f)
-        assertEquals(listOf(1f, 1f, 13f), history.samples().map { it.seconds })
-        assertTrue(history.samples()[1].metresPerSecond.isNaN())
-        history.record(15_000, 16_000, 5f)
-        assertEquals(listOf(SpeedSample(1f, 5f)), history.samples())
+    @Test fun tripCard_odometerReading() {
+        fun card(km: Float) = CarCard("18:42", km, "km", "826 m", "42 km/h", "46 km/h", "88 km/h", "Driving time", "Trip", "Elevation", "Avg speed", "Speed", "Top speed")
+        assertEquals("012.4 km", card(12.4f).trip)
+        assertEquals("012.3 km", card(12.39f).trip)
+        assertEquals("1234.5 km", card(1234.5f).trip)
     }
 
     @Test fun drawnCluster_usesVisibleAreaInBothThemes() {
@@ -60,17 +58,12 @@ class CarClusterTest {
         val heading = trace.state.value.heading!!
         val dir = File("build/screens").apply { mkdirs() }
         val renderer = CarClusterRenderer(app)
-        val speeds = listOf(0, 22, 39, 28, 44, 61, 56, 34, 60, 75, 92, 80, 71, 45, 22, 50, 74, 85, 82, 78)
 
         fun frame(dark: Boolean, startOfDrive: Boolean): CarFrame {
-            val end = if (startOfDrive) 84f else 4722f
-            val history = if (startOfDrive) speeds.take(5) else speeds
-            val speed = history.last()
+            val speed = if (startOfDrive) 0 else 78
             return CarFrame(
                 turn = heading, heading = headingLabel(heading), trace = trace.state.value, here = sim.points.last(),
-                dark = dark, speed = speed / 3.6f, speedText = "$speed km/h",
-                speedLabel = "SPEED OVER TIME", elapsedSeconds = end,
-                speedSamples = history.mapIndexed { index, kmh -> SpeedSample(index * end / history.lastIndex, kmh / 3.6f) },
+                dark = dark, speed = speed / 3.6f,
             )
         }
 
@@ -85,6 +78,14 @@ class CarClusterTest {
         capture("dark", frame(dark = true, startOfDrive = false))
         capture("light", frame(dark = false, startOfDrive = false))
         capture("early", frame(dark = true, startOfDrive = true))
+        // A wide car screen puts the speed beside the compass.
+        val wide = Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888)
+        renderer.draw(Canvas(wide), 1920, 720, Rect(760, 0, 1920, 720), 1.5f, frame(dark = true, startOfDrive = false))
+        File(dir, "auto-cluster-wide.png").outputStream().use { assertTrue(wide.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        // A narrow area (a small car screen beside the panel) stacks the speed under the compass.
+        val narrow = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+        renderer.draw(Canvas(narrow), 800, 600, Rect(420, 0, 800, 600), 1.5f, frame(dark = true, startOfDrive = false))
+        File(dir, "auto-cluster-narrow.png").outputStream().use { assertTrue(narrow.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         val restricted = Bitmap.createBitmap(1280, 600, Bitmap.Config.ARGB_8888)
         renderer.draw(Canvas(restricted), 1280, 600, Rect(410, 70, 1280, 600), 1.5f, frame(dark = true, startOfDrive = false))
         assertEquals(restricted.getPixel(100, 300), restricted.getPixel(300, 300))

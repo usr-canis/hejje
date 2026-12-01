@@ -27,24 +27,22 @@ import com.canis.hejje.ui.trips.compass
 /** One frame of the car dashboard canvas. */
 internal class CarFrame(
     val turn: Float,
+    /** "NE · 40°", or a dash while the direction is unknown (then nothing is written). */
     val heading: String,
     val trace: TraceState,
     val here: RawPoint?,
     val dark: Boolean,
+    /** Speed in m/s for the coloured ring around the dial; NaN without a recent fix. */
     val speed: Float = Float.NaN,
-    val speedText: String = "–",
-    val speedUnit: String = "km/h",
-    val speedLabel: String = "SPEED",
-    val elapsedSeconds: Float = 0f,
-    val speedSamples: List<SpeedSample> = emptyList(),
-    val miles: Boolean = false,
 )
 
-/** Draws the car dashboard inside the area the host makes available. */
+/**
+ * Draws the compass, with the speed ring around it and the heading under it, as one block scaled
+ * to fill the area the host makes available and centred in it both ways.
+ */
 internal class CarClusterRenderer(context: Context) {
     private val fonts = createFontFamilyResolver(context)
     private val scope = CanvasDrawScope()
-    private val chart = CarSpeedChart()
     private var measurer: TextMeasurer? = null
     private var measurerDensity = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -58,14 +56,18 @@ internal class CarClusterRenderer(context: Context) {
                 measurerDensity = density
             }
         val area = RectF(visible)
-        val pad = minOf(24f * density, area.width() * .035f, area.height() * .045f)
+        val pad = minOf(16f * density, area.width() * .03f, area.height() * .03f)
         area.inset(pad, pad)
-        val stacked = area.width() < 1.35f * area.height()
-        val dialWidth = if (stacked) area.width() else area.width() * .38f
-        val dialHeight = if (stacked) area.height() * .55f else area.height()
-        val r = minOf(dialWidth * .46f, dialHeight * .40f)
-        val unit = minOf(if (stacked) area.width() / 380f else (area.width() - dialWidth) / 680f, area.height() / 440f)
-        val cc = Offset(area.left + dialWidth / 2, area.top + dialHeight * .46f)
+
+        // Heights as fractions of the dial's diameter d: the ring 1 (plus half its stroke on each
+        // side), a gap of .07, then the heading's capitals .085. The block is centred on the area.
+        val stroke = .045f
+        val blockHeight = 1 + stroke + .07f + .085f
+        val d = minOf(area.width() * .92f / (1 + stroke), area.height() * .96f / blockHeight)
+        val r = d / 2
+        val top = area.centerY() - d * blockHeight / 2
+        val cc = Offset(area.centerX(), top + d * stroke / 2 + r)
+
         scope.draw(Density(density), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(canvas), Size(width.toFloat(), height.toFloat())) {
             drawRect(Brush.verticalGradient(listOf(dash.panelTop, dash.panelBottom)))
             compass(dash, cc, r * .88f, f.turn, f.trace, f.here, m)
@@ -74,7 +76,7 @@ internal class CarClusterRenderer(context: Context) {
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = r * .045f
+        paint.strokeWidth = d * stroke
         paint.strokeCap = Paint.Cap.ROUND
         paint.color = dash.track.toArgb()
         canvas.drawArc(ring, 135f, 270f, false, paint)
@@ -88,29 +90,17 @@ internal class CarClusterRenderer(context: Context) {
             paint.shader = shader
             canvas.drawArc(ring, 135f, 270f * fraction, false, paint)
         }
-        fun text(value: String, x: Float, baseline: Float, size: Float, maxWidth: Float, bold: Boolean, centered: Boolean = false) {
+
+        if (f.heading.any(Char::isLetterOrDigit)) {
             paint.reset()
             paint.isAntiAlias = true
-            paint.color = (if (bold) dash.text else dash.muted).toArgb()
-            paint.textSize = size
-            if (!bold && !centered) paint.letterSpacing = .10f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            paint.color = dash.text.toArgb()
+            paint.textSize = d * .085f / .72f
+            paint.letterSpacing = .06f
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.fontFeatureSettings = "tnum"
-            val measured = paint.measureText(value)
-            if (measured > maxWidth) paint.textSize *= maxWidth / measured
-            paint.textAlign = if (centered) Paint.Align.CENTER else Paint.Align.LEFT
-            canvas.drawText(value, x, baseline, paint)
+            paint.textAlign = Paint.Align.CENTER
+            canvas.drawText(f.heading, cc.x, top + d * blockHeight, paint)
         }
-        val dialUnit = r / 200f
-        text(f.heading, cc.x, cc.y + r + 28f * dialUnit, 23f * dialUnit, dialWidth, true, centered = true)
-        text(f.speedText, cc.x, cc.y + r + 50f * dialUnit, 17f * dialUnit, dialWidth, false, centered = true)
-        val right = RectF(
-            if (stacked) area.left else area.left + dialWidth + pad,
-            if (stacked) area.top + dialHeight + 8f * unit else area.top + 14f * unit,
-            area.right,
-            area.bottom - 10f * unit,
-        )
-        text(f.speedLabel, right.left, right.top + 14f * unit, 15f * unit, .70f * right.width(), false)
-        chart.draw(canvas, right, f, dash, palette, unit)
     }
 }

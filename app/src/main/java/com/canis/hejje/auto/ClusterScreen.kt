@@ -6,9 +6,11 @@ import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
-import androidx.car.app.model.Pane
-import androidx.car.app.model.PaneTemplate
-import androidx.car.app.model.Row
+import androidx.car.app.model.CarIcon
+import androidx.car.app.model.GridItem
+import androidx.car.app.model.GridTemplate
+import androidx.car.app.model.Header
+import androidx.car.app.model.ItemList
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.versioning.CarAppApiLevels
@@ -30,11 +32,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 
-/** Receives the Android Auto drawing surface and streams the live driving instruments. */
+/**
+ * Receives the Android Auto drawing surface and streams the live driving instruments: the compass
+ * is drawn on the surface, and the trip figures (driving time, odometer, speeds, elevation) are
+ * tiles in the panel Android Auto draws beside it. The host lays those out and centres them; it
+ * shows no large pictures in that panel.
+ */
 internal class ClusterScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback {
     private val container = (carContext.applicationContext as HejjeApp).container
     private val renderer = CarClusterRenderer(carContext)
@@ -42,15 +48,15 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
     private var visible: Rect? = null
     private var now = Snapshot()
     private val wake = Channel<Unit>(Channel.CONFLATED)
-    private val speedHistory = CarSpeedHistory()
-    private var historyStart: Long? = null
 
     // What the drawing shows, eased towards the latest values a little every frame.
     private var turn = 0f
     private var turnKnown = false
-    private var shownMetrics: Metrics? = null
+    private var shownCard: CarCard? = null
 
-    private data class Metrics(val time: String, val trip: String, val elevation: String)
+    // Top speed of the current drive (m/s), picked up from stored fixes when the car screen opens mid-drive.
+    private var topStart: Long? = null
+    private var topSpeed = 0f
 
     private data class Snapshot(
         val live: LiveState? = null,
@@ -63,18 +69,12 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         lifecycleScope.launch {
             combine(container.controller.live, container.controller.trace.state, container.settings.data, ::Snapshot)
                 .collect { snapshot ->
-                    val live = snapshot.live
-                    val start = live?.startedAt
-                    if (start != historyStart) {
-                        historyStart = start
-                        if (start != null) {
-                            recordedFixes(start).forEach { fix ->
-                                speedHistory.record(start, fix.t, usableSpeed(fix.speed))
-                            }
-                        }
+                    val start = snapshot.live?.startedAt
+                    if (start != topStart) {
+                        topStart = start
+                        topSpeed = if (start == null) 0f else recordedFixes(start).maxOfOrNull { usable(it.speed) } ?: 0f
                     }
-                    val fix = live?.last
-                    speedHistory.record(start, fix?.t, usableSpeed(fix?.speed))
+                    snapshot.live?.last?.let { topSpeed = maxOf(topSpeed, usable(it.speed)) }
                     now = snapshot
                     wake.trySend(Unit)
                 }
@@ -84,27 +84,34 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         }
     }
 
-    /** Pick up persisted fixes when Android Auto opens after the recording started. */
     private suspend fun recordedFixes(start: Long): List<RawPointEntity> {
         val raw = container.db.raw()
         val session = raw.sessions().filter { (raw.lastTime(it) ?: Long.MIN_VALUE) >= start }.singleOrNull()
         return session?.let { raw.points(it) }.orEmpty()
     }
 
-    private fun usableSpeed(speed: Float?): Float =
-        speed?.takeIf { it.isFinite() && it >= 0f } ?: Float.NaN
+    private fun usable(speed: Float?): Float = speed?.takeIf { it.isFinite() && it >= 0f } ?: 0f
 
     private val f: Formatter get() = carContext.formatter(now.settings.miles)
 
     override fun onGetTemplate(): Template {
-        val values = metrics(System.currentTimeMillis())
-        shownMetrics = values
-        val pane = Pane.Builder()
-            .addRow(metricRow(R.string.car_time, values.time))
-            .addRow(metricRow(R.string.cluster_trip, values.trip))
-            .addRow(metricRow(R.string.detail_elevation, values.elevation))
+        val card = card(System.currentTimeMillis())
+        shownCard = card
+        fun tile(icon: CarIcon, value: String, label: String) =
+            GridItem.Builder().setImage(icon, GridItem.IMAGE_TYPE_ICON).setTitle(value).setText(label).build()
+        val tiles = ItemList.Builder()
+            .addItem(tile(CarTileIcons.time, card.elapsed, card.timeLabel))
+            .addItem(tile(CarTileIcons.trip, card.trip, card.tripLabel))
+            .addItem(tile(CarTileIcons.speed, card.speed, card.speedLabel))
+            .addItem(tile(CarTileIcons.average, card.average, card.averageLabel))
+            .addItem(tile(CarTileIcons.elevation, card.elevation, card.elevationLabel))
+            .addItem(tile(CarTileIcons.top, card.top, card.topLabel))
             .build()
-        val content = PaneTemplate.Builder(pane).build()
+        val status = carContext.getString(if (now.live != null) R.string.recording_now else R.string.car_start_on_phone)
+        val content = GridTemplate.Builder()
+            .setHeader(Header.Builder().setTitle(status).build())
+            .setSingleList(tiles)
+            .build()
         return if (carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_7) {
             MapWithContentTemplate.Builder().setContentTemplate(content).build()
         } else {
@@ -112,16 +119,33 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         }
     }
 
-    private fun metricRow(title: Int, value: String): Row =
-        Row.Builder().setTitle(carContext.getString(title)).addText(value).build()
-
-    private fun metrics(time: Long): Metrics {
-        val live = now.live ?: return IDLE_METRICS
+    /** What the trip card shows at [time]; it changes at most once a second. */
+    internal fun card(time: Long): CarCard {
+        val live = now.live
         val f = f
-        val units = live.distanceM / if (f.miles) 1609.344 else 1000.0
-        val trip = String.format(Locale.getDefault(), "%.1f %s", floor(units * 10) / 10, f.distanceUnit)
-        val elevation = currentFix(live, time)?.alt?.takeIf { it.isFinite() }?.let(f::height) ?: "–"
-        return Metrics(elapsed(time - live.startedAt), trip, elevation)
+        val odometer = live?.let { floor(it.distanceM / if (f.miles) 160.9344 else 100.0).toFloat() / 10f } ?: 0f
+        val fix = currentFix(live, time)
+        val elevation = fix?.alt?.takeIf { it.isFinite() }?.let(f::height) ?: "–"
+        val speed = fix?.speed?.takeIf { it.isFinite() && it >= 0f }?.let(f::speed) ?: "–"
+        val top = topSpeed.takeIf { live != null && it > 0f }?.let(f::speed) ?: "–"
+        val seconds = live?.let { (time - it.startedAt) / 1000.0 } ?: 0.0
+        val average = live?.takeIf { seconds >= 60 && it.distanceM >= 100 }
+            ?.let { f.speed((it.distanceM / seconds).toFloat()) } ?: "–"
+        return CarCard(
+            elapsed = live?.let { elapsed(time - it.startedAt) } ?: "–",
+            odometer = odometer,
+            distanceUnit = f.distanceUnit,
+            elevation = elevation,
+            average = average,
+            speed = speed,
+            top = top,
+            timeLabel = carContext.getString(R.string.car_time),
+            tripLabel = carContext.getString(R.string.car_trip),
+            elevationLabel = carContext.getString(R.string.detail_elevation),
+            averageLabel = carContext.getString(R.string.share_avg_speed),
+            speedLabel = carContext.getString(R.string.car_speed),
+            topLabel = carContext.getString(R.string.stat_max_speed),
+        )
     }
 
     private fun currentFix(live: LiveState?, time: Long) =
@@ -146,24 +170,20 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         visible = null
     }
 
-    /** Updates the host metrics and draws while the compass is moving. */
+    /** Updates the trip card and draws while the compass is moving. */
     private suspend fun drawLoop() {
         var lastMetricSecond = Long.MIN_VALUE
         while (true) {
             val time = System.currentTimeMillis()
             if (time / 1000L != lastMetricSecond) {
                 lastMetricSecond = time / 1000L
-                val values = metrics(time)
-                if (values != shownMetrics) {
-                    shownMetrics = values
-                    invalidate()
-                }
+                if (card(time) != shownCard) invalidate()
             }
             val moving = step()
             draw(time)
             when {
                 moving -> delay(FRAME_MS)
-                now.live != null || shownMetrics != IDLE_METRICS ->
+                now.live != null || shownCard?.elapsed != "–" ->
                     withTimeoutOrNull(1000L) { wake.receive() }
                 else -> wake.receive()
             }
@@ -187,11 +207,7 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         val area = visible ?: Rect(0, 0, sc.width, sc.height)
         if (area.width() <= 0 || area.height() <= 0) return
         val live = now.live
-        val f = f
-        val locale = Locale.getDefault()
-        val fix = currentFix(live, time)
-        val speed = fix?.speed?.takeIf { it.isFinite() && it >= 0f }
-        val elapsedMs = live?.let { (time - it.startedAt).coerceAtLeast(0L) }
+        val speed = currentFix(live, time)?.speed?.takeIf { it.isFinite() && it >= 0f }
         val frame = CarFrame(
             turn = turn,
             heading = headingLabel(now.trace.heading),
@@ -199,12 +215,6 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
             here = live?.last,
             dark = carContext.isDarkMode,
             speed = speed ?: Float.NaN,
-            speedText = speed?.let(f::speed) ?: "–",
-            speedUnit = f.speedUnit,
-            speedLabel = carContext.getString(R.string.detail_speed_over_time).uppercase(locale),
-            elapsedSeconds = (elapsedMs ?: 0L) / 1000f,
-            speedSamples = speedHistory.samples(),
-            miles = f.miles,
         )
         val canvas = runCatching { s.lockHardwareCanvas() }.getOrNull() ?: return
         try {
@@ -216,6 +226,5 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
 
     private companion object {
         const val FRAME_MS = 33L
-        val IDLE_METRICS = Metrics("–", "–", "–")
     }
 }
