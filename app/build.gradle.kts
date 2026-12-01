@@ -147,3 +147,19 @@ dependencies {
     testImplementation(libs.work.testing)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// Robolectric would download the Android system image itself on the first test, with no retry, which
+// failed CI runs whenever Maven Central blipped. Gradle fetches it instead (with retries, cached between
+// CI runs) and the tests run Robolectric offline against that copy.
+val robolectricAndroid: Configuration by configurations.creating { isTransitive = false }
+dependencies { robolectricAndroid(libs.robolectric.android) }
+val robolectricJars = layout.buildDirectory.dir("robolectric-jars")
+val syncRobolectricJars by tasks.registering(Sync::class) {
+    from(robolectricAndroid)
+    into(robolectricJars)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(syncRobolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJars.get().asFile.absolutePath)
+}

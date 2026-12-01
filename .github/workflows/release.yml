@@ -130,7 +130,7 @@ jobs:
           packageName: com.canis.hejje
           releaseFiles: hejje-${{ steps.version.outputs.name }}.aab
           releaseName: ${{ steps.version.outputs.name }}
-          track: internal
+          tracks: internal
           status: completed
           whatsNewDirectory: play-notes
 
