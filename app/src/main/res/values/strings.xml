@@ -134,6 +134,8 @@
     <string name="car_next_stop">Next stop · %1$s</string>
     <string name="car_title">Hejje</string>
     <string name="car_time">Driving time</string>
+    <string name="car_speed">Speed</string>
+    <string name="car_trip">Trip</string>
     <string name="car_stop_away">%1$s · %2$s away</string>
     <string name="car_no_stops">No saved stops yet</string>
     <string name="car_no_stops_text">Stops you name after parking appear here</string>

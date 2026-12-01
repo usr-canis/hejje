@@ -93,6 +93,8 @@ jobs:
           git log "$RANGE" --no-merges --pretty='- %s' | grep -viE '^- (merge|bump|chore|ci|wip)' | head -30 > notes.md || true
           if [ ! -s notes.md ]; then echo "- Improvements and fixes" > notes.md; fi
           cat notes.md
+          # Play limits "What's new" to 500 characters.
+          mkdir -p play-notes && head -c 500 notes.md > play-notes/whatsnew-en-US
 
       - name: Publish the GitHub Release
         env:
@@ -102,6 +104,35 @@ jobs:
             --title "Hejje Guruthu ${{ steps.version.outputs.name }}" \
             --notes-file notes.md \
             --target "${{ github.sha }}" ${{ steps.version.outputs.prerelease }}
+
+      # Sends the bundle to the Play Store's internal testing track. Labelled test releases
+      # (1.2.0-auto) stay on GitHub only. Skipped, not failed, until the Play key is set up:
+      # see "One-time setup: Play Store upload" in the README.
+      - name: Check the Play Store key exists
+        id: play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "${{ steps.version.outputs.prerelease }}" ]; then
+            echo "Test release: not sent to the Play Store."; echo "upload=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::warning::Play Store upload skipped: the PLAY_SERVICE_ACCOUNT_JSON secret is not set. See the README."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload to Play Store internal testing
+        if: steps.play.outputs.upload == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.canis.hejje
+          releaseFiles: hejje-${{ steps.version.outputs.name }}.aab
+          releaseName: ${{ steps.version.outputs.name }}
+          track: internal
+          status: completed
+          whatsNewDirectory: play-notes
 
       - name: Show the direct APK download
         env:

@@ -95,4 +95,14 @@ Kotlin and Jetpack Compose. With JDK 21 and the Android SDK installed:
 ./gradlew testDebugUnitTest    # tests, including the screenshots in app/build/screens
 ```
 
+### One-time setup: Play Store upload
+
+The release workflow sends each release's bundle (`.aab`) to the Play Store's **internal testing** track. Test releases with a label (`1.3.0-auto`) stay on GitHub only. Until this is set up the upload step is skipped with a warning; the GitHub release still works.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a service account and download a JSON key for it.
+2. In [Play Console](https://play.google.com/console/) → **Users and permissions**, invite the service account's email and give it **Release to testing tracks** for Hejje Guruthu.
+3. In the GitHub repository → **Settings → Secrets and variables → Actions**, add a secret named `PLAY_SERVICE_ACCOUNT_JSON` with the whole JSON key as its value.
+
+The next release (for example "Run workflow" with `1.14.0`) then appears in internal testing.
+
 The wordmark ಹೆಜ್ಜೆ uses the Mallige font (GPL v2, see [`third_party/mallige`](third_party/mallige)).
