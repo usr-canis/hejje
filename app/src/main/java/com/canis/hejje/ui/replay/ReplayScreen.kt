@@ -326,7 +326,7 @@ private fun ColumnScope.Ready(job: ReplayJobs.Job, jobs: ReplayJobs, onAgain: ()
     Spacer(Modifier.weight(1f))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = { watch(context, job.saved ?: cacheUri(context, jobs)) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.replay_watch)) }
-        OutlinedButton(onClick = { share(context, cacheUri(context, jobs)) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.replay_share)) }
+        OutlinedButton(onClick = { share(context, job.saved ?: cacheUri(context, jobs)) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.replay_share)) }
     }
     TextButton(onClick = onAgain) { Text(stringResource(R.string.replay_again)) }
 }

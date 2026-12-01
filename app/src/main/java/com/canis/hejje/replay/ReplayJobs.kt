@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -19,13 +20,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
  * One replay video at a time. It is drawn by a page hosted at the app's root (ReplayHost), so it
  * keeps going while the person uses the rest of the app; it pauses while the app is in the
- * background and carries on when they come back. When done it is saved to the gallery.
+ * background and carries on when they come back. On Android 10 and later the video is written
+ * straight into the gallery (hidden until it is finished); earlier versions keep it to share.
  */
 class ReplayJobs(private val context: Context, private val container: AppContainer) {
     enum class Phase { PREPARING, MAP, VIDEO, SAVING, DONE, EMPTY, UNSUPPORTED, FAILED }
@@ -50,6 +54,8 @@ class ReplayJobs(private val context: Context, private val container: AppContain
     val job: StateFlow<Job?> = state
     val file: File get() = File(File(context.cacheDir, "shared").apply { mkdirs() }, "hejje-replay.mp4")
     private var sink: VideoSink? = null
+    /** The gallery entry being written, until the video is finished. */
+    private var pending: Uri? = null
     private var nextId = 1
     private var lastNotified = 0L
     private val main = Handler(Looper.getMainLooper())
@@ -76,7 +82,13 @@ class ReplayJobs(private val context: Context, private val container: AppContain
             val prepared = runCatching { ReplayData.build(context, container, trip, from, to) }.getOrNull()
             if (state.value?.id != id) return@launch
             if (prepared == null) { state.update { it?.copy(phase = Phase.FAILED) }; return@launch }
-            sink = VideoSink(file)
+            val (opened, entry) = withContext(Dispatchers.IO) { openSink() }
+            if (state.value?.id != id) {
+                opened.close()
+                entry?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+                return@launch
+            }
+            sink = opened; pending = entry
             state.update { it?.copy(phase = Phase.MAP, json = prepared.json, outline = prepared.outline, title = prepared.title) }
             state.value?.let { notifyProgress(it, force = true) }
         }
@@ -84,8 +96,7 @@ class ReplayJobs(private val context: Context, private val container: AppContain
 
     fun cancel() {
         state.value = null
-        sink?.close(); sink = null
-        file.delete()
+        discard()
         container.notifier.cancelReplay()
     }
 
@@ -110,9 +121,10 @@ class ReplayJobs(private val context: Context, private val container: AppContain
     fun onDone(id: Int) {
         if (state.value?.id != id) return
         sink?.close(); sink = null
+        val entry = pending.also { pending = null }
         state.update { it?.copy(phase = Phase.SAVING, progress = 1f) }
         container.scope.launch {
-            val uri = withContext(Dispatchers.IO) { runCatching { saveToGallery(file) }.getOrNull() }
+            val uri = withContext(Dispatchers.IO) { entry?.let(::publish) }
             if (state.value?.id != id) return@launch
             state.update { it?.copy(phase = Phase.DONE, saved = uri) }
             container.notifier.replayDone(uri, state.value?.tripId ?: 0L)
@@ -121,8 +133,7 @@ class ReplayJobs(private val context: Context, private val container: AppContain
 
     fun onFail(id: Int, reason: String) {
         if (state.value?.id != id) return
-        sink?.close(); sink = null
-        file.delete()
+        discard()
         state.update { it?.copy(phase = if (reason == "unsupported") Phase.UNSUPPORTED else Phase.FAILED) }
         container.notifier.cancelReplay()
     }
@@ -137,9 +148,20 @@ class ReplayJobs(private val context: Context, private val container: AppContain
         container.notifier.replayProgress((j.progress * 100).toInt(), j.paused, j.tripId)
     }
 
-    /** Copies the video into Movies/Hejje (Android 10 and later; earlier versions keep it to share). */
-    private fun saveToGallery(file: File): Uri? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+    /**
+     * Opens where the video is written: a new, hidden entry in Movies/Hejje (Android 10 and later),
+     * so nothing is copied at the end, or a file in the cache when the gallery can't be written.
+     */
+    private fun openSink(): Pair<VideoSink, Uri?> {
+        file.delete()
+        val entry = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) runCatching { galleryEntry() }.getOrNull() else null
+        val fd = entry?.let { runCatching { context.contentResolver.openFileDescriptor(it, "rw") }.getOrNull() }
+        if (entry != null && fd == null) context.contentResolver.delete(entry, null, null)
+        return if (fd != null) VideoSink(ParcelFileDescriptor.AutoCloseOutputStream(fd).channel) to entry
+        else VideoSink(RandomAccessFile(file, "rw").channel) to null
+    }
+
+    private fun galleryEntry(): Uri? {
         val name = "hejje-replay-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".mp4"
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, name)
@@ -147,12 +169,21 @@ class ReplayJobs(private val context: Context, private val container: AppContain
             put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Hejje")
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-        resolver.openOutputStream(uri)?.use { o -> file.inputStream().use { it.copyTo(o) } } ?: return null
-        values.clear(); values.put(MediaStore.Video.Media.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-        return uri
+        return context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+    }
+
+    /** Shows the finished video in the gallery. The video is the entry either way: it is only ever written there. */
+    private fun publish(entry: Uri): Uri {
+        val values = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+        runCatching { context.contentResolver.update(entry, values, null, null) }
+        return entry
+    }
+
+    /** Throws away an unfinished video. */
+    private fun discard() {
+        sink?.close(); sink = null
+        pending?.let { runCatching { context.contentResolver.delete(it, null, null) } }; pending = null
+        file.delete()
     }
 
     /** For screenshots in tests. */
@@ -161,13 +192,14 @@ class ReplayJobs(private val context: Context, private val container: AppContain
 }
 
 /** Writes the encoder's pieces at their places in the file (the header is patched at the end). */
-class VideoSink(file: File) {
-    private val out = RandomAccessFile(file.apply { delete() }, "rw")
+class VideoSink(private val out: FileChannel) {
     private var open = true
 
     @Synchronized fun write(bytes: ByteArray, position: Long) {
         if (!open) return
-        out.seek(position); out.write(bytes)
+        val buffer = ByteBuffer.wrap(bytes)
+        var at = position
+        while (buffer.hasRemaining()) at += out.write(buffer, at)
     }
 
     @Synchronized fun close() {
