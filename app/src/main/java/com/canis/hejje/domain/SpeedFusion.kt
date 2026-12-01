@@ -568,12 +568,10 @@ class SpeedFusion {
         // Stops: near-zero, precise fixes and quiet sensors for the dwell; then zero-velocity updates.
         const val STOP_DWELL_NS = 2_500_000_000L
         private const val ZERO_SPEED = 0.3f
-        private const val ZERO_STRICT = 0.2f
         private const val ZERO_MEAN = 0.15f
         private const val ZERO_MAX = 0.25f
         private const val ZERO_MEAN_LOOSE = 0.25f
         private const val STOP_SPEED = 0.15f
-        private const val STOP_SPEED_LOOSE = 0.5f
         private const val PRECISE_SIGMA = 1.0f
         private const val QUIET_ACCEL = 0.25f
         private const val QUIET_AVG_S = 0.5f

@@ -275,8 +275,3 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, action: (@Composable
 fun StatRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), content = content)
 }
-
-@Composable
-fun Dot(color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.size(8.dp)) { Canvas(Modifier.size(8.dp)) { drawCircle(color) } }
-}

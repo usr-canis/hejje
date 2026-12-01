@@ -147,7 +147,6 @@ fun TripDetailScreen(
     val labelShareAvg = stringResource(R.string.share_avg_speed)
     val labelTop = stringResource(R.string.stat_max_speed)
     val labelFluidity = stringResource(R.string.stat_smoothness)
-    val labelStops = stringResource(R.string.stat_stops)
 
     val gpx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
         if (uri != null) vm.exportGpx(uri) { ok -> undo.show(if (ok) msgGpxSaved else msgFailed) }

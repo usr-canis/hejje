@@ -129,17 +129,10 @@
     <string name="cluster_speed_unsure">Speed about %1$s, estimated, heading %2$s</string>
     <string name="cluster_speed_unknown">Speed unknown, waiting for GPS, heading %1$s</string>
     <string name="cluster_next_stop">Next stop</string>
-    <string name="car_start">Start</string>
     <string name="car_start_on_phone">Open Hejje on your phone to start recording</string>
-    <string name="car_next_stop">Next stop · %1$s</string>
-    <string name="car_title">Hejje</string>
     <string name="car_time">Driving time</string>
     <string name="car_speed">Speed</string>
     <string name="car_trip">Trip</string>
-    <string name="car_stop_away">%1$s · %2$s away</string>
-    <string name="car_no_stops">No saved stops yet</string>
-    <string name="car_no_stops_text">Stops you name after parking appear here</string>
-    <string name="car_navigate_failed">No navigation app could be opened</string>
     <string name="summary_idle_auto">Records when your car connects</string>
     <string name="summary_idle_setup">Set up your car</string>
     <string name="parked_open">Parked car location. Opens the map.</string>
