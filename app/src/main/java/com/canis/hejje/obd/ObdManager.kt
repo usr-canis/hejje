@@ -74,6 +74,9 @@ class ObdManager(
     private val _live = MutableStateFlow(ObdLive())
     val live: StateFlow<ObdLive> = _live.asStateFlow()
 
+    /** The car screen shows the combustion chamber: poll air flow, oxygen and fuel system status quickly. */
+    @Volatile var detail = false
+
     /** Gets every reading (the recording service passes them to the speed fusion). Any thread. */
     @Volatile var listener: ((ObdSample) -> Unit)? = null
 
@@ -140,7 +143,7 @@ class ObdManager(
                 if (transport.key != s.obdTransport) settings.update { it.copy(obdTransport = transport.key) }
                 val elm = ElmSession(p)
                 if (!withTimeout(SETUP_MS) { ObdHandshake(elm).resume(profile) }) throw IOException("car does not answer")
-                val poller = ObdPoller(elm, profile, System::currentTimeMillis, SystemClock::elapsedRealtimeNanos)
+                val poller = ObdPoller(elm, profile, System::currentTimeMillis, SystemClock::elapsedRealtimeNanos) { detail }
                 attempt = 0
                 connected = true
                 logged = false

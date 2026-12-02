@@ -29,7 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
+import com.canis.hejje.auto.ChamberReading
 import com.canis.hejje.auto.EngineMotion
+import com.canis.hejje.data.CarPanel
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.obd.FuelType
 import com.canis.hejje.obd.ObdProfile
@@ -45,7 +47,7 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-private enum class ObdPicker { FUEL, ENGINE, CYLINDERS }
+private enum class ObdPicker { FUEL, ENGINE, CYLINDERS, PANEL }
 
 /** The "Car data (OBD)" part of Settings: one switch while off; the adapter and its options while on. */
 @Composable
@@ -78,6 +80,10 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
     if (profile != null && !profile.has(Pid.MAF) && !profile.has(Pid.FUEL_RATE)) {
         SettingRow(stringResource(R.string.obd_engine), stringResource(R.string.obd_engine_summary, s.engineCc)) { picker = ObdPicker.ENGINE }
     }
+    // The chamber is offered only when the car reports what it needs (air, an oxygen sensor, the fuel system status).
+    val panels = CarPanel.entries.filter { it != CarPanel.CHAMBER || ChamberReading.supported(profile, fuel) }
+    val panel = CarPanel.of(s.carPanel).takeIf { it in panels } ?: CarPanel.AUTOMATIC
+    SettingRow(stringResource(R.string.obd_car_panel), panelLabel(panel, withSummary = true)) { picker = ObdPicker.PANEL }
     SettingRow(stringResource(R.string.obd_cylinders), stringResource(R.string.obd_cylinders_summary, s.cylinders)) { picker = ObdPicker.CYLINDERS }
     if (profile != null) {
         val pct = (s.obdScale - 1f) * 100f
@@ -105,6 +111,10 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
         ObdPicker.CYLINDERS -> ChoiceDialog(
             stringResource(R.string.obd_cylinders), CYLINDERS.map { it to it.toString() }, s.cylinders,
             onSelect = { v -> set { it.copy(cylinders = v) } }, onDismiss = { picker = null },
+        )
+        ObdPicker.PANEL -> ChoiceDialog(
+            stringResource(R.string.obd_car_panel), panels.map { it to panelLabel(it, withSummary = false) }, panel,
+            onSelect = { v -> set { it.copy(carPanel = v.ordinal) } }, onDismiss = { picker = null },
         )
         null -> Unit
     }
@@ -155,6 +165,14 @@ fun Chip(text: String, neutral: Boolean = false) {
         modifier = Modifier.background(if (neutral) scheme.surfaceVariant else scheme.primaryContainer, RoundedCornerShape(8.dp))
             .padding(horizontal = 7.dp, vertical = 2.dp),
     )
+}
+
+@Composable
+private fun panelLabel(p: CarPanel, withSummary: Boolean): String = when (p) {
+    CarPanel.AUTOMATIC -> stringResource(R.string.obd_car_panel_auto) + if (withSummary) " · " + stringResource(R.string.obd_car_panel_auto_summary) else ""
+    CarPanel.ENGINE -> stringResource(R.string.obd_car_panel_engine)
+    CarPanel.CHAMBER -> stringResource(R.string.obd_car_panel_chamber) + if (withSummary) " · " + stringResource(R.string.obd_car_panel_chamber_summary) else ""
+    CarPanel.COMPASS -> stringResource(R.string.obd_car_panel_compass)
 }
 
 fun fuelLabel(f: FuelType) = when (f) {

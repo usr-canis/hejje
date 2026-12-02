@@ -185,11 +185,14 @@ class CarEngineTest {
         val template = screen.onGetTemplate() as MapWithContentTemplate
         val tiles = (template.contentTemplate as GridTemplate).singleList!!.items.map { it as GridItem }
         println("car tiles: " + tiles.joinToString { "${it.title} / ${it.text}" })
-        assertEquals(listOf("Trip", "Trip fuel (est.)", "Coolant", "Top speed", "Idle", "Fuel used (est.)"), tiles.map { it.text.toString() })
-        assertEquals("12.1 km/L", tiles[1].title.toString())
-        assertEquals("86 °C", tiles[2].title.toString())
-        assertEquals("3:10", tiles[4].title.toString())
-        assertEquals("0.42 L", tiles[5].title.toString())
+        // Six tiles: no label line, so three rows fit; the estimates carry "≈" in the value.
+        assertEquals(6, tiles.size)
+        assertTrue(tiles.all { it.text == null })
+        assertEquals(listOf("000.3 km", "≈ 12.1 km/L", "86 °C", "54 km/h", "3:10", "≈ 0.42 L"), tiles.map { it.title.toString() })
+        assertEquals(
+            listOf(CarTileIcons.trip, CarTileIcons.fuel, CarTileIcons.coolant, CarTileIcons.top, CarTileIcons.idle, CarTileIcons.fuelUsed),
+            tiles.map { it.image },
+        )
         controller.manualStop()
     }
 }

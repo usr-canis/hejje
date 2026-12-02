@@ -181,6 +181,8 @@ object Elm {
 object Pid {
     const val SUPPORTED_00 = 0x00
     const val STATUS = 0x01
+    /** Fuel system status: closed loop, open loop (warming up, full load or fuel cut), faults. */
+    const val FUEL_STATUS = 0x03
     const val LOAD = 0x04
     const val COOLANT = 0x05
     const val MAP = 0x0B
@@ -189,6 +191,12 @@ object Pid {
     const val IAT = 0x0F
     const val MAF = 0x10
     const val THROTTLE = 0x11
+    /** Oxygen sensor voltage, bank 1 sensor 1 (before the catalyst). */
+    const val O2_PRE = 0x14
+    /** Wide-range oxygen sensor, bank 1 sensor 1: the measured equivalence ratio λ. */
+    const val LAMBDA = 0x24
+    /** The equivalence ratio λ the engine is aiming for. */
+    const val LAMBDA_TARGET = 0x44
     const val FUEL_LEVEL = 0x2F
     const val VOLTS = 0x42
     const val FUEL_RATE = 0x5E
@@ -198,6 +206,9 @@ object Pid {
         0x01 to 4, 0x03 to 2, 0x04 to 1, 0x05 to 1, 0x06 to 1, 0x07 to 1, 0x0A to 1, 0x0B to 1, 0x0C to 2, 0x0D to 1,
         0x0E to 1, 0x0F to 1, 0x10 to 2, 0x11 to 1, 0x13 to 1, 0x1C to 1, 0x1F to 2, 0x21 to 2, 0x2F to 1, 0x31 to 2,
         0x33 to 1, 0x42 to 2, 0x46 to 1, 0x51 to 1, 0x5C to 1, 0x5E to 2, 0xA6 to 4,
+        0x14 to 2, 0x15 to 2, 0x16 to 2, 0x17 to 2, 0x18 to 2, 0x19 to 2, 0x1A to 2, 0x1B to 2,
+        0x24 to 4, 0x25 to 4, 0x26 to 4, 0x27 to 4, 0x28 to 4, 0x29 to 4, 0x2A to 4, 0x2B to 4,
+        0x3C to 2, 0x3D to 2, 0x3E to 2, 0x3F to 2, 0x44 to 2,
     )
 
     fun length(pid: Int): Int? = LENGTHS[pid]
@@ -225,10 +236,37 @@ object Pid {
             MAF -> ab() / 100f
             VOLTS -> ab() / 1000f
             FUEL_RATE -> ab() / 20f
+            FUEL_STATUS -> a()
+            O2_PRE -> a() / 200f
+            LAMBDA, LAMBDA_TARGET -> ab() * 2f / 65536f
             else -> Float.NaN
         }
     }
 
+    /** What fuel system status (PID 03) byte [a] says, or null if it says nothing known. */
+    fun fuelLoop(a: Int): FuelLoop? = when {
+        a and 0x02 != 0 -> FuelLoop.CLOSED
+        a and 0x10 != 0 -> FuelLoop.CLOSED_FAULT
+        a and 0x01 != 0 -> FuelLoop.WARMING
+        a and 0x04 != 0 -> FuelLoop.LOAD_OR_DECEL
+        a and 0x08 != 0 -> FuelLoop.OPEN_FAULT
+        else -> null
+    }
+
     /** Check-engine lamp and number of stored codes, from PID 01. */
     fun status(d: IntArray): Pair<Boolean, Int> = ((d[0] and 0x80) != 0) to (d[0] and 0x7F)
+}
+
+/** The fuel system's state from PID 03, as the engine computer reports it. */
+enum class FuelLoop {
+    /** Using the oxygen sensor to hold the ideal mixture. */
+    CLOSED,
+    /** Closed loop, but one oxygen sensor is faulty. */
+    CLOSED_FAULT,
+    /** Open loop because the engine is still cold. */
+    WARMING,
+    /** Open loop because of full load, or fuel cut while decelerating. */
+    LOAD_OR_DECEL,
+    /** Open loop because of a system fault. */
+    OPEN_FAULT,
 }

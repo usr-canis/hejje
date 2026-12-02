@@ -25,14 +25,21 @@ object ObdFuel {
     fun perHour(s: ObdSample, fuel: FuelType, engineCc: Int): Float {
         if (!s.rpm.isNaN() && s.rpm < ENGINE_ON_RPM) return 0f
         if (!s.fuelRate.isNaN() && fuel != FuelType.CNG) return s.fuelRate
-        val air = when {
-            !s.maf.isNaN() -> s.maf
-            !s.map.isNaN() && !s.iat.isNaN() && !s.rpm.isNaN() && engineCc > 0 ->
-                (s.map * 1000f / (287.05f * (s.iat + 273.15f))) * (engineCc / 1e6f) * VE * (s.rpm / 120f) * 1000f
-            else -> return Float.NaN
-        }
+        val air = airGs(s, engineCc)
+        if (air.isNaN()) return Float.NaN
         val lambda = if (fuel == FuelType.DIESEL) 1f + 2.5f * (1f - ((if (s.load.isNaN()) 50f else s.load) / 100f).coerceIn(0f, 1f)) else 1f
         return air / (fuel.afr * lambda) / fuel.gramsPerUnit * 3600f
+    }
+
+    /**
+     * Air into the engine, g/s: the air flow sensor's reading, or else worked out from manifold
+     * pressure, intake temperature, rpm and engine size (an estimate). NaN if neither is reported.
+     */
+    fun airGs(s: ObdSample, engineCc: Int): Float = when {
+        !s.maf.isNaN() -> s.maf
+        !s.map.isNaN() && !s.iat.isNaN() && !s.rpm.isNaN() && engineCc > 0 ->
+            (s.map * 1000f / (287.05f * (s.iat + 273.15f))) * (engineCc / 1e6f) * VE * (s.rpm / 120f) * 1000f
+        else -> Float.NaN
     }
 
     const val ENGINE_ON_RPM = 300f
