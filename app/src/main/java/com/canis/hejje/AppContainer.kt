@@ -48,11 +48,13 @@ class AppContainer(val app: Application) {
     val replays by lazy { com.canis.hejje.replay.ReplayJobs(app, this) }
     private val buffer = RawBuffer(File(app.filesDir, "raw"), db.raw())
     val log = DriveLog(db.log(), scope)
-    private val finalizer = TripFinalizer(app, db.raw(), trips, settings, log, db.zones())
+    private val finalizer = TripFinalizer(app, db.raw(), trips, settings, log, db.zones(), db.obd())
     val controller = RecordingController(
         app, settings, buffer, db.raw(), finalizer, scope,
         locationPrompt = LocationPrompt(app, notifier, log), log = log,
     )
+    /** The OBD adapter; idle unless turned on in Settings. */
+    val obd = com.canis.hejje.obd.ObdManager(app, settings, db.obd(), controller, scope, log)
     val food = FoodManager(app, db, settings, trips, notifier, controller.live, scope).also { f ->
         finalizer.afterParked = { at ->
             f.onParked(at)

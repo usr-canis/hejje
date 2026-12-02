@@ -18,6 +18,8 @@ internal object CarTileIcons {
     val elevation: CarIcon by lazy { icon(::mountain) }
     val average: CarIcon by lazy { icon(::average) }
     val top: CarIcon by lazy { icon(::peak) }
+    val fuel: CarIcon by lazy { icon(::pump) }
+    val coolant: CarIcon by lazy { icon(::thermometer) }
 
     private fun icon(draw: (Canvas, Paint) -> Unit): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
@@ -58,6 +60,38 @@ internal object CarTileIcons {
         c.drawArc(RectF(m - r, m - r + SIZE * .02f, m + r, m + r + SIZE * .02f), 180f, 180f, false, p)
         c.drawLine(m, m + SIZE * .02f, m, SIZE * .28f, p)
         c.drawLine(SIZE * .18f, SIZE * .78f, SIZE * .82f, SIZE * .78f, p)
+    }
+
+    /** A fuel pump with its hose. */
+    private fun pump(c: Canvas, p: Paint) {
+        c.drawRoundRect(RectF(SIZE * .16f, SIZE * .14f, SIZE * .56f, SIZE * .86f), SIZE * .06f, SIZE * .06f, p)
+        c.drawLine(SIZE * .16f, SIZE * .4f, SIZE * .56f, SIZE * .4f, p)
+        val hose = Path().apply {
+            moveTo(SIZE * .56f, SIZE * .3f)
+            lineTo(SIZE * .72f, SIZE * .42f)
+            lineTo(SIZE * .72f, SIZE * .7f)
+            quadTo(SIZE * .72f, SIZE * .8f, SIZE * .8f, SIZE * .8f)
+            quadTo(SIZE * .88f, SIZE * .8f, SIZE * .88f, SIZE * .7f)
+            lineTo(SIZE * .88f, SIZE * .34f)
+            lineTo(SIZE * .78f, SIZE * .24f)
+        }
+        c.drawPath(hose, p)
+    }
+
+    /** A thermometer over waves: engine coolant temperature. */
+    private fun thermometer(c: Canvas, p: Paint) {
+        c.drawLine(SIZE * .5f, SIZE * .12f, SIZE * .5f, SIZE * .5f, p)
+        c.drawCircle(SIZE * .5f, SIZE * .6f, SIZE * .1f, p)
+        c.drawLine(SIZE * .5f, SIZE * .22f, SIZE * .64f, SIZE * .22f, p)
+        c.drawLine(SIZE * .5f, SIZE * .36f, SIZE * .64f, SIZE * .36f, p)
+        val wave = Path().apply {
+            moveTo(SIZE * .12f, SIZE * .86f)
+            quadTo(SIZE * .22f, SIZE * .78f, SIZE * .31f, SIZE * .86f)
+            quadTo(SIZE * .4f, SIZE * .94f, SIZE * .5f, SIZE * .86f)
+            quadTo(SIZE * .6f, SIZE * .78f, SIZE * .69f, SIZE * .86f)
+            quadTo(SIZE * .78f, SIZE * .94f, SIZE * .88f, SIZE * .86f)
+        }
+        c.drawPath(wave, p)
     }
 
     /** An arrow up to a bar: the highest speed reached. */

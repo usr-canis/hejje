@@ -97,6 +97,11 @@ class SpeedFusion {
         var z0T = 0L
         /** When the last stop was confirmed. */
         var zuptAt = 0L
+        /** The car's own wheel speed (OBD, m/s, already corrected), when it came, and since when it has read zero. */
+        var lastObdT = 0L
+        var obdV = Float.NaN
+        var obdRpm = Float.NaN
+        var obdZeroSince = 0L
 
         /** Mean and highest of the last three precise GPS speeds; NaN until there are three. */
         val zMean: Float get() = if (z2.isNaN()) Float.NaN else (z0 + z1 + z2) / 3
@@ -110,6 +115,7 @@ class SpeedFusion {
             launchSince = o.launchSince; reverseSince = o.reverseSince; launchedAt = o.launchedAt; launchPush = o.launchPush; distrustUntil = o.distrustUntil
             rejected = o.rejected; rejectedZ = o.rejectedZ; innov0 = o.innov0; innov1 = o.innov1; innov2 = o.innov2; untrustedSinceFix = o.untrustedSinceFix; z0 = o.z0; z1 = o.z1; z2 = o.z2
             z0T = o.z0T; z1T = o.z1T; z2T = o.z2T; zuptAt = o.zuptAt
+            lastObdT = o.lastObdT; obdV = o.obdV; obdRpm = o.obdRpm; obdZeroSince = o.obdZeroSince
         }
     }
 
@@ -178,6 +184,22 @@ class SpeedFusion {
         val now = reading(core.t)
         return FixResult(now, now, sinceFix())
     }
+
+    /**
+     * A reading from the car (OBD adapter) at [t]: [speed] its wheel speed in m/s, already corrected
+     * by the learned scale, and [rpm] (NaN if unknown). While these keep coming they lead: a stop is
+     * confirmed as soon as the wheels read zero for a moment, a launch as soon as they turn, GPS loss
+     * is no gap (the wheels keep counting the distance), and GPS fixes that disagree are only noise.
+     */
+    fun onObd(t: Long, speed: Float, rpm: Float = Float.NaN) {
+        if (speed.isNaN() || speed < 0f) return
+        // Without the sensor stream, time only moves with events: let it pass up to this reading.
+        if (t - core.t > MAX_STEP_NS) step(t, Float.NaN, trusted = false)
+        applyObd(core.t, speed, rpm)
+    }
+
+    /** Whether the car's readings are recent enough to lead at [now]. */
+    fun obdLive(now: Long): Boolean = core.lastObdT != 0L && now - core.lastObdT <= OBD_FRESH_NS
 
     /** The current picture, with the fix age as of [now]. */
     fun reading(now: Long): FusedReading {
@@ -335,6 +357,13 @@ class SpeedFusion {
         }
         val y = z - c.v
         val s = c.p00 + r
+        if (obdLive(t)) {
+            // The wheels lead: GPS only nudges the speed, and a fix far off is multipath, ignored.
+            if (!c.zupt && y * y <= GATE * GATE * s) update(z, max(r, OBD_GPS_MIN_VAR))
+            c.untrustedSinceFix = false
+            judge(t)
+            return
+        }
         val trusted = !c.lastAccel.isNaN()
         // The sensors keep pulling the speed one way while GPS says otherwise (a slope's pull, a
         // shifted mount, reversing, hard braking the filter does not follow): three fixes in a row
@@ -410,6 +439,81 @@ class SpeedFusion {
         return out
     }
 
+    // ---- The car's own readings ---------------------------------------------------------------
+
+    private fun applyObd(t: Long, z: Float, rpm: Float) {
+        val c = core
+        c.lastObdT = t
+        c.obdV = z
+        c.obdRpm = rpm
+        c.lastVelT = t
+        val zero = z < OBD_ZERO
+        if (c.gap) {
+            // The wheels are a speed: no gap while they answer.
+            c.gap = false
+            c.v = z
+            c.p00 = OBD_SIGMA * OBD_SIGMA
+            c.rejected = 0
+            c.untrustedSinceFix = false
+        }
+        if (zero) {
+            if (c.obdZeroSince == 0L) c.obdZeroSince = t
+        } else {
+            c.obdZeroSince = 0
+            if (c.zupt) {
+                // The wheels turn: the stop is over, no confirmation needed.
+                c.zupt = false
+                c.launchedAt = 0
+                c.launchPush = 0f
+                c.v = max(c.v, z)
+            }
+            if (c.stopEvidenceSince != 0L) {
+                c.stopEvidenceSince = 0
+                c.dist += c.pending
+                c.pending = 0.0
+            }
+        }
+        // Wheel speed sensors read zero below a walking pace, so a zero is a looser measurement.
+        val sigma = if (zero) OBD_ZERO_SIGMA else OBD_SIGMA
+        if (!c.zupt) update(z, sigma * sigma, learnBias = !c.lastAccel.isNaN())
+        judge(t)
+    }
+
+    /** Motion state while the car's readings lead. */
+    private fun judgeObd(t: Long) {
+        val c = core
+        c.launchedAt = 0
+        if (c.zupt) {
+            c.state = MotionState.STOPPED
+            return
+        }
+        val trusted = !c.lastAccel.isNaN()
+        val quiet = !trusted || c.aAbsAvg < QUIET_ACCEL * 2
+        if (c.obdZeroSince != 0L && c.v < CREEP_GPS_MIN) {
+            if (c.stopEvidenceSince == 0L) c.stopEvidenceSince = c.obdZeroSince
+            if (t - c.obdZeroSince >= OBD_STOP_DWELL_NS && quiet) {
+                c.zupt = true
+                c.v = 0f
+                c.zuptAt = t
+                c.distrustUntil = min(c.distrustUntil, t)
+                c.pending = 0.0
+                c.stopEvidenceSince = 0
+                c.state = MotionState.STOPPED
+                return
+            }
+        } else if (c.stopEvidenceSince != 0L) {
+            c.stopEvidenceSince = 0
+            c.dist += c.pending
+            c.pending = 0.0
+        }
+        c.state = when {
+            c.v >= MOVING_SPEED -> MotionState.MOVING
+            c.state == MotionState.MOVING && c.v >= MOVING_SPEED - MOVING_HYSTERESIS -> MotionState.MOVING
+            c.obdV >= OBD_ZERO || c.v >= CREEP_MIN -> MotionState.CREEPING
+            else -> MotionState.UNKNOWN
+        }
+    }
+
     // ---- Motion state ------------------------------------------------------------------------
 
     /** Decides STOPPED / CREEPING / MOVING / UNKNOWN from what is known at [t]. */
@@ -419,6 +523,10 @@ class SpeedFusion {
             c.state = MotionState.UNKNOWN
             c.stopEvidenceSince = 0
             c.pending = 0.0
+            return
+        }
+        if (obdLive(t)) {
+            judgeObd(t)
             return
         }
         val fixAge = if (c.lastFixT == 0L) Long.MAX_VALUE else t - c.lastFixT
@@ -601,5 +709,17 @@ class SpeedFusion {
         private const val COAST_MIN_NS = 4_000_000_000L
         private const val COAST_MAX_NS = 6_000_000_000L
         private const val GAP_SIGMA = 1.5f
+
+        // The car's readings (OBD): integer km/h plus what is left of the scale error after correction.
+        private const val MAX_STEP_NS = 500_000_000L
+        const val OBD_SIGMA = 0.35f
+        private const val OBD_ZERO_SIGMA = 0.6f
+        /** Below this the wheels read zero (about 1 km/h). */
+        private const val OBD_ZERO = 0.25f
+        /** The wheels lead while their last reading is at most this old. */
+        const val OBD_FRESH_NS = 2_000_000_000L
+        private const val OBD_STOP_DWELL_NS = 800_000_000L
+        /** GPS is never trusted more than this (σ 0.5 m/s) next to the wheels. */
+        private const val OBD_GPS_MIN_VAR = 0.25f
     }
 }

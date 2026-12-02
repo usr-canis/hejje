@@ -22,7 +22,10 @@ import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.db.RawPointEntity
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.obd.ObdLive
+import com.canis.hejje.obd.ObdStatus
 import com.canis.hejje.recording.LiveState
+import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.recording.TraceState
 import com.canis.hejje.ui.formatter
 import com.canis.hejje.ui.trips.elapsed
@@ -62,12 +65,13 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         val live: LiveState? = null,
         val trace: TraceState = TraceState.EMPTY,
         val settings: SettingsData = SettingsData(),
+        val obd: ObdLive = ObdLive(),
     )
 
     init {
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
         lifecycleScope.launch {
-            combine(container.controller.live, container.controller.trace.state, container.settings.data, ::Snapshot)
+            combine(container.controller.live, container.controller.trace.state, container.settings.data, container.obd.live, ::Snapshot)
                 .collect { snapshot ->
                     val start = snapshot.live?.startedAt
                     if (start != topStart) {
@@ -100,12 +104,15 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         shownCard = card
         fun tile(icon: CarIcon, value: String, label: String) =
             GridItem.Builder().setImage(icon, GridItem.IMAGE_TYPE_ICON).setTitle(value).setText(label).build()
-        val tiles = ItemList.Builder()
-            .addItem(tile(CarTileIcons.trip, card.trip, card.tripLabel))
-            .addItem(tile(CarTileIcons.average, card.average, card.averageLabel))
-            .addItem(tile(CarTileIcons.elevation, card.elevation, card.elevationLabel))
-            .addItem(tile(CarTileIcons.top, card.top, card.topLabel))
-            .build()
+        val tiles = ItemList.Builder().addItem(tile(CarTileIcons.trip, card.trip, card.tripLabel)).apply {
+            if (card.obd) {
+                addItem(tile(CarTileIcons.fuel, card.fuel, card.fuelLabel))
+                addItem(tile(CarTileIcons.coolant, card.coolant, card.coolantLabel))
+            } else {
+                addItem(tile(CarTileIcons.average, card.average, card.averageLabel))
+                addItem(tile(CarTileIcons.elevation, card.elevation, card.elevationLabel))
+            }
+        }.addItem(tile(CarTileIcons.top, card.top, card.topLabel)).build()
         // While recording the tiles get the whole panel; otherwise a header says how to start.
         val content = GridTemplate.Builder().setSingleList(tiles).apply {
             if (now.live == null) setHeader(Header.Builder().setTitle(carContext.getString(R.string.car_start_on_phone)).build())
@@ -138,8 +145,16 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
             elevationLabel = carContext.getString(R.string.detail_elevation),
             averageLabel = carContext.getString(R.string.share_avg_speed),
             topLabel = carContext.getString(R.string.stat_max_speed),
+            obd = obdShown(),
+            fuel = now.obd.let { ObdFormat.economy(it.economy, it.fuelUnit, f.miles) },
+            coolant = now.obd.sample?.coolant?.let(ObdFormat::temp) ?: "–",
+            fuelLabel = carContext.getString(R.string.obd_car_fuel),
+            coolantLabel = carContext.getString(R.string.obd_live_coolant),
         )
     }
+
+    /** The OBD tiles while a drive is recorded with the adapter on (also while it reconnects). */
+    private fun obdShown() = now.live != null && now.settings.obdEnabled && now.obd.status != ObdStatus.OFF
 
     private fun currentFix(live: LiveState?, time: Long) =
         live?.last?.takeIf { live.hasFix && time - it.t <= FIX_FRESH_MS }
@@ -208,7 +223,10 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
             here = live?.last,
             dark = carContext.isDarkMode,
             speed = speed ?: Float.NaN,
-            readout = live?.let { "${speed?.let(f::speed) ?: "–"} · ${elapsed(time - it.startedAt)}" }.orEmpty(),
+            readout = live?.let {
+                val rpm = now.obd.sample?.rpm?.takeIf { r -> obdShown() && now.obd.status == ObdStatus.LIVE && !r.isNaN() }
+                listOfNotNull(speed?.let(f::speed) ?: "–", rpm?.let(ObdFormat::rpm), elapsed(time - it.startedAt)).joinToString(" · ")
+            }.orEmpty(),
         )
         val canvas = runCatching { s.lockHardwareCanvas() }.getOrNull() ?: return
         try {

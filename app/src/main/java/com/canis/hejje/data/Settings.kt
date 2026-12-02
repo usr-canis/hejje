@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -57,7 +58,27 @@ data class SettingsData(
     /** When you last stopped for food, and for coffee (so it is not suggested again too soon). */
     val lastFoodAt: Long = 0,
     val lastCoffeeAt: Long = 0,
+    /** OBD adapter: off by default; when off nothing about it shows or runs. */
+    val obdEnabled: Boolean = false,
+    /** Connect to the saved adapter whenever a recording starts. */
+    val obdAuto: Boolean = true,
+    val obdAddress: String? = null,
+    val obdName: String? = null,
+    /** "classic" or "ble": how the saved adapter talks. */
+    val obdTransport: String? = null,
+    /** The checked adapter's [com.canis.hejje.obd.ObdProfile], as JSON. */
+    val obdProfile: String? = null,
+    val obdCheckedAt: Long = 0,
+    /** [com.canis.hejje.obd.FuelType] ordinal. */
+    val fuelType: Int = 0,
+    /** Engine size, cc: only for fuel estimates on cars without an air flow sensor. */
+    val engineCc: Int = 1200,
+    /** Wheel speed correction learned from GPS, and from how many readings. */
+    val obdScale: Float = 1f,
+    val obdScaleCount: Int = 0,
 ) {
+    /** With OBD on, the unit fuel is counted in ("L" or "kg"); null with OBD off (nothing about fuel shows). */
+    val fuelUnit: String? get() = if (obdEnabled) com.canis.hejje.obd.FuelType.entries.getOrElse(fuelType) { com.canis.hejje.obd.FuelType.PETROL }.unit else null
     val mergeGapMs: Long get() = mergeGapMin * 60_000L
     val brakeThreshold: Float get() = floatArrayOf(3.6f, 3.0f, 2.5f)[brakeSensitivity.coerceIn(0, 2)]
     val accelThreshold: Float get() = floatArrayOf(3.2f, 2.7f, 2.3f)[brakeSensitivity.coerceIn(0, 2)]
@@ -99,6 +120,17 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val stopReminders = intPreferencesKey("stopReminders")
         val lastFoodAt = longPreferencesKey("lastFoodAt")
         val lastCoffeeAt = longPreferencesKey("lastCoffeeAt")
+        val obdEnabled = booleanPreferencesKey("obdEnabled")
+        val obdAuto = booleanPreferencesKey("obdAuto")
+        val obdAddress = stringPreferencesKey("obdAddress")
+        val obdName = stringPreferencesKey("obdName")
+        val obdTransport = stringPreferencesKey("obdTransport")
+        val obdProfile = stringPreferencesKey("obdProfile")
+        val obdCheckedAt = longPreferencesKey("obdCheckedAt")
+        val fuelType = intPreferencesKey("fuelType")
+        val engineCc = intPreferencesKey("engineCc")
+        val obdScale = floatPreferencesKey("obdScale")
+        val obdScaleCount = intPreferencesKey("obdScaleCount")
     }
 
     private fun read(p: Preferences): SettingsData {
@@ -126,6 +158,11 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             lastProblem = p[K.lastProblem], lastProblemAt = p[K.lastProblemAt] ?: 0,
             parkedLat = p[K.parkedLat], parkedLon = p[K.parkedLon], parkedAt = p[K.parkedAt] ?: 0,
             stopReminders = p[K.stopReminders] ?: if (p[K.foodStops] == false) StopReminders.OFF else d.stopReminders, lastFoodAt = p[K.lastFoodAt] ?: 0, lastCoffeeAt = p[K.lastCoffeeAt] ?: 0,
+            obdEnabled = p[K.obdEnabled] ?: d.obdEnabled, obdAuto = p[K.obdAuto] ?: d.obdAuto,
+            obdAddress = p[K.obdAddress], obdName = p[K.obdName], obdTransport = p[K.obdTransport],
+            obdProfile = p[K.obdProfile], obdCheckedAt = p[K.obdCheckedAt] ?: 0,
+            fuelType = p[K.fuelType] ?: d.fuelType, engineCc = p[K.engineCc] ?: d.engineCc,
+            obdScale = p[K.obdScale] ?: d.obdScale, obdScaleCount = p[K.obdScaleCount] ?: 0,
         )
     }
 
@@ -142,6 +179,9 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.lastProblem, s.lastProblem); set(K.lastProblemAt, s.lastProblemAt)
         set(K.parkedLat, s.parkedLat); set(K.parkedLon, s.parkedLon); set(K.parkedAt, s.parkedAt)
         set(K.stopReminders, s.stopReminders); set(K.lastFoodAt, s.lastFoodAt); set(K.lastCoffeeAt, s.lastCoffeeAt)
+        set(K.obdEnabled, s.obdEnabled); set(K.obdAuto, s.obdAuto); set(K.obdAddress, s.obdAddress); set(K.obdName, s.obdName)
+        set(K.obdTransport, s.obdTransport); set(K.obdProfile, s.obdProfile); set(K.obdCheckedAt, s.obdCheckedAt)
+        set(K.fuelType, s.fuelType); set(K.engineCc, s.engineCc); set(K.obdScale, s.obdScale); set(K.obdScaleCount, s.obdScaleCount)
     }
 
     /** Always holds the latest settings; loaded once up front so background receivers can read it at once. */

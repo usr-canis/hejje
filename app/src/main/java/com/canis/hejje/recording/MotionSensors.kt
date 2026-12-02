@@ -17,6 +17,8 @@ import com.canis.hejje.domain.FusedReading
 import com.canis.hejje.domain.MotionEstimator
 import com.canis.hejje.domain.RawPoint
 import com.canis.hejje.domain.SpeedFusion
+import com.canis.hejje.obd.ObdCalibration
+import com.canis.hejje.obd.ObdSample
 
 /**
  * The one worker behind a recording: the phone's motion sensors (25 per second) and every GPS fix
@@ -44,6 +46,12 @@ class MotionSensors(
     private var haveGyro = false
     private var lastPublished = 0L
 
+    /** Wheel speed correction for this drive; set before [start] when an OBD adapter is used. */
+    @Volatile var calibration = ObdCalibration()
+    // The latest reading from the car, for pairing with GPS fixes (motion thread only).
+    private var lastObdKmh = Float.NaN
+    private var lastObdNs = 0L
+
     @Volatile private var screenOn = true
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -60,6 +68,8 @@ class MotionSensors(
         haveGravity = false
         haveGyro = false
         lastPublished = 0
+        lastObdKmh = Float.NaN
+        lastObdNs = 0
         val t = HandlerThread("hejje-motion").also { it.start() }
         thread = t
         val h = Handler(t.looper)
@@ -104,6 +114,10 @@ class MotionSensors(
             return
         }
         h.post {
+            // A precise fix next to a fresh wheel reading teaches the wheel speed correction.
+            if (lastObdNs != 0L && kotlin.math.abs(elapsedNanos - lastObdNs) <= PAIR_NS) {
+                calibration.add(p.speed, p.speedAcc, lastObdKmh, fusion.reading(elapsedNanos).accel)
+            }
             val summary = estimator.onFix(elapsedNanos, p.speed)
             val result = fusion.onFix(elapsedNanos, p.speed, p.speedAcc, p.lat, p.lon, p.acc)
             // Stored with the fix: the picture at its own measurement time (no speed while GPS is lost).
@@ -117,6 +131,22 @@ class MotionSensors(
             main.post {
                 onPoint(enriched)
                 onReading(live)
+            }
+        }
+    }
+
+    /** A reading from the car's OBD adapter (any thread). */
+    fun obd(s: ObdSample) {
+        if (s.speed.isNaN()) return
+        val h = handler ?: return
+        h.post {
+            lastObdKmh = s.speed
+            lastObdNs = s.elapsedNs
+            fusion.onObd(s.elapsedNs, calibration.corrected(s.speed), s.rpm)
+            // Without the sensors nothing else publishes between fixes.
+            if (!haveSensors) {
+                val r = fusion.reading(s.elapsedNs)
+                main.post { onReading(r) }
             }
         }
     }
@@ -142,5 +172,7 @@ class MotionSensors(
     private companion object {
         const val PERIOD_US = 40_000
         const val PUBLISH_NS = 100_000_000L
+        /** A fix and a wheel reading this close in time are compared. */
+        const val PAIR_NS = 300_000_000L
     }
 }

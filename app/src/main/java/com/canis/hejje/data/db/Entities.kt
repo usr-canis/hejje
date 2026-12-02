@@ -47,6 +47,10 @@ data class TripEntity(
     val circuity: Double? = null,
     /** How much the road turned, degrees per km; null when too short to tell. */
     val twistiness: Double? = null,
+    /** Fuel used, in the fuel's unit, from the OBD adapter (estimate); null without OBD. */
+    val fuel: Double? = null,
+    /** Share of the trip's time with OBD readings (0..1); null without OBD. */
+    val obdShare: Double? = null,
 ) {
     val totalMs: Long get() = endTime - startTime
     val avgMovingSpeed: Float get() = if (movingMs > 0) (distanceM / (movingMs / 1000.0)).toFloat() else 0f
@@ -174,4 +178,29 @@ data class RawPointEntity(
     val fSpeed: Float? = null,
     val fDist: Float? = null,
     val fState: Int? = null,
+)
+
+/**
+ * Readings from the OBD adapter during a recording (like raw_points: deleted once the trip is
+ * saved). A row with [codes] set carries the check-engine state read at connection instead.
+ */
+@Entity(tableName = "obd_points", indices = [Index(value = ["session", "t"])])
+data class ObdPointEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val session: String,
+    val t: Long,
+    val speed: Float? = null,
+    val rpm: Float? = null,
+    val coolant: Float? = null,
+    val load: Float? = null,
+    val throttle: Float? = null,
+    val maf: Float? = null,
+    val map: Float? = null,
+    val iat: Float? = null,
+    val fuelRate: Float? = null,
+    val fuelLevel: Float? = null,
+    val volts: Float? = null,
+    val mil: Boolean? = null,
+    /** Stored fault codes, comma separated ("" for none); null on ordinary readings. */
+    val codes: String? = null,
 )

@@ -21,6 +21,12 @@ internal data class CarCard(
     val elevationLabel: String,
     val averageLabel: String,
     val topLabel: String,
+    /** With the OBD adapter in use: fuel economy and coolant take the average speed's and elevation's places. */
+    val obd: Boolean = false,
+    val fuel: String = "–",
+    val coolant: String = "–",
+    val fuelLabel: String = "",
+    val coolantLabel: String = "",
 ) {
     /** "012.4 km": three whole digits (four from 1000 up) and the tenth, as the odometer reads. */
     val trip: String get() {

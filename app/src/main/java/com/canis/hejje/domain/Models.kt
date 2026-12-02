@@ -101,6 +101,8 @@ class SegmentData(
     val profile: Profile,
     val events: List<DriveEvent> = emptyList(),
     val baro: Boolean = false,
+    /** The car's own data (OBD adapter), on the profile's windows; null when none was recorded. */
+    val obd: com.canis.hejje.obd.ObdTrack? = null,
 )
 
 /** One continuous recording (Bluetooth connect to disconnect). Times are epoch milliseconds. */

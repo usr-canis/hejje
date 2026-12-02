@@ -229,6 +229,9 @@ fun TripDetailScreen(
                         StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
                     }
                 }
+                // The car's figures, only with OBD on and for trips the adapter saw.
+                val obdStats = if (state.settings.obdEnabled) state.obd else null
+                if (obdStats != null) item(key = "obd") { ObdSections(obdStats, f) }
                 item(key = "tags") {
                     SectionTitle(stringResource(R.string.detail_tags))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

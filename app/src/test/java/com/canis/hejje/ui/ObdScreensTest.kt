@@ -1,0 +1,167 @@
+package com.canis.hejje.ui
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.canis.hejje.HejjeApp
+import com.canis.hejje.MainActivity
+import com.canis.hejje.domain.DriveSim
+import com.canis.hejje.domain.HejjeJson
+import com.canis.hejje.domain.Segment
+import com.canis.hejje.domain.SegmentData
+import com.canis.hejje.obd.FuelType
+import com.canis.hejje.obd.ObdHealth
+import com.canis.hejje.obd.ObdLive
+import com.canis.hejje.obd.ObdProfile
+import com.canis.hejje.obd.ObdSample
+import com.canis.hejje.obd.ObdStatus
+import com.canis.hejje.obd.ObdTrack
+import com.canis.hejje.obd.Pid
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** The OBD parts of the app, with OBD on and a trip recorded with the adapter; saved under build/screens. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi")
+class ObdScreensTest {
+    private val app: HejjeApp get() = ApplicationProvider.getApplicationContext()
+
+    @get:Rule(order = 0)
+    val seed = object : ExternalResource() {
+        override fun before() {
+            WorkManagerTestInitHelper.initializeTestWorkManager(app)
+            org.robolectric.Shadows.shadowOf(app).grantPermissions(*com.canis.hejje.obd.ObdScanner.permissions())
+            runBlocking { seed() }
+        }
+    }
+
+    @get:Rule(order = 1)
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun withObd(s: Segment): Segment {
+        val p = s.data.profile
+        val samples = ArrayList<ObdSample>()
+        var t = s.start
+        while (t < s.end) {
+            val i = ((t - s.start) / p.stepMs).toInt().coerceAtMost(p.size - 1)
+            val v = p.speed(i) * 3.6f
+            val moving = p.moving[i] > 0
+            samples += ObdSample(
+                t, 0, speed = if (moving) v else 0f, rpm = if (moving) 1400f + v * 25f else 780f,
+                coolant = minOf(92f, 45f + (t - s.start) / 6_000f), maf = if (moving) 4f + v / 8f else 2.2f,
+                volts = if (t == s.start) 12.4f else 14.1f,
+            )
+            t += 1_000
+        }
+        val track = ObdTrack.build(samples, s.start, p.stepMs, p.size, FuelType.PETROL, 1200, ObdHealth(false, emptyList()))
+        val d = s.data
+        return Segment(s.start, s.end, SegmentData(d.route, d.profile, d.events, d.baro, track))
+    }
+
+    private suspend fun seed() {
+        val c = app.container
+        val sim = DriveSim(t = System.currentTimeMillis() - 3_600_000L, pressureAtStart = 915f)
+        sim.drive(240, 14f).drive(30, 9f, turnPerSec = 3.0).drive(300, 22f).idle(70).drive(200, 16f, turnPerSec = -0.4).drive(20, 0f, accel = 1.6f)
+        c.trips.insertTrip("obd1", listOf(withObd(sim.segment())), "", "Home", "Indiranagar", emptyList())
+        val profile = ObdProfile("ELM327 v1.5", "6", listOf(Pid.STATUS, Pid.LOAD, Pid.COOLANT, Pid.RPM, Pid.SPEED, Pid.MAF, Pid.THROTTLE, Pid.VOLTS), "MA3EWDE1S00123456", 12.6f, 14.2f, true)
+        c.settings.update {
+            it.copy(
+                onboardingDone = true, placeLookup = false, carName = "My Car", carAddress = "00:11:22:33:44:55",
+                obdEnabled = true, obdAddress = "00:1D:A5:68:98:8B", obdName = "OBDII", obdTransport = "classic",
+                obdProfile = HejjeJson.encodeToString(ObdProfile.serializer(), profile), obdCheckedAt = System.currentTimeMillis(),
+                obdScale = 0.97f, obdScaleCount = 120,
+            )
+        }
+    }
+
+    private fun await(text: String) {
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.mainClock.advanceTimeBy(1_500)
+    }
+
+    private fun scrollTo(text: String) {
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
+    }
+
+    private fun shot(name: String) {
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        val dir = File("build/screens").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun tripList_and_detail_showTheCarsFigures() {
+        await("This week")
+        rule.onNodeWithText("L", substring = true).assertExists()
+        shot("obd-trips")
+        rule.onAllNodesWithText("Home → Indiranagar").onFirst().performClick()
+        await("Distance")
+        scrollTo("Engine")
+        await("Fuel used")
+        shot("obd-detail-1")
+        scrollTo("Car health")
+        shot("obd-detail-2")
+    }
+
+    @Test fun settings_showsTheAdapter() {
+        await("This week")
+        rule.onNodeWithText("Settings").performClick()
+        await("Car Bluetooth device")
+        scrollTo("Speed from OBD")
+        shot("obd-settings")
+        rule.onNodeWithText("Check again").performClick()
+        await("Checking OBDII")
+        // No Bluetooth in tests: the first step fails and says what to try.
+        rule.waitUntil(30_000) { rule.onAllNodesWithText("Could not connect", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("obd-check-failed")
+    }
+
+    @Test fun liveCluster_withEngineTiles_andLostBanner() = live("obd-live")
+
+    @Test @Config(qualifiers = "+night") fun liveCluster_dark() = live("obd-live-dark")
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun liveCluster_smallPhone_largeText() = live("obd-live-small")
+
+    private fun live(name: String) {
+        await("This week")
+        // Robolectric's Bluetooth keeps state between tests, so the real connection loop is kept out:
+        // the adapter's states are shown directly.
+        runBlocking { app.container.settings.update { it.copy(obdAuto = false) } }
+        val controller = app.container.controller
+        rule.runOnUiThread { controller.manualStart() }
+        val sim = DriveSim(t = System.currentTimeMillis(), lat = 13.05, lon = 77.7).apply { heading = 30.0 }.drive(60, 24f)
+        rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }
+        val sample = ObdSample(System.currentTimeMillis(), 0, speed = 86f, rpm = 2140f, coolant = 88f, maf = 9f, volts = 14.1f)
+        app.container.obd.showForTest(ObdLive(ObdStatus.LIVE, sample, 0, 6.2f, 15.8f, "L"))
+        rule.mainClock.advanceTimeBy(1_000)
+        shot(name)
+        rule.onAllNodesWithText("2,140 rpm", substring = true, useUnmergedTree = true).onFirst().assertExists()
+        app.container.obd.showForTest(ObdLive(ObdStatus.LOST, sample, 2, fuelUnit = "L"))
+        await("OBD adapter lost")
+        shot("$name-lost")
+        assertTrue(app.container.obd.live.value.status == ObdStatus.LOST)
+        rule.runOnUiThread { controller.manualStop() }
+    }
+}

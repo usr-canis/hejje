@@ -14,12 +14,17 @@ val appVersionCode = appVersionName.split("-")[0].split(".").map { it.toIntOrNul
 
 val keystorePath: String? = System.getenv("HEJJE_KEYSTORE_FILE")
 
+// -PappVariant=obd builds "Hejje OBD" (com.canis.hejje.obd): a separate test app for a branch,
+// installed next to the Play app with its own data. GitHub pre-releases only, never Play.
+val obdApp = findProperty("appVariant") == "obd"
+
 android {
     namespace = "com.canis.hejje"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.canis.hejje"
+        applicationId = if (obdApp) "com.canis.hejje.obd" else "com.canis.hejje"
+        manifestPlaceholders["appLabel"] = if (obdApp) "Hejje OBD" else "@string/app_name"
         minSdk = 26
         targetSdk = 37
         versionCode = appVersionCode

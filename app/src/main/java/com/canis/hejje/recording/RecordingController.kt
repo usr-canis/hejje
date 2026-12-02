@@ -91,6 +91,11 @@ class RecordingController(
 
     val isRecording: Boolean get() = machine.state.recording
     val startedAt: Long get() = machine.state.startedAt
+    /** Runs after a recording ends and before it is saved (the OBD readings are written then). */
+    @Volatile var beforeFinalize: (suspend (session: String) -> Unit)? = null
+
+    /** The id the current recording's raw data is stored under, or null when not recording. */
+    val currentSession: String? get() = session
     private var session: String?
         get() = prefs.getString(KEY_SESSION, null)
         set(value) = prefs.edit(commit = true) { putString(KEY_SESSION, value) }
@@ -215,6 +220,7 @@ class RecordingController(
         scope.launch {
             try {
                 flushLock.withLock { buffer.flush() }
+                runCatching { beforeFinalize?.invoke(id) }
                 finalizer.finalize(id, startedAt, max(endAt, startedAt + 1))
             } catch (ex: Exception) {
                 reportProblem(app.getString(R.string.problem_save_failed, ex.message ?: ex.javaClass.simpleName))
@@ -294,6 +300,7 @@ class RecordingController(
         scope.launch {
             buffer.recover()
             for (orphan in rawDao.sessions()) if (orphan != activeId && orphan != session) finalizer.finalizeOrphan(orphan)
+            finalizer.purgeObd(session ?: activeId)
             val lastTime = activeId?.let { rawDao.lastTime(it) }
             val points = activeId?.let { id -> rawDao.points(id).map(RawBuffer::toRaw) }.orEmpty()
             val distance = if (points.isEmpty()) 0.0 else liveDistance(points)

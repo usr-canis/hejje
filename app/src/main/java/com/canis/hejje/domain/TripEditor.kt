@@ -41,15 +41,16 @@ object TripEditor {
             if (p.hasSensors) p.sacc.copyOfRange(from, to) else FloatArray(0),
             if (p.hasSensors) p.lat.copyOfRange(from, to) else FloatArray(0),
         )
+        fun obd(from: Int, to: Int) = s.data.obd?.takeIf { it.size == p.size }?.slice(from, to)
         val first = Segment(
             s.start, cut,
-            SegmentData(route(before, cutFirst = false, shift = 0), profile(0, k), s.data.events.filter { it.tMs < cutMs }, s.data.baro),
+            SegmentData(route(before, cutFirst = false, shift = 0), profile(0, k), s.data.events.filter { it.tMs < cutMs }, s.data.baro, obd(0, k)),
         )
         val second = Segment(
             cut, s.end,
             SegmentData(
                 route(after, cutFirst = true, shift = cutSec), profile(k, p.size),
-                s.data.events.filter { it.tMs >= cutMs }.map { it.copy(tMs = it.tMs - cutMs) }, s.data.baro,
+                s.data.events.filter { it.tMs >= cutMs }.map { it.copy(tMs = it.tMs - cutMs) }, s.data.baro, obd(k, p.size),
             ),
         )
         return first to second

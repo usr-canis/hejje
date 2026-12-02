@@ -83,6 +83,8 @@ data class DetailState(
     val previous: TripEntity? = null,
     val next: TripEntity? = null,
     val timeline: List<TimelineEntry> = emptyList(),
+    /** The car's figures from the OBD adapter, null when the trip has none. */
+    val obd: com.canis.hejje.obd.ObdStats? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -92,6 +94,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
     private class Loaded(
         val segments: List<Segment>, val stats: TripStats?, val chart: ChartSeries, val previous: TripEntity?, val next: TripEntity?,
         val timeline: List<TimelineEntry>,
+        val obd: com.canis.hejje.obd.ObdStats?,
     )
 
     /** Place names for the timeline's stops. */
@@ -106,7 +109,10 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
                 val segments = trips.segments(tripId)
                 val (previous, next) = trips.neighbours(tripId)
                 val stats = if (segments.isEmpty()) null else StatsCalculator.compute(segments)
-                Loaded(segments, stats, ChartSeries.of(segments), previous, next, if (stats == null) emptyList() else Timeline.of(segments, stats.stops))
+                Loaded(
+                    segments, stats, ChartSeries.of(segments), previous, next, if (stats == null) emptyList() else Timeline.of(segments, stats.stops),
+                    com.canis.hejje.obd.ObdStats.compute(segments),
+                )
             }
         }
 
@@ -124,7 +130,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         DetailState(
             loading = false, item = item, segments = loaded.segments, stats = loaded.stats, chart = loaded.chart,
             routes = routes, markers = markers, allTags = tags, settings = settings, previous = loaded.previous, next = loaded.next,
-            timeline = loaded.timeline,
+            timeline = loaded.timeline, obd = loaded.obd,
         )
     }.flowOn(Dispatchers.Default) // trimming the route to private places stays off the main thread
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())

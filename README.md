@@ -44,6 +44,14 @@
 **Parked car**
 - Shows where you left the car and how long ago.
 
+**Car data from an OBD adapter (optional)**
+- Plug a Bluetooth OBD-II adapter (ELM327, Classic or BLE) into the car and turn it on in Settings. Off by default; while off, nothing about it shows.
+- Hejje checks the adapter step by step before using it: connection, adapter, the car's protocol (found automatically), engine data, and a ten-second test.
+- When the car's Bluetooth connects, Hejje finds the saved adapter and connects; if it drops, the drive carries on with GPS and it reconnects.
+- The car's wheel speed leads the speed and distance (corrected against GPS), so stops and starts are seen at once and tunnels keep counting.
+- Live engine speed, coolant and fuel use; per trip: fuel used and economy (estimates), idling, RPM, warm-up, battery and the check-engine state.
+- Read-only: Hejje never clears fault codes or changes anything in the car.
+
 **Android Auto**
 - A compass with the road you've driven, and your speed and driving time under it, updated live.
 - Trip distance, average speed, elevation and top speed beside it.

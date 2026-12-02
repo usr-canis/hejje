@@ -109,6 +109,10 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                 SettingRow(stringResource(R.string.settings_sensitivity), stringResource(sensitivityLabels[s.brakeSensitivity.coerceIn(0, 2)])) { picker = Picker.SENSITIVITY }
             }
             item {
+                Header(R.string.obd_section)
+                ObdSettings(s, onOpen)
+            }
+            item {
                 Header(R.string.settings_display)
                 SettingRow(stringResource(R.string.settings_units), stringResource(if (s.miles) R.string.settings_units_mi else R.string.settings_units_km)) { picker = Picker.UNITS }
                 SettingRow(stringResource(R.string.settings_theme), stringResource(themeLabels[s.theme.coerceIn(0, 2)])) { picker = Picker.THEME }

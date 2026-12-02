@@ -156,6 +156,7 @@ fun InstrumentCluster(
     modifier: Modifier = Modifier,
     trace: TraceState = TraceState.EMPTY,
     next: NextStop? = null,
+    obd: com.canis.hejje.obd.ObdLive? = null,
 ) {
     val radius = 24.dp
     val shape = RoundedCornerShape(radius)
@@ -181,7 +182,7 @@ fun InstrumentCluster(
         Crossfade(live != null, label = "cluster") { recording ->
             val shown = lastLive
             if (recording && shown != null) {
-                LiveCluster(shown, trace, next, f, onStop)
+                LiveCluster(shown, trace, next, f, onStop, obd)
             } else {
                 Row(
                     Modifier.padding(start = 22.dp, end = 18.dp, top = 22.dp, bottom = 22.dp),

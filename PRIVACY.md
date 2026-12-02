@@ -14,6 +14,13 @@ no cloud storage, no analytics, no advertising and no tracking.
   recorded, used to measure speed, braking, acceleration and turns more accurately.
 - **Your car's Bluetooth name and address**, which you choose in Settings, so recording can start
   and stop when your phone connects to and disconnects from the car.
+- **Readings from an OBD adapter**, only if you turn "Use an OBD adapter" on in Settings (it is off
+  by default): the car's speed, engine speed, coolant and intake temperature, engine load, throttle,
+  air flow, fuel level, battery voltage, the check-engine lamp and stored fault codes, the adapter's
+  Bluetooth name and address, and the car's VIN (shown as its last four characters). They are used
+  for speed, distance, fuel estimates and engine figures per trip. The app only reads from the car:
+  it never clears fault codes or changes anything. Finding an adapter uses the "Nearby devices"
+  permission, which is never used to work out your location.
 - **Places you name** (for example home, work, or a food stop), their ratings, and notes and tags
   you add to trips.
 - **Where you last parked.**

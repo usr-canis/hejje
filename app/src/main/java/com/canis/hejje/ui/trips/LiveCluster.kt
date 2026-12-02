@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,6 +51,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -66,6 +71,9 @@ import com.canis.hejje.domain.Meal
 import com.canis.hejje.domain.MotionState
 import com.canis.hejje.domain.RawPoint
 import com.canis.hejje.food.NextStop
+import com.canis.hejje.obd.ObdLive
+import com.canis.hejje.obd.ObdStatus
+import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.recording.LiveState
 import com.canis.hejje.recording.TraceState
 import com.canis.hejje.ui.components.HejjeIcons
@@ -101,7 +109,7 @@ private val ROW_GAP = 8.dp
  * speed, a compass around the line driven so far, the trip odometer and the next saved stop ahead.
  */
 @Composable
-internal fun LiveCluster(live: LiveState, trace: TraceState, next: NextStop?, f: Formatter, onStop: () -> Unit) {
+internal fun LiveCluster(live: LiveState, trace: TraceState, next: NextStop?, f: Formatter, onStop: () -> Unit, obd: ObdLive? = null) {
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     Column(
         Modifier.fillMaxWidth().height((windowHeight * 0.4f).coerceIn(320.dp, 460.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -121,12 +129,18 @@ internal fun LiveCluster(live: LiveState, trace: TraceState, next: NextStop?, f:
             val r = minOf(maxWidth * 0.29f, (maxHeight - ODO_ROW - ROW_GAP) / DIAL_HEIGHT).coerceAtLeast(40.dp)
             val speedoCx = r * 1.035f
             val rc = minOf(r * 0.76f, (maxWidth - speedoCx * 2 - 14.dp) / 2)
+            // With the car's readings coming in, engine tiles take the compass's place.
+            val engine = obd?.takeIf { it.status == ObdStatus.LIVE && it.sample != null }
+            val tilesWidth = maxWidth - speedoCx * 2 - 12.dp
             Column {
                 // No GPS speed for too long: no number at all. Unsure (a stop not told from a crawl,
                 // GPS gone quiet, a wide error): the digits go grey and TalkBack says "about".
                 val speed = live.speed.takeIf { live.hasFix && !live.gap }
                 val uncertain = liveUncertain(live, now)
-                Dials(speed, uncertain, trace, live.last, f, r, rc, Modifier.fillMaxWidth().height(r * DIAL_HEIGHT))
+                Box(Modifier.fillMaxWidth().height(r * DIAL_HEIGHT)) {
+                    Dials(speed, uncertain, trace, live.last, f, r, rc, Modifier.fillMaxSize(), compass = engine == null, obdUnit = engine != null)
+                    if (engine != null) EngineTiles(engine, f, Modifier.align(Alignment.CenterEnd).width(tilesWidth).fillMaxHeight())
+                }
                 Spacer(Modifier.height(ROW_GAP))
                 Box(Modifier.fillMaxWidth().height(ODO_ROW)) {
                     Box(Modifier.width(speedoCx * 2).fillMaxHeight(), contentAlignment = Alignment.Center) {
@@ -134,13 +148,94 @@ internal fun LiveCluster(live: LiveState, trace: TraceState, next: NextStop?, f:
                             Odometer(live.distanceM, f, rolling = true, label = stringResource(R.string.cluster_trip_description, f.distance(live.distanceM)))
                         }
                     }
-                    Box(Modifier.align(Alignment.CenterEnd).width(rc * 2).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        Text(headingLabel(trace.heading), style = labelStyle.copy(fontSize = 12.sp), color = Dash.muted, maxLines = 1)
+                    Box(Modifier.align(Alignment.CenterEnd).width(if (engine != null) tilesWidth else rc * 2).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        val volts = engine?.sample?.volts?.takeUnless { it.isNaN() }
+                        Text(
+                            headingLabel(trace.heading) + (volts?.let { "   " + ObdFormat.volts(it) } ?: ""),
+                            style = labelStyle.copy(fontSize = 12.sp), color = Dash.muted, maxLines = 1,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+                        )
                     }
                 }
             }
         }
-        if (next != null) NextStopBar(next, live, f)
+        if (obd != null && obd.status == ObdStatus.LOST) ObdLostBar(obd.attempt)
+        else if (next != null) NextStopBar(next, live, f)
+    }
+}
+
+/**
+ * Engine speed, coolant and fuel use now, in the compass's place while the adapter answers. When
+ * the space is short (small phone, large text) the tiles keep only their values, which read on
+ * their own ("2,140 rpm", "88 °C", "15.8 km/L est.").
+ */
+@Composable
+private fun EngineTiles(obd: ObdLive, f: Formatter, modifier: Modifier) {
+    val s = obd.sample ?: return
+    val moving = !s.speed.isNaN() && s.speed > 5f
+    val est = stringResource(R.string.obd_est)
+    val fuel = if (moving) ObdFormat.economy(obd.economy, obd.fuelUnit, f.miles) else ObdFormat.flow(obd.perHour, obd.fuelUnit)
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val scale = LocalDensity.current.fontScale
+        val full = (3 * (12 + 38 * scale) + 16).dp <= maxHeight
+        // All three the same height, whatever each value's text ends up as.
+        val height = (12 + (if (full) 38 else 25) * scale).dp
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EngineTile(stringResource(R.string.obd_live_engine), null, ObdFormat.rpm(s.rpm), full, height)
+            EngineTile(stringResource(R.string.obd_live_coolant), null, ObdFormat.temp(s.coolant), full, height)
+            EngineTile(stringResource(R.string.obd_live_fuel), est, fuel, full, height)
+        }
+    }
+}
+
+@Composable
+private fun EngineTile(label: String, note: String?, value: String, withLabel: Boolean, height: Dp) {
+    val dash = Dash
+    val locale = LocalConfiguration.current.locales[0]
+    Column(
+        Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(12.dp)).background(dash.window)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "$label, $value" + (note?.let { " $it" } ?: "") },
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (withLabel) {
+            Text(
+                buildAnnotatedString {
+                    append(label.uppercase(locale))
+                    if (note != null) withStyle(SpanStyle(fontSize = 9.sp, letterSpacing = 0.5.sp)) { append("  $note") }
+                },
+                style = labelStyle, color = dash.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                value, style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                color = dash.text, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f, fill = false),
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 17.sp, stepSize = 0.5.sp),
+            )
+            // Without the label, the estimate is said after the value: smaller, on the same line, never cut.
+            if (!withLabel && note != null) {
+                Text(" $note", style = TextStyle(fontSize = 10.sp), color = dash.muted, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 2.dp))
+            }
+        }
+    }
+}
+
+/** Shown while the adapter is missing: speed comes from GPS meanwhile. */
+@Composable
+private fun ObdLostBar(attempt: Int) {
+    val dash = Dash
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(dash.window)
+            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 9.dp).semantics(mergeDescendants = true) {},
+    ) {
+        Text(stringResource(R.string.obd_lost_title).uppercase(LocalConfiguration.current.locales[0]), style = labelStyle, color = dash.accent, maxLines = 1)
+        // One line, like the next-stop bar, so the dials keep their room; it shrinks before it clips.
+        Text(
+            stringResource(R.string.obd_lost_text, attempt), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = dash.text,
+            maxLines = 1, modifier = Modifier.padding(top = 3.dp),
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 15.sp, stepSize = 0.5.sp),
+        )
     }
 }
 
@@ -193,7 +288,10 @@ private fun rememberTurn(target: Float?): Float {
 }
 
 @Composable
-private fun Dials(speedMs: Float?, uncertain: Boolean, trace: TraceState, here: RawPoint?, f: Formatter, r: Dp, rc: Dp, modifier: Modifier) {
+private fun Dials(
+    speedMs: Float?, uncertain: Boolean, trace: TraceState, here: RawPoint?, f: Formatter, r: Dp, rc: Dp, modifier: Modifier,
+    compass: Boolean = true, obdUnit: Boolean = false,
+) {
     val dash = Dash
     val palette = LocalPalette.current
     val measurer = rememberTextMeasurer(cacheSize = 32)
@@ -205,7 +303,8 @@ private fun Dials(speedMs: Float?, uncertain: Boolean, trace: TraceState, here: 
         shown, if (LocalReduceMotion.current) snap() else spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow), label = "speed",
     )
     val turn = rememberTurn(trace.heading)
-    val unit = f.speedUnit.uppercase(LocalConfiguration.current.locales[0])
+    // While the wheels lead the speed, the unit says so.
+    val unit = f.speedUnit.uppercase(LocalConfiguration.current.locales[0]) + if (obdUnit) " · OBD" else ""
     val digits = if (speedMs == null) "–" else shown.roundToInt().toString()
     val description = when {
         speedMs == null -> stringResource(R.string.cluster_speed_unknown, headingLabel(trace.heading))
@@ -219,8 +318,10 @@ private fun Dials(speedMs: Float?, uncertain: Boolean, trace: TraceState, here: 
         val stroke = 7 * u
         val c = Offset(radius * 1.035f, radius * 1.035f)
         speedometer(dash, c, radius, u, stroke, needle, max, Brush.sweepGradient(*stops, center = c), measurer, digits, unit, uncertain)
-        val cr = rc.toPx()
-        compass(dash, Offset(size.width - cr, c.y), cr, turn, trace, here, measurer)
+        if (compass) {
+            val cr = rc.toPx()
+            compass(dash, Offset(size.width - cr, c.y), cr, turn, trace, here, measurer)
+        }
     }
 }
 

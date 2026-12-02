@@ -45,13 +45,17 @@ class MigrationTest {
         helper.runMigrationsAndValidate(name, 4, true, HejjeDb.MIGRATION_3_4).close()
         helper.runMigrationsAndValidate(name, 5, true, HejjeDb.MIGRATION_4_5).close()
         helper.runMigrationsAndValidate(name, 6, true, HejjeDb.MIGRATION_5_6).close()
+        helper.runMigrationsAndValidate(name, 7, true, HejjeDb.MIGRATION_6_7).close()
         val db = Room.databaseBuilder(app, HejjeDb::class.java, name)
-            .addMigrations(HejjeDb.MIGRATION_1_2, HejjeDb.MIGRATION_2_3, HejjeDb.MIGRATION_3_4, HejjeDb.MIGRATION_4_5, HejjeDb.MIGRATION_5_6).allowMainThreadQueries().build()
+            .addMigrations(HejjeDb.MIGRATION_1_2, HejjeDb.MIGRATION_2_3, HejjeDb.MIGRATION_3_4, HejjeDb.MIGRATION_4_5, HejjeDb.MIGRATION_5_6, HejjeDb.MIGRATION_6_7).allowMainThreadQueries().build()
         runBlocking {
             val trip = db.trips().trip(7)!!
             assertEquals("kept", trip.note)
             assertEquals(12400.0, trip.distanceM, 0.0)
             assertNull("route shape is filled in later by the stats upgrade", trip.circuity)
+            assertNull("trips recorded before OBD have no fuel", trip.fuel)
+            assertNull(trip.obdShare)
+            assertTrue("no OBD readings carried over", db.obd().sessions().isEmpty())
             val zone = db.zones().all().single()
             assertEquals("Home", zone.name)
             assertEquals("pin", zone.icon)

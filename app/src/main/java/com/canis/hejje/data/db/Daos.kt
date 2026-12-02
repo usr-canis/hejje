@@ -162,6 +162,24 @@ interface LogDao {
 }
 
 @Dao
+interface ObdDao {
+    @Insert
+    suspend fun insert(points: List<ObdPointEntity>)
+
+    @Query("SELECT * FROM obd_points WHERE session = :session ORDER BY t")
+    suspend fun points(session: String): List<ObdPointEntity>
+
+    @Query("SELECT DISTINCT session FROM obd_points")
+    suspend fun sessions(): List<String>
+
+    @Query("DELETE FROM obd_points WHERE session = :session")
+    suspend fun delete(session: String)
+
+    @Query("DELETE FROM obd_points")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface RawDao {
     @Insert
     suspend fun insert(points: List<RawPointEntity>)
