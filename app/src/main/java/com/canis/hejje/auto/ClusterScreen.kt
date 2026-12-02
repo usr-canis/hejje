@@ -39,10 +39,10 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 /**
- * Receives the Android Auto drawing surface and streams the live driving instruments: the compass,
- * with the speed and driving time under it, is drawn on the surface, which can update every frame.
- * The slower trip figures (odometer, average and top speed, elevation) are tiles in the panel
- * Android Auto draws beside it; the host refreshes that panel only every few seconds.
+ * Receives the Android Auto drawing surface and streams the live driving instruments: the compass
+ * (or, with the OBD adapter on, an engine that moves with the car's readings) and the driving time
+ * are drawn on the surface, which can update every frame. The slower trip figures are tiles in the
+ * panel Android Auto draws beside it; the host refreshes that panel only every few seconds.
  */
 internal class ClusterScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback {
     private val container = (carContext.applicationContext as HejjeApp).container
@@ -56,6 +56,9 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
     private var turn = 0f
     private var turnKnown = false
     private var shownCard: CarCard? = null
+    private val engine = EngineMotion()
+    private var lastFrameNs = 0L
+    private var drawNs = 0L
 
     // Top speed of the current drive (m/s), picked up from stored fixes when the car screen opens mid-drive.
     private var topStart: Long? = null
@@ -112,7 +115,12 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
                 addItem(tile(CarTileIcons.average, card.average, card.averageLabel))
                 addItem(tile(CarTileIcons.elevation, card.elevation, card.elevationLabel))
             }
-        }.addItem(tile(CarTileIcons.top, card.top, card.topLabel)).build()
+            addItem(tile(CarTileIcons.top, card.top, card.topLabel))
+            if (card.obd) {
+                addItem(tile(CarTileIcons.idle, card.idle, card.idleLabel))
+                addItem(tile(CarTileIcons.fuelUsed, card.fuelUsed, card.fuelUsedLabel))
+            }
+        }.build()
         // While recording the tiles get the whole panel; otherwise a header says how to start.
         val content = GridTemplate.Builder().setSingleList(tiles).apply {
             if (now.live == null) setHeader(Header.Builder().setTitle(carContext.getString(R.string.car_start_on_phone)).build())
@@ -146,16 +154,23 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
             averageLabel = carContext.getString(R.string.share_avg_speed),
             topLabel = carContext.getString(R.string.stat_max_speed),
             obd = obdShown(),
-            fuel = now.obd.let { ObdFormat.economy(it.economy, it.fuelUnit, f.miles) },
+            fuel = now.obd.let { ObdFormat.economy(it.tripEconomy, it.fuelUnit, f.miles) },
             coolant = now.obd.sample?.coolant?.let(ObdFormat::temp) ?: "–",
+            idle = elapsed(now.obd.tripIdleMs),
+            fuelUsed = now.obd.let { ObdFormat.used(it.tripFuel, it.fuelUnit) },
             fuelLabel = carContext.getString(R.string.obd_car_fuel),
             coolantLabel = carContext.getString(R.string.obd_live_coolant),
+            idleLabel = carContext.getString(R.string.obd_car_idle),
+            fuelUsedLabel = carContext.getString(R.string.obd_car_fuel_used),
         )
     }
 
     /** The OBD tiles while a drive is recorded with the adapter on (also while it reconnects). */
     // The engine tiles only once the adapter has answered this drive; until then the GPS ones stay.
     private fun obdShown() = now.live != null && now.settings.obdEnabled && now.obd.status != ObdStatus.OFF && now.obd.connected
+
+    /** The engine replaces the compass while a drive is recorded with OBD on (faded until the adapter answers). */
+    private fun engineShown() = now.live != null && now.settings.obdEnabled && now.obd.status != ObdStatus.OFF
 
     private fun currentFix(live: LiveState?, time: Long) =
         live?.last?.takeIf { live.hasFix && time - it.t <= FIX_FRESH_MS }
@@ -188,15 +203,29 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
                 lastMetricSecond = time / 1000L
                 if (card(time) != shownCard) invalidate()
             }
-            val moving = step()
+            val moving = step() or stepEngine()
+            val started = System.nanoTime()
             draw(time)
+            // Smoothest where the head unit keeps up; every other frame where drawing is slow.
+            drawNs = (drawNs * 7 + (System.nanoTime() - started)) / 8
             when {
-                moving -> delay(FRAME_MS)
+                moving -> delay(if (drawNs > SLOW_DRAW_NS) FRAME_MS else FAST_FRAME_MS)
                 now.live != null ->
                     withTimeoutOrNull(1000L) { wake.receive() }
                 else -> wake.receive()
             }
         }
+    }
+
+    /** Moves the engine on to now; true while it needs more frames. */
+    private fun stepEngine(): Boolean {
+        val t = System.nanoTime()
+        val dt = if (lastFrameNs == 0L) 0f else (t - lastFrameNs) / 1e9f
+        lastFrameNs = t
+        if (!engineShown()) return false
+        val sample = now.obd.sample?.takeIf { now.obd.status == ObdStatus.LIVE }
+        engine.step(dt, sample, now.settings.cylinders)
+        return engine.animating
     }
 
     /** Eases the compass towards the latest heading; true while still moving. */
@@ -216,18 +245,19 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         val area = visible ?: Rect(0, 0, sc.width, sc.height)
         if (area.width() <= 0 || area.height() <= 0) return
         val live = now.live
-        val speed = live?.let { carSpeed(it, time) }
+        val withEngine = engineShown()
         val frame = CarFrame(
             turn = turn,
             heading = headingLabel(now.trace.heading),
             trace = now.trace,
             here = live?.last,
             dark = carContext.isDarkMode,
-            speed = speed ?: Float.NaN,
-            readout = live?.let {
-                val rpm = now.obd.sample?.rpm?.takeIf { r -> obdShown() && now.obd.status == ObdStatus.LIVE && !r.isNaN() }
-                listOfNotNull(speed?.let(f::speed) ?: "–", rpm?.let(ObdFormat::rpm), elapsed(time - it.startedAt)).joinToString(" · ")
-            }.orEmpty(),
+            // Speed and rpm are on the car's own instruments: only the driving time here.
+            readout = live?.let { elapsed(time - it.startedAt) }.orEmpty(),
+            engine = engine.takeIf { withEngine },
+            cylinders = now.settings.cylinders,
+            readoutLabel = if (withEngine) carContext.getString(R.string.car_driving).uppercase() else "",
+            waiting = if (withEngine) carContext.getString(R.string.obd_car_waiting) else "",
         )
         val canvas = runCatching { s.lockHardwareCanvas() }.getOrNull() ?: return
         try {
@@ -239,6 +269,8 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
 
     private companion object {
         const val FRAME_MS = 33L
+        const val FAST_FRAME_MS = 16L
+        const val SLOW_DRAW_NS = 9_000_000L
     }
 }
 

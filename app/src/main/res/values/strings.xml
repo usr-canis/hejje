@@ -131,6 +131,7 @@
     <string name="cluster_next_stop">Next stop</string>
     <string name="car_start_on_phone">Open Hejje on your phone to start recording</string>
     <string name="car_trip">Trip</string>
+    <string name="car_driving">Driving</string>
     <string name="summary_idle_auto">Records when your car connects</string>
     <string name="summary_idle_setup">Set up your car</string>
     <string name="parked_open">Parked car location. Opens the map.</string>
@@ -664,7 +665,12 @@
     <string name="obd_codes">Stored codes</string>
     <string name="obd_codes_none">None</string>
     <string name="obd_source_share">Speed source: OBD %1$d %% · GPS %2$d %%</string>
-    <string name="obd_car_fuel">Fuel (est.)</string>
+    <string name="obd_car_fuel">Trip fuel (est.)</string>
+    <string name="obd_car_idle">Idle</string>
+    <string name="obd_car_fuel_used">Fuel used (est.)</string>
+    <string name="obd_car_waiting">Waiting for the OBD adapter</string>
+    <string name="obd_cylinders">Cylinders</string>
+    <string name="obd_cylinders_summary">%1$d · how the engine is drawn on the car screen</string>
     <plurals name="obd_readings">
         <item quantity="one">%1$d reading available</item>
         <item quantity="other">%1$d readings available</item>

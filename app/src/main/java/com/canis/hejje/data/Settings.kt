@@ -73,6 +73,8 @@ data class SettingsData(
     val fuelType: Int = 0,
     /** Engine size, cc: only for fuel estimates on cars without an air flow sensor. */
     val engineCc: Int = 1200,
+    /** Cylinders the car screen's engine is drawn with. */
+    val cylinders: Int = 4,
     /** Wheel speed correction learned from GPS, and from how many readings. */
     val obdScale: Float = 1f,
     val obdScaleCount: Int = 0,
@@ -129,6 +131,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val obdCheckedAt = longPreferencesKey("obdCheckedAt")
         val fuelType = intPreferencesKey("fuelType")
         val engineCc = intPreferencesKey("engineCc")
+        val cylinders = intPreferencesKey("cylinders")
         val obdScale = floatPreferencesKey("obdScale")
         val obdScaleCount = intPreferencesKey("obdScaleCount")
     }
@@ -161,7 +164,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             obdEnabled = p[K.obdEnabled] ?: d.obdEnabled, obdAuto = p[K.obdAuto] ?: d.obdAuto,
             obdAddress = p[K.obdAddress], obdName = p[K.obdName], obdTransport = p[K.obdTransport],
             obdProfile = p[K.obdProfile], obdCheckedAt = p[K.obdCheckedAt] ?: 0,
-            fuelType = p[K.fuelType] ?: d.fuelType, engineCc = p[K.engineCc] ?: d.engineCc,
+            fuelType = p[K.fuelType] ?: d.fuelType, engineCc = p[K.engineCc] ?: d.engineCc, cylinders = p[K.cylinders] ?: d.cylinders,
             obdScale = p[K.obdScale] ?: d.obdScale, obdScaleCount = p[K.obdScaleCount] ?: 0,
         )
     }
@@ -181,7 +184,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.stopReminders, s.stopReminders); set(K.lastFoodAt, s.lastFoodAt); set(K.lastCoffeeAt, s.lastCoffeeAt)
         set(K.obdEnabled, s.obdEnabled); set(K.obdAuto, s.obdAuto); set(K.obdAddress, s.obdAddress); set(K.obdName, s.obdName)
         set(K.obdTransport, s.obdTransport); set(K.obdProfile, s.obdProfile); set(K.obdCheckedAt, s.obdCheckedAt)
-        set(K.fuelType, s.fuelType); set(K.engineCc, s.engineCc); set(K.obdScale, s.obdScale); set(K.obdScaleCount, s.obdScaleCount)
+        set(K.fuelType, s.fuelType); set(K.engineCc, s.engineCc); set(K.cylinders, s.cylinders); set(K.obdScale, s.obdScale); set(K.obdScaleCount, s.obdScaleCount)
     }
 
     /** Always holds the latest settings; loaded once up front so background receivers can read it at once. */

@@ -4,7 +4,7 @@ import java.util.Locale
 import kotlin.math.floor
 
 /**
- * What the trip card in the host panel shows: four tiles, laid out and centred by Android Auto.
+ * What the trip card in the host panel shows: four tiles (six with the OBD adapter), laid out and centred by Android Auto.
  * Android Auto refreshes this panel only every few seconds, so it holds figures that change
  * slowly; speed and driving time are drawn on the compass, which updates freely.
  */
@@ -21,12 +21,19 @@ internal data class CarCard(
     val elevationLabel: String,
     val averageLabel: String,
     val topLabel: String,
-    /** With the OBD adapter in use: fuel economy and coolant take the average speed's and elevation's places. */
+    /**
+     * With the OBD adapter in use: the trip's fuel economy and coolant take the average speed's and
+     * elevation's places, and idle time and fuel used follow as tiles five and six.
+     */
     val obd: Boolean = false,
     val fuel: String = "–",
     val coolant: String = "–",
+    val idle: String = "–",
+    val fuelUsed: String = "–",
     val fuelLabel: String = "",
     val coolantLabel: String = "",
+    val idleLabel: String = "",
+    val fuelUsedLabel: String = "",
 ) {
     /** "012.4 km": three whole digits (four from 1000 up) and the tenth, as the odometer reads. */
     val trip: String get() {

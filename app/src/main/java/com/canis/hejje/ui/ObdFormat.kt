@@ -18,6 +18,13 @@ object ObdFormat {
         if (amount < 0.1f) String.format(Locale.getDefault(), "≈ %.2f %s", amount, unit)
         else if (amount < 10f) String.format(Locale.getDefault(), "≈ %.1f %s", amount, unit) else String.format(Locale.getDefault(), "≈ %d %s", amount.roundToInt(), unit)
 
+    /** Fuel used so far on the car screen: "0.42 L", "3.8 L", "–" when unknown. */
+    fun used(amount: Float, unit: String): String = when {
+        amount.isNaN() -> "–"
+        amount < 1f -> String.format(Locale.getDefault(), "%.2f %s", amount, unit)
+        else -> String.format(Locale.getDefault(), "%.1f %s", amount, unit)
+    }
+
     fun flow(perHour: Float, unit: String): String = if (perHour.isNaN()) "–" else String.format(Locale.getDefault(), "%.1f %s/h", perHour, unit)
 
     fun rpm(rpm: Float): String = if (rpm.isNaN()) "–" else String.format(Locale.getDefault(), "%,d rpm", rpm.roundToInt())

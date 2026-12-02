@@ -20,6 +20,8 @@ internal object CarTileIcons {
     val top: CarIcon by lazy { icon(::peak) }
     val fuel: CarIcon by lazy { icon(::pump) }
     val coolant: CarIcon by lazy { icon(::thermometer) }
+    val idle: CarIcon by lazy { icon(::stopwatch) }
+    val fuelUsed: CarIcon by lazy { icon(::drop) }
 
     private fun icon(draw: (Canvas, Paint) -> Unit): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
@@ -100,5 +102,28 @@ internal object CarTileIcons {
         c.drawLine(SIZE * .5f, SIZE * .86f, SIZE * .5f, SIZE * .32f, p)
         c.drawLine(SIZE * .28f, SIZE * .52f, SIZE * .5f, SIZE * .3f, p)
         c.drawLine(SIZE * .72f, SIZE * .52f, SIZE * .5f, SIZE * .3f, p)
+    }
+
+    /** A stopwatch: time spent idling. */
+    private fun stopwatch(c: Canvas, p: Paint) {
+        val m = SIZE / 2f
+        c.drawCircle(m, SIZE * .56f, SIZE * .33f, p)
+        c.drawLine(m, SIZE * .56f, m, SIZE * .36f, p)
+        c.drawLine(m, SIZE * .56f, SIZE * .64f, SIZE * .64f, p)
+        c.drawLine(SIZE * .38f, SIZE * .1f, SIZE * .62f, SIZE * .1f, p)
+        c.drawLine(m, SIZE * .1f, m, SIZE * .22f, p)
+    }
+
+    /** A drop: fuel used. */
+    private fun drop(c: Canvas, p: Paint) {
+        val path = Path().apply {
+            moveTo(SIZE * .5f, SIZE * .1f)
+            cubicTo(SIZE * .5f, SIZE * .1f, SIZE * .22f, SIZE * .46f, SIZE * .22f, SIZE * .62f)
+            cubicTo(SIZE * .22f, SIZE * .8f, SIZE * .36f, SIZE * .9f, SIZE * .5f, SIZE * .9f)
+            cubicTo(SIZE * .64f, SIZE * .9f, SIZE * .78f, SIZE * .8f, SIZE * .78f, SIZE * .62f)
+            cubicTo(SIZE * .78f, SIZE * .46f, SIZE * .5f, SIZE * .1f, SIZE * .5f, SIZE * .1f)
+            close()
+        }
+        c.drawPath(path, p)
     }
 }

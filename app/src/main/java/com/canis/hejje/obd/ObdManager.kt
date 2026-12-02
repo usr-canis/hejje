@@ -50,6 +50,11 @@ data class ObdLive(
     val fuelUnit: String = "L",
     /** The adapter answered at some point in this drive: when missing it was "lost", not "not found". */
     val connected: Boolean = false,
+    /** This drive so far, while the adapter answered: fuel used (NaN if it can't be estimated) and idle time. */
+    val tripFuel: Float = Float.NaN,
+    val tripIdleMs: Long = 0,
+    /** Distance per unit of fuel over the drive so far, NaN until there is enough to say. */
+    val tripEconomy: Float = Float.NaN,
 )
 
 /**
@@ -82,6 +87,7 @@ class ObdManager(
     private val pendingLock = Mutex()
     private var lastStored = 0L
     private var savedCount = calibration.count
+    @Volatile private var totals = ObdTripTotals()
 
     init {
         controller.beforeFinalize = { flush() }
@@ -99,6 +105,7 @@ class ObdManager(
 
     private fun start() {
         if (job?.isActive == true) return
+        totals = ObdTripTotals()
         job = scope.launch(Dispatchers.IO) { loop() }
     }
 
@@ -124,7 +131,7 @@ class ObdManager(
             val s = settings.current
             val profile = profile(s) ?: return
             val address = s.obdAddress ?: return
-            _live.value = ObdLive(if (attempt == 0) ObdStatus.CONNECTING else ObdStatus.LOST, attempt = attempt, fuelUnit = fuel(s).unit, connected = connected)
+            _live.value = withTotals(ObdLive(if (attempt == 0) ObdStatus.CONNECTING else ObdStatus.LOST, attempt = attempt, fuelUnit = fuel(s).unit, connected = connected))
             var port: ObdPort? = null
             try {
                 if (!ObdScanner.canConnect(app)) throw IOException("no Bluetooth permission")
@@ -152,6 +159,7 @@ class ObdManager(
             } finally {
                 port?.close()
             }
+            totals.gap()
             attempt++
             _live.value = _live.value.copy(status = ObdStatus.LOST, attempt = attempt)
             delay(backoff(attempt))
@@ -172,7 +180,8 @@ class ObdManager(
             prev.economy.isNaN() -> instant
             else -> prev.economy + (instant - prev.economy) * 0.05f
         }
-        _live.value = ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true)
+        totals.add(sample, perHour, calibration::corrected)
+        _live.value = withTotals(ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true))
         val session = controller.currentSession ?: return
         if (sample.t - lastStored >= STORE_EVERY_MS) {
             lastStored = sample.t
@@ -182,6 +191,11 @@ class ObdManager(
             }
             if (size >= BATCH) flush()
         }
+    }
+
+    private fun withTotals(live: ObdLive): ObdLive {
+        val t = totals
+        return live.copy(tripFuel = if (t.hasFuel) t.fuel.toFloat() else Float.NaN, tripIdleMs = t.idleMs, tripEconomy = t.economy)
     }
 
     /** Shows [state] as if an adapter were connected (screen tests, without Bluetooth). */

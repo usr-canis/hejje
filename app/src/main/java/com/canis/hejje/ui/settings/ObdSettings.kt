@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
+import com.canis.hejje.auto.EngineMotion
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.obd.FuelType
 import com.canis.hejje.obd.ObdProfile
@@ -44,7 +45,7 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-private enum class ObdPicker { FUEL, ENGINE }
+private enum class ObdPicker { FUEL, ENGINE, CYLINDERS }
 
 /** The "Car data (OBD)" part of Settings: one switch while off; the adapter and its options while on. */
 @Composable
@@ -77,6 +78,7 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
     if (profile != null && !profile.has(Pid.MAF) && !profile.has(Pid.FUEL_RATE)) {
         SettingRow(stringResource(R.string.obd_engine), stringResource(R.string.obd_engine_summary, s.engineCc)) { picker = ObdPicker.ENGINE }
     }
+    SettingRow(stringResource(R.string.obd_cylinders), stringResource(R.string.obd_cylinders_summary, s.cylinders)) { picker = ObdPicker.CYLINDERS }
     if (profile != null) {
         val pct = (s.obdScale - 1f) * 100f
         SettingRow(
@@ -99,6 +101,10 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
         ObdPicker.ENGINE -> ChoiceDialog(
             stringResource(R.string.obd_engine), ENGINE_SIZES.map { it to stringResource(R.string.obd_engine_cc, it) }, s.engineCc,
             onSelect = { v -> set { it.copy(engineCc = v) } }, onDismiss = { picker = null },
+        )
+        ObdPicker.CYLINDERS -> ChoiceDialog(
+            stringResource(R.string.obd_cylinders), CYLINDERS.map { it to it.toString() }, s.cylinders,
+            onSelect = { v -> set { it.copy(cylinders = v) } }, onDismiss = { picker = null },
         )
         null -> Unit
     }
@@ -158,4 +164,5 @@ fun fuelLabel(f: FuelType) = when (f) {
 }
 
 private const val LEARNED_AFTER = 30
+private val CYLINDERS = (EngineMotion.MIN_CYLINDERS..EngineMotion.MAX_CYLINDERS).toList()
 private val ENGINE_SIZES = listOf(800, 1000, 1200, 1500, 1800, 2000, 2500, 3000)

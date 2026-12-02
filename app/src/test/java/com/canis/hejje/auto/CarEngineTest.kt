@@ -1,0 +1,195 @@
+package com.canis.hejje.auto
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.Looper
+import androidx.car.app.CarContext
+import androidx.car.app.model.GridItem
+import androidx.car.app.model.GridTemplate
+import androidx.car.app.navigation.model.MapWithContentTemplate
+import androidx.car.app.testing.TestCarContext
+import androidx.car.app.versioning.CarAppApiLevels
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.canis.hejje.HejjeApp
+import com.canis.hejje.domain.DriveSim
+import com.canis.hejje.obd.ObdLive
+import com.canis.hejje.obd.ObdSample
+import com.canis.hejje.obd.ObdStatus
+import com.canis.hejje.obd.ObdTripTotals
+import com.canis.hejje.recording.LiveTrace
+import com.canis.hejje.ui.trips.headingLabel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlin.math.abs
+
+/** The car screen's engine (motion and drawing), the drive's OBD totals and the six tiles. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CarEngineTest {
+    private val app: HejjeApp get() = ApplicationProvider.getApplicationContext()
+
+    private fun sample(t: Long, rpm: Float, throttle: Float = 0f, load: Float = 20f, coolant: Float = 88f, speed: Float = 0f) =
+        ObdSample(t, 0, speed = speed, rpm = rpm, coolant = coolant, load = load, throttle = throttle)
+
+    @Test fun firingOrder_pairsPistons_andFiresOneAtATime() {
+        val e = EngineMotion()
+        val n = 4
+        repeat(600) { e.step(1 / 60f, sample(it * 16L, 2000f, throttle = 40f), n) }
+        val f = EngineMotion.firing(n)
+        // A four-cylinder's pistons move in pairs: 1 with 4, 2 with 3.
+        assertEquals(f[0] % 360f, f[3] % 360f, 0.01f)
+        assertEquals(f[1] % 360f, f[2] % 360f, 0.01f)
+        // At any moment at most one cylinder is burning.
+        repeat(300) {
+            e.step(1 / 60f, sample(10_000L + it * 16L, 2000f, throttle = 40f), n)
+            assertTrue((0 until n).count { i -> e.flash(i, n) > 0f } <= 1)
+        }
+        for (cyl in 2..6) assertEquals(cyl, EngineMotion.firing(cyl).toSet().size)
+    }
+
+    @Test fun coasting_cutsFuel_noFlashes() {
+        val e = EngineMotion()
+        repeat(240) { e.step(1 / 60f, sample(it * 16L, 2200f, throttle = 0f, load = 5f), 4) }
+        repeat(120) {
+            e.step(1 / 60f, sample(4_000L + it * 16L, 2200f, throttle = 0f, load = 5f), 4)
+            assertTrue((0 until 4).all { i -> e.flash(i, 4) == 0f })
+        }
+    }
+
+    @Test fun readingsAFewTimesASecond_moveSmoothly() {
+        // The adapter jumps from idle to 3,000 rpm and wide-open throttle between two readings.
+        val e = EngineMotion()
+        var reading = sample(0, 850f)
+        var lastTheta = 0f
+        var biggestRpmStep = 0f
+        var biggestTurn = 0f
+        var lastRpm = 0f
+        repeat(600) { frame ->
+            val ms = frame * 1000L / 60
+            if (frame % 10 == 0) reading = if (ms < 3_000) sample(ms, 850f) else sample(ms, 3000f, throttle = 90f, load = 90f)
+            e.step(1 / 60f, reading, 4)
+            if (frame > 60) {
+                biggestRpmStep = maxOf(biggestRpmStep, abs(e.rpm - lastRpm))
+                biggestTurn = maxOf(biggestTurn, EngineMotion.mod(e.theta - lastTheta, 720f))
+            }
+            lastRpm = e.rpm
+            lastTheta = e.theta
+        }
+        println("biggest rpm step per frame: $biggestRpmStep, biggest crank turn per frame: $biggestTurn°")
+        // A 2,150 rpm jump spreads over several frames, and the crank never jumps.
+        assertTrue(biggestRpmStep < 2150f * 0.2f)
+        assertTrue(biggestTurn < 15f)
+        assertTrue(e.shake > 3f) // shaking under full throttle
+    }
+
+    @Test fun noReadings_engineSettles() {
+        val e = EngineMotion()
+        repeat(120) { e.step(1 / 60f, sample(it * 16L, 900f), 4) }
+        assertTrue(e.live && e.animating)
+        repeat(600) { e.step(1 / 60f, null, 4) }
+        assertFalse(e.live)
+        assertFalse(e.animating)
+    }
+
+    @Test fun tripTotals_countFuelIdleAndDistanceLikeTheTripPage() {
+        val totals = ObdTripTotals()
+        var t = 0L
+        fun add(seconds: Int, rpm: Float, speed: Float, perHour: Float) = repeat(seconds * 5) {
+            totals.add(sample(t, rpm, speed = speed), perHour) { it / 3.6f }
+            t += 200
+        }
+        add(60, 800f, 0f, 0.8f) // a minute idling at 0.8 L/h
+        add(120, 2000f, 54f, 4.5f) // two minutes at 54 km/h, 4.5 L/h
+        t += 10_000 // a 10 s dropout is not counted
+        totals.add(sample(t, 2000f, speed = 54f), 4.5f) { it / 3.6f }
+        assertTrue("idle ${totals.idleMs}", abs(totals.idleMs - 60_000L) <= 400L)
+        assertEquals(0.8 / 60 + 4.5 / 30, totals.fuel, 0.002)
+        assertEquals(1800.0, totals.distanceM, 20.0)
+        assertEquals(1.8f / (0.8f / 60 + 4.5f / 30), totals.economy, 0.15f)
+        assertTrue(ObdTripTotals().economy.isNaN())
+    }
+
+    private fun engineAt(rpm: Float, throttle: Float, load: Float, coolant: Float, seconds: Float = 2f): EngineMotion {
+        val e = EngineMotion()
+        val frames = (seconds * 60).toInt()
+        repeat(frames) { e.step(1 / 60f, sample(it * 16L, rpm, throttle, load, coolant), 4) }
+        return e
+    }
+
+    @Test fun drawnEngine_staysInsideItsArea_inEveryState() {
+        val trace = LiveTrace()
+        val sim = DriveSim(lat = 12.92, lon = 77.67).apply { heading = 154.0 }.drive(60, 8f)
+        sim.points.forEach(trace::add)
+        val heading = trace.state.value.heading!!
+        val renderer = CarClusterRenderer(app)
+        val dir = File("build/screens").apply { mkdirs() }
+        // Proportions of the car in the photo: the host's tile panel on the left, our area on the right.
+        val w = 1280
+        val h = 520
+        val area = Rect(560, 0, w, h)
+        val still = EngineMotion().apply { step(0.1f, null, 4) }
+        val cases = listOf(
+            Triple("cruise", 4, engineAt(2100f, 20f, 35f, 88f)),
+            Triple("hard", 4, engineAt(4200f, 95f, 95f, 90f)),
+            Triple("hot", 4, engineAt(880f, 0f, 24f, 112f)),
+            Triple("cold", 4, engineAt(1240f, 0f, 27f, 38f)),
+            Triple("three", 3, engineAt(900f, 0f, 21f, 88f)),
+            Triple("six", 6, engineAt(2400f, 40f, 50f, 88f)),
+            Triple("waiting", 4, still),
+        )
+        for (dark in listOf(true, false)) for ((name, cylinders, e) in cases) {
+            if (!dark && name != "cruise") continue
+            val frame = CarFrame(
+                turn = heading, heading = headingLabel(heading), trace = trace.state.value, here = sim.points.last(), dark = dark,
+                readout = "14:32", engine = e, cylinders = cylinders, readoutLabel = "DRIVING", waiting = "Waiting for the OBD adapter",
+            )
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            renderer.draw(Canvas(bitmap), w, h, area, 1.5f, frame)
+            File(dir, "auto-engine-$name${if (dark) "" else "-day"}.png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            // The background is a vertical gradient: anything drawn outside the area would differ from column 0 of its row.
+            for (y in 0 until h step 2) {
+                val ground = bitmap.getPixel(0, y)
+                for (x in 0 until area.left + 2) assertEquals("$name drew outside its area at $x,$y", ground, bitmap.getPixel(x, y))
+            }
+        }
+    }
+
+    @Test fun carTiles_withTheAdapter_areSix() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        runBlocking { app.container.settings.update { it.copy(onboardingDone = true, obdEnabled = true, obdAuto = false) } }
+        val car = TestCarContext.createCarContext(app).apply {
+            CarContext::class.java.getDeclaredField("mCarAppApiLevel").apply { isAccessible = true }.setInt(this, CarAppApiLevels.LEVEL_7)
+        }
+        val controller = app.container.controller
+        controller.manualStart()
+        val start = System.currentTimeMillis()
+        DriveSim(t = start, lat = 13.05, lon = 77.7).drive(30, 15f).points.forEach(controller::onLocation)
+        app.container.obd.showForTest(
+            ObdLive(ObdStatus.LIVE, sample(start, 2100f, coolant = 86f), 0, 4.1f, 9.0f, "L", connected = true,
+                tripFuel = 0.42f, tripIdleMs = 190_000, tripEconomy = 12.14f),
+        )
+        val screen = ClusterScreen(car)
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(30) }
+        val template = screen.onGetTemplate() as MapWithContentTemplate
+        val tiles = (template.contentTemplate as GridTemplate).singleList!!.items.map { it as GridItem }
+        println("car tiles: " + tiles.joinToString { "${it.title} / ${it.text}" })
+        assertEquals(listOf("Trip", "Trip fuel (est.)", "Coolant", "Top speed", "Idle", "Fuel used (est.)"), tiles.map { it.text.toString() })
+        assertEquals("12.1 km/L", tiles[1].title.toString())
+        assertEquals("86 °C", tiles[2].title.toString())
+        assertEquals("3:10", tiles[4].title.toString())
+        assertEquals("0.42 L", tiles[5].title.toString())
+        controller.manualStop()
+    }
+}

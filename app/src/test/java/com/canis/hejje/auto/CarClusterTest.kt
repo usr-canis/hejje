@@ -75,10 +75,9 @@ class CarClusterTest {
         val renderer = CarClusterRenderer(app)
 
         fun frame(dark: Boolean, startOfDrive: Boolean): CarFrame {
-            val speed = if (startOfDrive) 0 else 78
             return CarFrame(
                 turn = heading, heading = headingLabel(heading), trace = trace.state.value, here = sim.points.last(),
-                dark = dark, speed = speed / 3.6f, readout = "$speed km/h · 16:45",
+                dark = dark, readout = if (startOfDrive) "0:04" else "16:45",
             )
         }
 
@@ -104,5 +103,34 @@ class CarClusterTest {
         val restricted = Bitmap.createBitmap(1280, 600, Bitmap.Config.ARGB_8888)
         renderer.draw(Canvas(restricted), 1280, 600, Rect(410, 70, 1280, 600), 1.5f, frame(dark = true, startOfDrive = false))
         assertEquals(restricted.getPixel(100, 300), restricted.getPixel(300, 300))
+    }
+
+    /** As seen in a car: a compass area narrower than tall; heading and driving time stay inside it. */
+    @Test fun compassText_fitsANarrowArea() {
+        val trace = LiveTrace()
+        val sim = DriveSim(lat = 12.92, lon = 77.67).apply { heading = 154.0 }.drive(60, 8f)
+        sim.points.forEach(trace::add)
+        val heading = trace.state.value.heading!!
+        val frame = CarFrame(
+            turn = heading, heading = headingLabel(heading), trace = trace.state.value, here = sim.points.last(),
+            dark = true, readout = "1:14:32",
+        )
+        val area = Rect(900, 0, 1280, 520)
+        val bitmap = Bitmap.createBitmap(1280, 520, Bitmap.Config.ARGB_8888)
+        CarClusterRenderer(app).draw(Canvas(bitmap), 1280, 520, area, 1.5f, frame)
+        File(File("build/screens").apply { mkdirs() }, "auto-cluster-time-narrow.png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        // Below the dial only the two text lines are drawn: every inked pixel stays inside the area, off its edges.
+        var left = Int.MAX_VALUE
+        var right = Int.MIN_VALUE
+        for (y in area.top + area.height() * 3 / 4 until area.bottom) {
+            val ground = bitmap.getPixel(area.left + 2, y)
+            for (x in area.left + 2 until area.right) {
+                val p = bitmap.getPixel(x, y)
+                val diff = listOf(16, 8, 0).sumOf { kotlin.math.abs((p shr it and 0xFF) - (ground shr it and 0xFF)) }
+                if (diff > 60) { left = minOf(left, x); right = maxOf(right, x) }
+            }
+        }
+        assertTrue("readout found", left <= right)
+        assertTrue("text inside the area: $left..$right in ${area.left}..${area.right}", left > area.left + 4 && right < area.right - 4)
     }
 }

@@ -151,8 +151,14 @@ class ObdNoAdapterTest {
         println("attempt after 60 s: ${obd.live.value.attempt}")
 
         driveUntil(102)
+        // The trip is saved while another screen is open: the trips list changing shape while it is
+        // laid out (the first trip replacing "no trips yet") trips Compose's lazy list in tests.
+        rule.onNodeWithText("Settings").performClick()
+        await("Car Bluetooth device")
         rule.runOnIdle { controller.manualStop() }
         rule.waitUntil(15_000) { obd.live.value.status == ObdStatus.OFF }
+        rule.waitUntil(20_000) { runBlocking { app.container.db.trips().all().size } == 1 }
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
         await("This week")
         rule.waitUntil(20_000) { rule.onAllNodesWithText("km", substring = true).fetchSemanticsNodes().size >= 2 }
