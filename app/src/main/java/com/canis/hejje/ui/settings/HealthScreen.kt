@@ -304,6 +304,7 @@ fun describeLog(context: Context, e: LogEntity, f: Formatter): String {
         LogKind.SENSORS -> context.getString(R.string.log_sensors, n())
         LogKind.OBD_CONNECTED -> context.getString(R.string.log_obd_connected, e.detail)
         LogKind.OBD_LOST -> context.getString(R.string.log_obd_lost, e.detail)
+        LogKind.OBD_NOT_FOUND -> context.getString(R.string.log_obd_not_found, e.detail)
         null -> e.kind
     }
 }

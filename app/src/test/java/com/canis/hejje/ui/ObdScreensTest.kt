@@ -158,7 +158,7 @@ class ObdScreensTest {
         rule.mainClock.advanceTimeBy(1_000)
         shot(name)
         rule.onAllNodesWithText("2,140 rpm", substring = true, useUnmergedTree = true).onFirst().assertExists()
-        app.container.obd.showForTest(ObdLive(ObdStatus.LOST, sample, 2, fuelUnit = "L"))
+        app.container.obd.showForTest(ObdLive(ObdStatus.LOST, sample, 2, fuelUnit = "L", connected = true))
         await("OBD adapter lost")
         shot("$name-lost")
         assertTrue(app.container.obd.live.value.status == ObdStatus.LOST)

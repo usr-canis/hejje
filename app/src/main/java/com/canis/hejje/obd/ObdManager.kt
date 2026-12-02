@@ -48,6 +48,8 @@ data class ObdLive(
     val perHour: Float = Float.NaN,
     val economy: Float = Float.NaN,
     val fuelUnit: String = "L",
+    /** The adapter answered at some point in this drive: when missing it was "lost", not "not found". */
+    val connected: Boolean = false,
 )
 
 /**
@@ -115,11 +117,14 @@ class ObdManager(
 
     private suspend fun loop() {
         var attempt = 0
+        var connected = false
+        // One log line per outage (not one per try): "not found" before any answer, "lost" after.
+        var logged = false
         while (currentCoroutineContext().isActive) {
             val s = settings.current
             val profile = profile(s) ?: return
             val address = s.obdAddress ?: return
-            _live.value = ObdLive(if (attempt == 0) ObdStatus.CONNECTING else ObdStatus.LOST, attempt = attempt, fuelUnit = fuel(s).unit)
+            _live.value = ObdLive(if (attempt == 0) ObdStatus.CONNECTING else ObdStatus.LOST, attempt = attempt, fuelUnit = fuel(s).unit, connected = connected)
             var port: ObdPort? = null
             try {
                 if (!ObdScanner.canConnect(app)) throw IOException("no Bluetooth permission")
@@ -130,6 +135,8 @@ class ObdManager(
                 if (!withTimeout(SETUP_MS) { ObdHandshake(elm).resume(profile) }) throw IOException("car does not answer")
                 val poller = ObdPoller(elm, profile, System::currentTimeMillis, SystemClock::elapsedRealtimeNanos)
                 attempt = 0
+                connected = true
+                logged = false
                 log?.add(LogKind.OBD_CONNECTED, profile.protocolName)
                 runCatching { poller.health() }.getOrNull()?.let { h ->
                     controller.currentSession?.let { id -> pendingLock.withLock { pending += ObdRows.row(id, System.currentTimeMillis(), h) } }
@@ -138,7 +145,10 @@ class ObdManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log?.add(LogKind.OBD_LOST, (e.message ?: e.javaClass.simpleName).take(60))
+                if (!logged) {
+                    logged = true
+                    log?.add(if (connected) LogKind.OBD_LOST else LogKind.OBD_NOT_FOUND, (e.message ?: e.javaClass.simpleName).take(60))
+                }
             } finally {
                 port?.close()
             }
@@ -162,7 +172,7 @@ class ObdManager(
             prev.economy.isNaN() -> instant
             else -> prev.economy + (instant - prev.economy) * 0.05f
         }
-        _live.value = ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit)
+        _live.value = ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true)
         val session = controller.currentSession ?: return
         if (sample.t - lastStored >= STORE_EVERY_MS) {
             lastStored = sample.t

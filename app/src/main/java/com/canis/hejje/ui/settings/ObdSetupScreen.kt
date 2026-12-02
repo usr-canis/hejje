@@ -2,17 +2,20 @@ package com.canis.hejje.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,6 +43,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,7 +73,7 @@ import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.theme.LocalPalette
 import kotlinx.coroutines.launch
 
-private sealed interface StepState {
+internal sealed interface StepState {
     data object Waiting : StepState
     data class Running(val detail: String) : StepState
     data class Passed(val detail: String) : StepState
@@ -165,7 +176,7 @@ fun ObdSetupScreen(checkAddress: String?, onBack: () -> Unit) {
                 }
                 item {
                     HejjeCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding)) {
-                        HandshakeStep.entries.forEach { step -> StepRow(step, steps[step] ?: StepState.Waiting, transport) }
+                        CheckSteps(steps, transport)
                     }
                 }
                 item {
@@ -224,25 +235,29 @@ private fun DeviceRow(d: FoundDevice, onClick: () -> Unit) {
     }
 }
 
+/** The check's steps as a vertical stepper: a marker per step joined by a rail that fills as steps pass. */
 @Composable
-private fun StepRow(step: HandshakeStep, state: StepState, transport: ObdTransport?) {
+internal fun CheckSteps(steps: Map<HandshakeStep, StepState>, transport: ObdTransport?) {
+    val all = HandshakeStep.entries
+    all.forEachIndexed { i, step -> StepRow(step, steps[step] ?: StepState.Waiting, transport, last = i == all.lastIndex) }
+}
+
+@Composable
+private fun StepRow(step: HandshakeStep, state: StepState, transport: ObdTransport?, last: Boolean) {
     val palette = LocalPalette.current
     val scheme = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.padding(top = 2.dp).size(20.dp), contentAlignment = Alignment.Center) {
-            when (state) {
-                is StepState.Passed -> Box(Modifier.size(20.dp).background(palette.accent, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("✓", style = MaterialTheme.typography.labelSmall, color = palette.onAccent)
-                }
-                is StepState.Failed -> Box(Modifier.size(20.dp).background(scheme.error, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("✕", style = MaterialTheme.typography.labelSmall, color = scheme.onError)
-                }
-                is StepState.Running -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.accent)
-                StepState.Waiting -> Box(Modifier.size(16.dp).border(2.dp, scheme.outlineVariant, CircleShape))
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Column(Modifier.width(MARKER).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            StepMarker(state, Modifier.padding(top = 1.dp))
+            if (!last) {
+                Box(
+                    Modifier.padding(vertical = 4.dp).width(2.dp).weight(1f)
+                        .background(if (state is StepState.Passed) palette.accent else scheme.outlineVariant, RoundedCornerShape(1.dp)),
+                )
             }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f).padding(bottom = if (last) 0.dp else 18.dp)) {
             Text(
                 stringResource(stepTitle(step, state)), style = MaterialTheme.typography.bodyLarge,
                 color = if (state == StepState.Waiting) scheme.onSurfaceVariant else scheme.onSurface,
@@ -263,6 +278,47 @@ private fun StepRow(step: HandshakeStep, state: StepState, transport: ObdTranspo
         }
     }
 }
+
+/**
+ * The step's state as one 22 dp mark, drawn rather than typed so it sits exactly centred at every
+ * size: an outline ring (waiting), a spinner on a faint ring (running), a filled disc with a check
+ * (passed) or a cross (failed). Strokes are 2 dp with round ends, like the rail.
+ */
+@Composable
+private fun StepMarker(state: StepState, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    val scheme = MaterialTheme.colorScheme
+    Box(modifier.size(MARKER), contentAlignment = Alignment.Center) {
+        when (state) {
+            is StepState.Running -> {
+                Canvas(Modifier.fillMaxSize()) { ring(palette.accent.copy(alpha = 0.2f)) }
+                CircularProgressIndicator(Modifier.fillMaxSize(), strokeWidth = 2.dp, color = palette.accent, trackColor = Color.Transparent)
+            }
+            StepState.Waiting -> Canvas(Modifier.fillMaxSize()) { ring(scheme.outlineVariant) }
+            is StepState.Passed -> Canvas(Modifier.fillMaxSize()) {
+                drawCircle(palette.accent)
+                mark(palette.onAccent, Path().apply { moveTo(.29f, .52f); lineTo(.44f, .66f); lineTo(.72f, .37f) })
+            }
+            is StepState.Failed -> Canvas(Modifier.fillMaxSize()) {
+                drawCircle(scheme.error)
+                mark(scheme.onError, Path().apply { moveTo(.35f, .35f); lineTo(.65f, .65f); moveTo(.65f, .35f); lineTo(.35f, .65f) })
+            }
+        }
+    }
+}
+
+private fun DrawScope.ring(color: Color) {
+    val w = 2.dp.toPx()
+    drawCircle(color, radius = (size.minDimension - w) / 2f, style = Stroke(w))
+}
+
+/** Draws [unit] (coordinates 0..1 across the marker) as a 2 dp round-ended stroke. */
+private fun DrawScope.mark(color: Color, unit: Path) {
+    unit.transform(Matrix().apply { scale(size.width, size.height) })
+    drawPath(unit, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+private val MARKER = 22.dp
 
 private fun stepTitle(step: HandshakeStep, state: StepState): Int = when (step) {
     HandshakeStep.CONNECT -> if (state is StepState.Passed) R.string.obd_step_connected else R.string.obd_step_connect

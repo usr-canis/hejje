@@ -457,6 +457,7 @@
     <string name="log_location_off">Location was off; reminder shown</string>
     <string name="log_obd_connected">OBD adapter connected (%1$s)</string>
     <string name="log_obd_lost">OBD adapter lost: %1$s</string>
+    <string name="log_obd_not_found">OBD adapter not found: %1$s</string>
     <string name="log_sensors">Phone sensors used for %1$d%% of the drive</string>
     <string name="health_open_settings">Open Android settings for this app</string>
 
@@ -643,6 +644,8 @@
     <string name="obd_est">est.</string>
     <string name="obd_lost_title">OBD adapter lost</string>
     <string name="obd_lost_text">Speed from GPS · reconnecting (try %1$d)</string>
+    <string name="obd_missing_title">OBD adapter not found</string>
+    <string name="obd_missing_text">Speed from GPS · is the adapter switched on?</string>
     <string name="obd_engine_section">Engine</string>
     <string name="obd_fuel_used">Fuel used</string>
     <string name="obd_economy">Economy</string>

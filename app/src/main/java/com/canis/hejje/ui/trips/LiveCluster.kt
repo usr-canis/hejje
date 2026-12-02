@@ -159,7 +159,7 @@ internal fun LiveCluster(live: LiveState, trace: TraceState, next: NextStop?, f:
                 }
             }
         }
-        if (obd != null && obd.status == ObdStatus.LOST) ObdLostBar(obd.attempt)
+        if (obd != null && obd.status == ObdStatus.LOST) ObdLostBar(obd)
         else if (next != null) NextStopBar(next, live, f)
     }
 }
@@ -221,18 +221,21 @@ private fun EngineTile(label: String, note: String?, value: String, withLabel: B
     }
 }
 
-/** Shown while the adapter is missing: speed comes from GPS meanwhile. */
+/**
+ * Shown while the adapter is missing: speed comes from GPS meanwhile. "Lost" (with the retry) once
+ * it answered this drive; before that "not found", with the likely cause, as it may simply be off.
+ */
 @Composable
-private fun ObdLostBar(attempt: Int) {
+private fun ObdLostBar(obd: ObdLive) {
     val dash = Dash
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(dash.window)
             .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 9.dp).semantics(mergeDescendants = true) {},
     ) {
-        Text(stringResource(R.string.obd_lost_title).uppercase(LocalConfiguration.current.locales[0]), style = labelStyle, color = dash.accent, maxLines = 1)
+        Text(stringResource(if (obd.connected) R.string.obd_lost_title else R.string.obd_missing_title).uppercase(LocalConfiguration.current.locales[0]), style = labelStyle, color = dash.accent, maxLines = 1)
         // One line, like the next-stop bar, so the dials keep their room; it shrinks before it clips.
         Text(
-            stringResource(R.string.obd_lost_text, attempt), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = dash.text,
+            if (obd.connected) stringResource(R.string.obd_lost_text, obd.attempt) else stringResource(R.string.obd_missing_text), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = dash.text,
             maxLines = 1, modifier = Modifier.padding(top = 3.dp),
             autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 15.sp, stepSize = 0.5.sp),
         )

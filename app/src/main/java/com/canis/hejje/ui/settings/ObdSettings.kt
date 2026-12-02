@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import com.canis.hejje.obd.ObdTransport
 import com.canis.hejje.obd.Pid
 import com.canis.hejje.ui.Routes
 import com.canis.hejje.ui.components.HejjeCard
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.theme.LocalPalette
@@ -118,7 +121,9 @@ private fun AdapterCard(s: SettingsData, profile: ObdProfile, onCheck: () -> Uni
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
         )
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("✓ " + stringResource(R.string.obd_checked), style = MaterialTheme.typography.bodyMedium, color = palette.accentText, fontWeight = FontWeight.SemiBold)
+            Icon(HejjeIcons.Ok, null, Modifier.size(18.dp), tint = palette.accentText)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.obd_checked), style = MaterialTheme.typography.bodyMedium, color = palette.accentText, fontWeight = FontWeight.SemiBold)
             val readings = profile.pids.count { it % 0x20 != 0 }
             Text(" · " + pluralStringResource(R.plurals.obd_readings, readings, readings), style = MaterialTheme.typography.bodyMedium)
         }

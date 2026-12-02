@@ -154,7 +154,8 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
     }
 
     /** The OBD tiles while a drive is recorded with the adapter on (also while it reconnects). */
-    private fun obdShown() = now.live != null && now.settings.obdEnabled && now.obd.status != ObdStatus.OFF
+    // The engine tiles only once the adapter has answered this drive; until then the GPS ones stay.
+    private fun obdShown() = now.live != null && now.settings.obdEnabled && now.obd.status != ObdStatus.OFF && now.obd.connected
 
     private fun currentFix(live: LiveState?, time: Long) =
         live?.last?.takeIf { live.hasFix && time - it.t <= FIX_FRESH_MS }
