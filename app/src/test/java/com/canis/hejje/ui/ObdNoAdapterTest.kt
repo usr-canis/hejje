@@ -120,7 +120,7 @@ class ObdNoAdapterTest {
         val controller = app.container.controller
         val obd = app.container.obd
         val start = System.currentTimeMillis()
-        rule.runOnUiThread { controller.manualStart() }
+        rule.runOnIdle { controller.manualStart() }
         // A 100 s drive fed in real time, so the connection loop's real retries happen during it.
         val sim = DriveSim(t = start, lat = 13.05, lon = 77.7).apply { heading = 30.0 }
         sim.drive(25, 14f).drive(10, 9f, turnPerSec = 6.0).drive(30, 24f).idle(10).drive(20, 16f, turnPerSec = -2.0).drive(5, 0f, accel = 1.6f)
@@ -129,8 +129,10 @@ class ObdNoAdapterTest {
             while (System.currentTimeMillis() < start + secondsIn * 1000L) {
                 val now = System.currentTimeMillis()
                 val due = sim.points.drop(fed).takeWhile { it.t <= now }
-                if (due.isNotEmpty()) rule.runOnUiThread { due.forEach { controller.onLocation(it) } }
+                // Only between frames: changing the trips list mid-layout trips Compose's lazy list in tests.
+                if (due.isNotEmpty()) rule.runOnIdle { due.forEach { controller.onLocation(it) } }
                 fed += due.size
+                rule.waitForIdle()
                 Thread.sleep(200)
             }
         }
@@ -149,7 +151,7 @@ class ObdNoAdapterTest {
         println("attempt after 60 s: ${obd.live.value.attempt}")
 
         driveUntil(102)
-        rule.runOnUiThread { controller.manualStop() }
+        rule.runOnIdle { controller.manualStop() }
         rule.waitUntil(15_000) { obd.live.value.status == ObdStatus.OFF }
 
         await("This week")
