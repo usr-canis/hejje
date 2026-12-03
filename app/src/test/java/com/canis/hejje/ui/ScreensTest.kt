@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -171,6 +172,19 @@ class ScreensTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("This trip, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("small-live")
         rule.runOnUiThread { controller.manualStop() }
+    }
+
+    @Test fun tripNote_typedThenBackAtOnce_isSaved() {
+        await("This week")
+        rule.onAllNodesWithText("Home → Indiranagar").onFirst().performClick()
+        await("Distance")
+        scrollTo("Add a note")
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasSetTextAction()).performTextInput("Fuel at Hebbal")
+        rule.mainClock.advanceTimeByFrame()
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.mainClock.autoAdvance = true
+        rule.waitUntil(10_000) { runBlocking { app.container.trips.all().any { it.note == "Fuel at Hebbal" } } }
     }
 
     @Test fun tripDetail_showsStats_andEditsCanBeUndone() {

@@ -33,6 +33,12 @@ class RecordingStateMachine(var state: State = State(), private val graceMs: Lon
     fun onCarConnected(now: Long, autoRecord: Boolean): List<Effect> {
         val s = state
         return when {
+            // Back after the grace period, but its timer has not run yet: the drive ended at the
+            // disconnect, as the timer would have said. Then this is a fresh connection.
+            s.recording && s.disconnectAt != 0L && now >= s.disconnectAt + graceMs -> {
+                state = State()
+                listOf(Effect.CancelSchedule, Effect.Stop(s.disconnectAt)) + onCarConnected(now, autoRecord)
+            }
             s.recording && s.disconnectAt != 0L -> {
                 state = s.copy(carConnected = true, disconnectAt = 0)
                 listOf(Effect.CancelSchedule)
