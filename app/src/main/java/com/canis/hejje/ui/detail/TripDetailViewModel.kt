@@ -18,6 +18,7 @@ import com.canis.hejje.domain.TripStats
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,8 +31,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.max
+
+/** One note write at a time, across trips and screens. */
+private val noteLock = Mutex()
 
 /** Speed-over-time series for the chart, with the place and time of every sample. */
 class ChartSeries(val speeds: FloatArray, val times: LongArray, val lat: DoubleArray, val lon: DoubleArray) {
@@ -145,7 +151,14 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
 
     fun setTag(name: String, on: Boolean) = viewModelScope.launch { trips.setTag(tripId, name, on) }
 
-    fun setNote(note: String) = viewModelScope.launch { trips.setNote(tripId, note) }
+    /**
+     * Saves the note in the app's scope, so leaving the trip does not cancel the write. Writes run
+     * one at a time in the order asked (each takes the lock before its first suspension), so an
+     * older text never lands after a newer one.
+     */
+    fun setNote(note: String) {
+        container.scope.launch(start = CoroutineStart.UNDISPATCHED) { noteLock.withLock { trips.setNote(tripId, note) } }
+    }
 
     /** Names a parked stop (also when its notification was missed): what it was for, and the place. */
     fun nameStop(p: TimelineEntry.Point, purpose: String, name: String) = container.scope.launch {

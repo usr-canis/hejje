@@ -193,6 +193,9 @@ interface RawDao {
     @Query("SELECT MAX(t) FROM raw_points WHERE session = :session")
     suspend fun lastTime(session: String): Long?
 
+    @Query("SELECT t FROM raw_points WHERE session = :session")
+    suspend fun times(session: String): List<Long>
+
     @Query("SELECT DISTINCT session FROM raw_points")
     suspend fun sessions(): List<String>
 

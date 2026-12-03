@@ -269,7 +269,8 @@ class RecordingController(
         }
         if (buffer.pendingCount >= BATCH_SIZE || p.t - lastFlush >= BATCH_MS) {
             lastFlush = p.t
-            scope.launch { flushLock.withLock { buffer.flush() } }
+            // A failed write keeps its fixes for the next flush (see RawBuffer.flush); not a crash.
+            scope.launch { runCatching { flushLock.withLock { buffer.flush() } } }
         }
     }
 
