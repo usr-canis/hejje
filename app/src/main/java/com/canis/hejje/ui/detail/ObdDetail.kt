@@ -68,6 +68,14 @@ internal fun ObdSections(s: ObdStats, f: Formatter) {
             SectionTitle(stringResource(R.string.obd_rpm_over_time))
             RpmChart(s.rpmSeries, stringResource(R.string.obd_rpm_chart_description, s.rpmAvg?.roundToInt() ?: 0, s.rpmMax?.roundToInt() ?: 0))
         }
+        // Trips stored before readings were checked: say what was left out.
+        if (s.rpmLeftOut > 0) {
+            Text(
+                stringResource(R.string.obd_rpm_left_out, "%,d".format(s.rpmLimit.roundToInt())),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
         SectionTitle(stringResource(R.string.obd_health_section))
         StatRow {
             StatTile(stringResource(R.string.obd_fault_lamp), stringResource(if (s.mil) R.string.obd_lamp_on else R.string.obd_lamp_off), Modifier.weight(1f))

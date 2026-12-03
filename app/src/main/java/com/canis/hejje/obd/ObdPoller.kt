@@ -47,6 +47,9 @@ class ObdLinkLost(message: String) : IOException(message)
  * screen) air flow, the first oxygen sensor and the fuel system status instead of load. Readings the
  * car does not answer three times are dropped for this connection. Too many failures in a row end
  * the loop with [ObdLinkLost].
+ *
+ * Only whole answers to what was asked are used (see [Elm.answer]), and an RPM above [rpmLimit]
+ * (the engine cannot turn that fast) is left out; each reading left out goes to [onLeftOut].
  */
 class ObdPoller(
     private val elm: ElmSession,
@@ -54,6 +57,8 @@ class ObdPoller(
     private val wall: () -> Long = System::currentTimeMillis,
     private val elapsed: () -> Long = System::nanoTime,
     private val detail: () -> Boolean = { false },
+    private val rpmLimit: () -> Float = { RpmLimit.UNSET },
+    private val onLeftOut: (String) -> Unit = {},
 ) {
     private val air = when {
         profile.has(Pid.MAF) -> Pid.MAF
@@ -118,9 +123,9 @@ class ObdPoller(
         val slow = slow(detailed)
         if (profile.multi && fast.size > 1) {
             val r = elm.send("01" + fast.joinToString("") { "%02X".format(it) })
-            fastOk = collect(r, values)
+            fastOk = collect(r, values, fast) == Got.VALUES
         } else for (pid in fast) {
-            if (collect(elm.send("01%02X".format(pid)), values)) fastOk = true
+            if (collect(elm.send("01%02X".format(pid)), values, listOf(pid)) == Got.VALUES) fastOk = true
         }
         if (fastOk) failures = 0 else if (++failures >= MAX_FAILURES) throw ObdLinkLost("$failures failed reads")
         if (slow.isNotEmpty()) {
@@ -129,11 +134,22 @@ class ObdPoller(
             if (pid == VOLTS_AT) {
                 val v = Elm.volts(elm.send("ATRV").lines)
                 if (!v.isNaN()) values[Pid.VOLTS] = v
-            } else if (!collect(elm.send("01%02X".format(pid)), values)) {
-                val n = (misses[pid] ?: 0) + 1
-                misses[pid] = n
-                if (n >= 3) dropped += pid
-            } else misses.remove(pid)
+            } else when (collect(elm.send("01%02X".format(pid)), values, listOf(pid))) {
+                Got.NOTHING -> {
+                    val n = (misses[pid] ?: 0) + 1
+                    misses[pid] = n
+                    if (n >= 3) dropped += pid
+                }
+                Got.VALUES -> misses.remove(pid)
+                // A late answer to the request before: says nothing about this PID.
+                Got.OTHER -> Unit
+            }
+        }
+        values[Pid.RPM]?.let { rpm ->
+            if (rpm > rpmLimit()) {
+                values.remove(Pid.RPM)
+                onLeftOut("%,d rpm".format(rpm.toInt()))
+            }
         }
         val p = last
         val s = ObdSample(
@@ -160,16 +176,24 @@ class ObdPoller(
         return s
     }
 
-    private suspend fun collect(r: Reply, into: MutableMap<Int, Float>): Boolean {
+    private enum class Got { VALUES, OTHER, NOTHING }
+
+    private suspend fun collect(r: Reply, into: MutableMap<Int, Float>, asked: List<Int>): Got {
         if (r.error == ElmError.ADAPTER_RESET) throw ObdLinkLost("adapter reset")
         if (r.error == ElmError.BUFFER_FULL || r.error == ElmError.CAN_ERROR || r.error == ElmError.BUS_BUSY) delay(RETRY_PAUSE_MS)
-        if (!r.ok) return false
+        if (!r.ok) return Got.NOTHING
+        val a = Elm.answer(r.lines, asked)
+        if (a.bad.isNotEmpty()) onLeftOut("reply " + a.bad.joinToString(" "))
         var any = false
-        for ((pid, d) in Elm.mode01(r.lines)) {
+        for ((pid, d) in a.values) {
             val v = Pid.value(pid, d)
             if (!v.isNaN()) { into[pid] = v; any = true }
         }
-        return any
+        return when {
+            any -> Got.VALUES
+            a.other -> Got.OTHER
+            else -> Got.NOTHING
+        }
     }
 
     companion object {

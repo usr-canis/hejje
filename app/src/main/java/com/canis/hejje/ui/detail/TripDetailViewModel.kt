@@ -23,7 +23,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -102,16 +104,22 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
 
     private val item = trips.observeTrip(tripId)
 
-    /** Segments are decoded again only when the trip itself changed, not for a new note or tag. */
-    private val loaded = item.distinctUntilChangedBy { t -> t?.trip?.let { listOf(it.startTime, it.endTime, it.distanceM, it.segmentCount) } }
-        .mapLatest { t ->
+    /**
+     * Segments are decoded again only when the trip itself changed, not for a new note or tag (or
+     * when the engine's highest RPM changed, which decides the RPM readings believed).
+     */
+    private val loaded = combine(
+        item.distinctUntilChangedBy { t -> t?.trip?.let { listOf(it.startTime, it.endTime, it.distanceM, it.segmentCount) } },
+        container.settings.data.map { it.maxRpm }.distinctUntilChanged(),
+    ) { t, maxRpm -> t to maxRpm }
+        .mapLatest { (t, maxRpm) ->
             if (t == null) null else withContext(Dispatchers.Default) {
                 val segments = trips.segments(tripId)
                 val (previous, next) = trips.neighbours(tripId)
                 val stats = if (segments.isEmpty()) null else StatsCalculator.compute(segments)
                 Loaded(
                     segments, stats, ChartSeries.of(segments), previous, next, if (stats == null) emptyList() else Timeline.of(segments, stats.stops),
-                    com.canis.hejje.obd.ObdStats.compute(segments),
+                    com.canis.hejje.obd.ObdStats.compute(segments, com.canis.hejje.obd.RpmLimit.of(maxRpm)),
                 )
             }
         }

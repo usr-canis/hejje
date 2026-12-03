@@ -88,8 +88,12 @@ class ObdTrack(
 
     companion object {
         /** Builds the track from samples recorded between [start] and the profile's windows. */
-        fun build(samples: List<ObdSample>, start: Long, stepMs: Int, windows: Int, fuel: FuelType, engineCc: Int, health: ObdHealth?): ObdTrack? {
+        fun build(
+            samples: List<ObdSample>, start: Long, stepMs: Int, windows: Int, fuel: FuelType, engineCc: Int, health: ObdHealth?,
+            rpmLimit: Float = RpmLimit.UNSET,
+        ): ObdTrack? {
             val pts = samples.filter { it.t >= start && it.t < start + stepMs.toLong() * windows }.sortedBy { it.t }
+                .map { if (it.rpm > rpmLimit) it.copy(rpm = Float.NaN) else it }
             if (pts.size < 2 || windows <= 0) return null
             val covered = IntArray(windows)
             val rpmSum = DoubleArray(windows)
@@ -152,6 +156,18 @@ class ObdTrack(
     }
 }
 
+/**
+ * The highest RPM reading believed. Above it the engine cannot turn: the reading is an adapter
+ * error and is left out. The engine's own highest RPM (a setting) with 10% to spare for the rev
+ * limiter, or 10,000 when it is not set (no road car's engine turns that fast).
+ */
+object RpmLimit {
+    const val UNSET = 10_000f
+    const val SPARE = 1.1f
+
+    fun of(maxRpm: Int): Float = if (maxRpm > 0) maxRpm * SPARE else UNSET
+}
+
 /** A trip's car figures, from all its segments' OBD tracks. Null fields: not known. */
 data class ObdStats(
     val fuel: Float?,
@@ -173,12 +189,19 @@ data class ObdStats(
     /** RPM per profile window over the whole trip (NaN where unknown), for the chart. */
     val rpmSeries: FloatArray,
     val stepMs: Int,
+    /** Windows whose RPM was left out: an older version stored a reading above the limit there. */
+    val rpmLeftOut: Int = 0,
+    val rpmLimit: Float = RpmLimit.UNSET,
 ) {
     companion object {
         /** Warm: the coolant at which the engine counts as warmed up. */
         const val WARM_C = 70f
 
-        fun compute(segments: List<Segment>): ObdStats? {
+        /**
+         * The figures of [segments]. A window that holds an RPM reading above [rpmLimit] (stored by an
+         * older version) has no RPM: its peak is an adapter error and its mean includes it.
+         */
+        fun compute(segments: List<Segment>, rpmLimit: Float = RpmLimit.UNSET): ObdStats? {
             val sorted = segments.sortedBy { it.start }
             val tracks = sorted.mapNotNull { s -> s.data.obd?.takeIf { it.size == s.data.profile.size }?.let { s to it } }
             if (tracks.isEmpty()) return null
@@ -194,15 +217,20 @@ data class ObdStats(
             var coveredDist = 0.0
             var coveredFuel = 0.0
             var mil = false
+            var leftOut = 0
             val codes = LinkedHashSet<String>()
+            fun believed(t: ObdTrack, i: Int) = t.rpmMax[i].isNaN() || t.rpmMax[i] <= rpmLimit
             for ((s, t) in tracks) {
                 val p = s.data.profile
                 for (i in 0 until t.size) {
+                    if (!believed(t, i)) leftOut++
                     fuel += t.fuel[i] / 1000.0
                     idleFuel += t.idleFuel[i] / 1000.0
                     idleMs += t.idleMs[i]
-                    if (!t.rpmMoving[i].isNaN()) { rpmMovSum += t.rpmMoving[i].toDouble() * t.movingMs[i]; movMs += t.movingMs[i] }
-                    if (!t.rpmMax[i].isNaN()) rpmMax = if (rpmMax.isNaN()) t.rpmMax[i] else max(rpmMax, t.rpmMax[i])
+                    if (believed(t, i)) {
+                        if (!t.rpmMoving[i].isNaN()) { rpmMovSum += t.rpmMoving[i].toDouble() * t.movingMs[i]; movMs += t.movingMs[i] }
+                        if (!t.rpmMax[i].isNaN()) rpmMax = if (rpmMax.isNaN()) t.rpmMax[i] else max(rpmMax, t.rpmMax[i])
+                    }
                     if (!t.coolant[i].isNaN()) coolantMax = if (coolantMax.isNaN()) t.coolant[i] else max(coolantMax, t.coolant[i])
                     covered += t.covered[i]
                     // Economy only over windows OBD saw for most of their time.
@@ -222,7 +250,8 @@ data class ObdStats(
             val step = sorted.first().data.profile.stepMs
             val series = sorted.flatMap { s ->
                 val t = s.data.obd
-                if (t == null || t.size != s.data.profile.size) List(s.data.profile.size) { Float.NaN } else t.rpm.toList()
+                if (t == null || t.size != s.data.profile.size) List(s.data.profile.size) { Float.NaN }
+                else List(t.size) { i -> if (believed(t, i)) t.rpm[i] else Float.NaN }
             }.toFloatArray()
             return ObdStats(
                 fuel = if (hasFuel) fuel.toFloat() else null,
@@ -241,6 +270,8 @@ data class ObdStats(
                 codes = codes.toList(),
                 rpmSeries = series,
                 stepMs = step,
+                rpmLeftOut = leftOut,
+                rpmLimit = rpmLimit,
             )
         }
     }

@@ -22,6 +22,8 @@ class FakeElm(
     var mil = false
     var codes = listOf<Int>()
     val sent = ArrayList<String>()
+    /** A reply to send instead of the car's for a command (a damaged or late one), or null. */
+    var replace: (String) -> String? = { null }
     private var echo = true
 
     override suspend fun write(bytes: ByteArray) {
@@ -29,7 +31,7 @@ class FakeElm(
         sent += cmd
         delay(40)
         if (sent.size > dropAfter) return
-        val body = answer(cmd)
+        val body = (if (cmd.startsWith("01")) replace(cmd) else null) ?: answer(cmd)
         received(((if (echo) "$cmd\r" else "") + body + "\r\r>").toByteArray())
     }
 

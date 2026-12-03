@@ -138,6 +138,40 @@ class ObdScreensTest {
         shot("obd-check-failed")
     }
 
+    @Test fun impossibleRpm_isLeftOutOfAnOldTrip_andTheSettingSaysWhereTheLimitIs() {
+        // A trip stored by an older version, with one 11,162 rpm reading (an adapter error) in it.
+        runBlocking {
+            val seg = DriveSim(t = System.currentTimeMillis() - 5_400_000L, lat = 12.93, lon = 77.62).drive(300, 12f).segment()
+            val p = seg.data.profile
+            val samples = ArrayList<ObdSample>()
+            var t = seg.start
+            while (t < seg.end) {
+                samples += ObdSample(t, 0, speed = 43f, rpm = if (t == seg.start + 150_000) 11_162f else 1_800f, coolant = 88f, maf = 7f)
+                t += 1_000
+            }
+            val track = ObdTrack.build(samples, seg.start, p.stepMs, p.size, FuelType.PETROL, 1200, null, rpmLimit = Float.POSITIVE_INFINITY)
+            assertTrue(track!!.rpmMax.any { it > 11_000f })
+            val d = seg.data
+            app.container.trips.insertTrip("obd2", listOf(Segment(seg.start, seg.end, SegmentData(d.route, d.profile, d.events, d.baro, track))), "", "Office", "Koramangala", emptyList())
+            app.container.settings.update { it.copy(maxRpm = 5_500) }
+        }
+        await("Office → Koramangala")
+        rule.onAllNodesWithText("Office → Koramangala").onFirst().performClick()
+        await("Distance")
+        scrollTo("Average / top RPM")
+        await("1,800 / 1,800")
+        assertTrue("the impossible reading is not shown", rule.onAllNodesWithText("11,162", substring = true).fetchSemanticsNodes().isEmpty())
+        scrollTo("RPM readings over 6,050 were left out as adapter errors.")
+        shot("obd-detail-left-out")
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        await("This week")
+        rule.onNodeWithText("Settings").performClick()
+        await("Car Bluetooth device")
+        scrollTo("Highest RPM")
+        await("5,500 rpm · readings over 6,050 are adapter errors and are left out")
+        shot("obd-settings-max-rpm")
+    }
+
     @Test fun liveCluster_withEngineTiles_andLostBanner() = live("obd-live")
 
     @Test @Config(qualifiers = "+night") fun liveCluster_dark() = live("obd-live-dark")

@@ -86,7 +86,10 @@ class TripFinalizer(
         if (rows.isEmpty()) return segment
         val p = segment.data.profile
         val fuel = FuelType.entries.getOrElse(s.fuelType) { FuelType.PETROL }
-        val track = ObdTrack.build(ObdRows.samples(rows), segment.start, p.stepMs, p.size, fuel, s.engineCc, ObdRows.health(rows))
+        val track = ObdTrack.build(
+            ObdRows.samples(rows), segment.start, p.stepMs, p.size, fuel, s.engineCc, ObdRows.health(rows),
+            com.canis.hejje.obd.RpmLimit.of(s.maxRpm),
+        )
             ?: return segment
         val d = segment.data
         return Segment(segment.start, segment.end, SegmentData(d.route, d.profile, d.events, d.baro, track))

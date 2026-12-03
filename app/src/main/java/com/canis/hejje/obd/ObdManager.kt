@@ -143,7 +143,13 @@ class ObdManager(
                 if (transport.key != s.obdTransport) settings.update { it.copy(obdTransport = transport.key) }
                 val elm = ElmSession(p)
                 if (!withTimeout(SETUP_MS) { ObdHandshake(elm).resume(profile) }) throw IOException("car does not answer")
-                val poller = ObdPoller(elm, profile, System::currentTimeMillis, SystemClock::elapsedRealtimeNanos) { detail }
+                // Readings left out as adapter errors: the first of each connection is logged as it was.
+                var leftOut = 0
+                val poller = ObdPoller(
+                    elm, profile, System::currentTimeMillis, SystemClock::elapsedRealtimeNanos, { detail },
+                    rpmLimit = { RpmLimit.of(settings.current.maxRpm) },
+                    onLeftOut = { what -> if (leftOut++ == 0) log?.add(LogKind.OBD_LEFT_OUT, what.take(60)) },
+                )
                 attempt = 0
                 connected = true
                 logged = false

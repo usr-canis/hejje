@@ -37,6 +37,7 @@ import com.canis.hejje.obd.FuelType
 import com.canis.hejje.obd.ObdProfile
 import com.canis.hejje.obd.ObdTransport
 import com.canis.hejje.obd.Pid
+import com.canis.hejje.obd.RpmLimit
 import com.canis.hejje.ui.Routes
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
@@ -46,8 +47,9 @@ import com.canis.hejje.ui.theme.LocalPalette
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 
-private enum class ObdPicker { FUEL, ENGINE, CYLINDERS, PANEL }
+private enum class ObdPicker { FUEL, ENGINE, CYLINDERS, MAX_RPM, PANEL }
 
 /** The "Car data (OBD)" part of Settings: one switch while off; the adapter and its options while on. */
 @Composable
@@ -85,6 +87,11 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
     val panel = CarPanel.of(s.carPanel).takeIf { it in panels } ?: CarPanel.AUTOMATIC
     SettingRow(stringResource(R.string.obd_car_panel), panelLabel(panel, withSummary = true)) { picker = ObdPicker.PANEL }
     SettingRow(stringResource(R.string.obd_cylinders), stringResource(R.string.obd_cylinders_summary, s.cylinders)) { picker = ObdPicker.CYLINDERS }
+    SettingRow(
+        stringResource(R.string.obd_max_rpm),
+        if (s.maxRpm > 0) stringResource(R.string.obd_max_rpm_summary, rpm(s.maxRpm), rpm(RpmLimit.of(s.maxRpm).roundToInt()))
+        else stringResource(R.string.obd_max_rpm_unset, rpm(RpmLimit.UNSET.roundToInt())),
+    ) { picker = ObdPicker.MAX_RPM }
     if (profile != null) {
         val pct = (s.obdScale - 1f) * 100f
         SettingRow(
@@ -111,6 +118,12 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
         ObdPicker.CYLINDERS -> ChoiceDialog(
             stringResource(R.string.obd_cylinders), CYLINDERS.map { it to it.toString() }, s.cylinders,
             onSelect = { v -> set { it.copy(cylinders = v) } }, onDismiss = { picker = null },
+        )
+        ObdPicker.MAX_RPM -> ChoiceDialog(
+            stringResource(R.string.obd_max_rpm),
+            MAX_RPMS.map { it to if (it == 0) stringResource(R.string.obd_max_rpm_none) else stringResource(R.string.obd_max_rpm_value, rpm(it)) },
+            s.maxRpm.takeIf { it in MAX_RPMS } ?: 0,
+            onSelect = { v -> set { it.copy(maxRpm = v) } }, onDismiss = { picker = null },
         )
         ObdPicker.PANEL -> ChoiceDialog(
             stringResource(R.string.obd_car_panel), panels.map { it to panelLabel(it, withSummary = false) }, panel,
@@ -184,3 +197,7 @@ fun fuelLabel(f: FuelType) = when (f) {
 private const val LEARNED_AFTER = 30
 private val CYLINDERS = (EngineMotion.MIN_CYLINDERS..EngineMotion.MAX_CYLINDERS).toList()
 private val ENGINE_SIZES = listOf(800, 1000, 1200, 1500, 1800, 2000, 2500, 3000)
+private val MAX_RPMS = listOf(0) + (4000..9000 step 500)
+
+/** "5,500" */
+private fun rpm(value: Int): String = "%,d".format(value)

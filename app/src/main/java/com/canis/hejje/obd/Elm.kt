@@ -70,23 +70,93 @@ object Elm {
 
     /**
      * Hex payload per responding ECU. CAN multi-frame replies ("014", "0:4902..", "1:..") are joined
-     * into one; single-frame lines are kept as they are. Non-hex lines are dropped.
+     * into one and cut to their byte count; single-frame lines are kept as they are. Non-hex lines
+     * are dropped, and so is a multi-frame reply that is not whole: frames without the count line
+     * before them (the tail of a late reply), out of order or repeated (two ECUs interleaved), cut
+     * short, or fewer bytes than counted.
      */
-    fun payloads(lines: List<String>): List<String> {
+    fun payloads(lines: List<String>): List<String> = split(lines).first
+
+    /** [payloads], and the lines that were dropped because they did not make a whole reply. */
+    internal fun split(lines: List<String>): Pair<List<String>, List<String>> {
         val out = ArrayList<String>()
-        val frames = StringBuilder()
-        var inFrames = false
+        val bad = ArrayList<String>()
+        var group: StringBuilder? = null
+        val seen = ArrayList<String>()
+        var count = 0
+        var next = 0
+        var short = false
+        var broken = false
+        fun close() {
+            val g = group ?: return
+            if (!broken && g.length >= count * 2) out += g.substring(0, count * 2) else bad += seen
+            group = null
+            seen.clear()
+        }
         for (l in lines) {
             val m = FRAME.matchEntire(l)
             when {
-                m != null -> { frames.append(m.groupValues[2]); inFrames = true }
+                m != null -> {
+                    val g = group
+                    if (g == null) { bad += l; continue }
+                    seen += l
+                    val data = m.groupValues[2]
+                    // Every frame but the last is full: 6 bytes in the first, 7 in the others.
+                    if (m.groupValues[1].toInt(16) != next || data.length % 2 != 0 || short) broken = true
+                    short = data.length < (if (next == 0) 12 else 14)
+                    g.append(data)
+                    next = (next + 1) % 16
+                }
                 // The byte count line that opens a multi-frame reply (3 hex digits).
-                l.length == 3 && HEX.matches(l) -> { if (inFrames) { out += frames.toString(); frames.clear() }; inFrames = true }
+                l.length == 3 && HEX.matches(l) -> {
+                    close()
+                    group = StringBuilder()
+                    seen += l
+                    count = l.toInt(16)
+                    next = 0
+                    short = false
+                    broken = false
+                }
                 HEX.matches(l) && l.length % 2 == 0 -> out += l
+                HEX.matches(l) -> bad += l
             }
         }
-        if (frames.isNotEmpty()) out += frames.toString()
-        return out
+        close()
+        return out to bad
+    }
+
+    /** A mode 01 reply read strictly: [values] answers only the PIDs asked for. */
+    class Answer(val values: Map<Int, IntArray>, val bad: List<String>, val other: Boolean)
+
+    /**
+     * The values in a reply to a request for [asked], trusting only whole answers. Each ECU's payload
+     * must start "41", be made of known PIDs each with all its bytes and end exactly there, and name
+     * no PID twice; anything else is a damaged or cut-off reply and none of it is used ([Answer.bad]).
+     * A whole answer to other PIDs (a late reply to an earlier request) is left out too ([Answer.other]).
+     */
+    fun answer(lines: List<String>, asked: Collection<Int>): Answer {
+        val (payloads, bad) = split(lines).let { it.first to it.second.toMutableList() }
+        val out = LinkedHashMap<Int, IntArray>()
+        var other = false
+        for (p in payloads) {
+            val b = hexBytes(p)
+            val found = LinkedHashMap<Int, IntArray>()
+            var i = 1
+            var whole = b.size > 1 && b[0] == 0x41
+            while (whole && i < b.size) {
+                val pid = b[i]
+                val n = Pid.length(pid)
+                if (n == null || pid in found || i + 1 + n > b.size) { whole = false; break }
+                found[pid] = b.copyOfRange(i + 1, i + 1 + n)
+                i += 1 + n
+            }
+            when {
+                !whole -> bad += p
+                found.keys.any { it !in asked } -> other = true
+                else -> for ((pid, d) in found) if (pid !in out) out[pid] = d
+            }
+        }
+        return Answer(out, bad, other)
     }
 
     private val FRAME = Regex("^([0-9A-F]):([0-9A-F]+)$")
