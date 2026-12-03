@@ -46,6 +46,10 @@ internal class EngineMotion {
     }
 
     private var closedThrottle = Float.NaN
+    /** The last few throttle readings (each reading once, however many frames show it). */
+    private val recentThrottle = FloatArray(CLOSED_READINGS) { Float.NaN }
+    private var throttleReadings = 0
+    private var lastSample: ObdSample? = null
     private val lastCycle = FloatArray(MAX_CYLINDERS) { Float.NaN }
 
     /**
@@ -53,22 +57,29 @@ internal class EngineMotion {
      * [cylinders]; [mil] is the check-engine lamp and [maxRpm] the engine's highest RPM (0 not set).
      */
     fun step(dt: Float, sample: ObdSample?, cylinders: Int, mil: Boolean = false, maxRpm: Int = 0) {
-        val d = dt.coerceIn(0f, MAX_STEP)
+        val d = if (dt.isFinite()) dt.coerceIn(0f, MAX_STEP) else 0f
         clock += d
         live = sample != null
         var pedal = Float.NaN
-        if (sample != null) {
-            if (!sample.rpm.isNaN()) rpm += (sample.rpm - rpm) * ease(d, RPM_TAU)
-            pedal = throttleOf(sample)
+        // Values no car sends (infinite) count as missing, so they cannot freeze the drawing.
+        val s = sample?.let {
+            if (it.rpm.isInfinite() || it.load.isInfinite() || it.coolant.isInfinite() || it.speed.isInfinite() || it.throttle.isInfinite()) {
+                it.copy(rpm = finite(it.rpm), load = finite(it.load), coolant = finite(it.coolant), speed = finite(it.speed), throttle = finite(it.throttle))
+            } else it
+        }
+        if (sample != null && s != null) {
+            if (!s.rpm.isNaN()) rpm += (s.rpm - rpm) * ease(d, RPM_TAU)
+            pedal = throttleOf(s, fresh = sample !== lastSample)
+            lastSample = sample
             if (!pedal.isNaN()) throttle += (pedal - throttle) * ease(d, THROTTLE_TAU)
-            if (!sample.load.isNaN()) load += (sample.load - load) * ease(d, LOAD_TAU)
-            if (!sample.coolant.isNaN()) coolant = if (coolant.isNaN()) sample.coolant else coolant + (sample.coolant - coolant) * ease(d, COOLANT_TAU)
+            if (!s.load.isNaN()) load += (s.load - load) * ease(d, LOAD_TAU)
+            if (!s.coolant.isNaN()) coolant = if (coolant.isNaN()) s.coolant else coolant + (s.coolant - coolant) * ease(d, COOLANT_TAU)
         } else {
             rpm += (0f - rpm) * ease(d, STOP_TAU)
             throttle += (0f - throttle) * ease(d, THROTTLE_TAU)
             load += (0f - load) * ease(d, LOAD_TAU)
         }
-        mood.update(clock, sample?.let { MoodReadings(it.rpm, pedal, it.load, it.coolant, it.speed, mil, maxRpm) })
+        mood.update(clock, s?.let { MoodReadings(it.rpm, pedal, it.load, it.coolant, it.speed, mil, maxRpm) })
 
         theta = (theta + turnsPerSecond * 360f * d) % 720f
 
@@ -106,13 +117,27 @@ internal class EngineMotion {
     /** Still moving on screen: every mood moves while readings arrive; puffs fade after. */
     val animating: Boolean get() = live || puffs.isNotEmpty()
 
-    /** Throttle as 0–100 % from closed to open; from engine load when the car does not report it. */
-    private fun throttleOf(s: ObdSample): Float {
+    /**
+     * Throttle as 0–100 % from closed to open; from engine load when the car does not report it.
+     * [fresh] is a new reading (the same reading is shown for several frames).
+     */
+    private fun throttleOf(s: ObdSample, fresh: Boolean): Float {
         if (s.throttle.isNaN()) return if (s.load.isNaN()) Float.NaN else ((s.load - 20f) / 0.8f).coerceIn(0f, 100f)
-        // Absolute throttle sits at 10–20 % when closed: count from the lowest seen.
-        closedThrottle = if (closedThrottle.isNaN()) s.throttle else min(closedThrottle, s.throttle)
-        val span = max(100f - closedThrottle, 20f)
-        return ((s.throttle - closedThrottle) / span * 100f).coerceIn(0f, 100f)
+        // Absolute throttle sits at 10–20 % when closed: count from the lowest level that
+        // [CLOSED_READINGS] readings in a row reached, so one wrong low reading does not move it.
+        if (fresh) {
+            recentThrottle[throttleReadings % CLOSED_READINGS] = s.throttle
+            throttleReadings++
+            if (throttleReadings >= CLOSED_READINGS) {
+                val held = recentThrottle.max()
+                closedThrottle = if (closedThrottle.isNaN()) held else min(closedThrottle, held)
+            }
+        }
+        // Until then, the lowest of the first readings.
+        val closed = if (!closedThrottle.isNaN()) closedThrottle
+        else recentThrottle.filter { !it.isNaN() }.minOrNull() ?: s.throttle
+        val span = max(100f - closed, 20f)
+        return ((s.throttle - closed) / span * 100f).coerceIn(0f, 100f)
     }
 
     /**
@@ -146,7 +171,11 @@ internal class EngineMotion {
         const val TAIL_X = 356f
         const val TAIL_Y = 140f
 
+        /** Readings in a row that set the closed throttle position. */
+        private const val CLOSED_READINGS = 3
+
         private fun ease(dt: Float, tau: Float) = 1f - exp(-dt / tau)
+        private fun finite(v: Float) = if (v.isFinite()) v else Float.NaN
         fun mod(a: Float, n: Float) = ((a % n) + n) % n
 
         private val FIRING = Array(MAX_CYLINDERS + 1) { n ->

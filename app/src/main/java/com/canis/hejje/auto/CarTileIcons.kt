@@ -1,12 +1,12 @@
 package com.canis.hejje.auto
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import androidx.car.app.model.CarIcon
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 
 /**
@@ -31,7 +31,7 @@ internal object CarTileIcons {
     val fuelUsed: CarIcon by lazy { icon(::drop) }
 
     private fun icon(draw: (Canvas, Paint) -> Unit): CarIcon {
-        val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(SIZE, SIZE)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ORANGE
             style = Paint.Style.STROKE
