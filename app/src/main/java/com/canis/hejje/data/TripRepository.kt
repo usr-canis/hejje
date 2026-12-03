@@ -119,11 +119,15 @@ class TripRepository(private val db: HejjeDb) {
         return Undo(listOf(before), listOf(newId))
     }
 
-    /** Joins two trips. The time between them becomes a stop. */
+    /**
+     * Joins two trips. The time between them becomes a stop. Trips that overlap in time are not
+     * joined (null): their minutes would be counted twice.
+     */
     suspend fun merge(idA: Long, idB: Long): Undo? {
         val a = bundle(idA) ?: return null
         val b = bundle(idB) ?: return null
         val (first, second) = if (a.trip.startTime <= b.trip.startTime) a to b else b to a
+        if (second.trip.startTime < first.trip.endTime) return null
         val merged = TripEditor.merge(segments(first.trip.id), segments(second.trip.id))
         val note = listOf(first.trip.note, second.trip.note).filter { it.isNotBlank() }.joinToString("\n")
         db.withTransaction {

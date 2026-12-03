@@ -41,7 +41,9 @@ object Timeline {
         val segs = segments.sortedBy { it.start }.filter { it.data.route.size > 0 }
         if (segs.isEmpty()) return emptyList()
         val first = segs.first().data.route
-        val last = segs.last().data.route
+        // The trip ends with the segment that ends last (one can lie inside another).
+        val lastSeg = segs.maxBy { it.end }
+        val last = lastSeg.data.route
         val out = ArrayList<TimelineEntry>()
         out += TimelineEntry.Point(TimelineEntry.Kind.START, segs.first().start, first.lat[0], first.lon[0])
         var legStart = segs.first().start
@@ -50,8 +52,8 @@ object Timeline {
             out += TimelineEntry.Point(TimelineEntry.Kind.PARKED, stop.start, stop.lat, stop.lon, stop.durationMs)
             legStart = stop.start + stop.durationMs
         }
-        leg(segs, legStart, segs.last().end)?.let { out += it }
-        out += TimelineEntry.Point(TimelineEntry.Kind.END, segs.last().end, last.lat[last.size - 1], last.lon[last.size - 1])
+        leg(segs, legStart, lastSeg.end)?.let { out += it }
+        out += TimelineEntry.Point(TimelineEntry.Kind.END, lastSeg.end, last.lat[last.size - 1], last.lon[last.size - 1])
         return out
     }
 

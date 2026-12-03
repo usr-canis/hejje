@@ -123,7 +123,8 @@ object StatsCalculator {
                     val next = segs[si + 1].data.route
                     if (next.size > 0) next.lat[0] to next.lon[0] else 0.0 to 0.0
                 }
-                stops += Stop(seg.end, gapMs, lat, lon, parked = true)
+                // Back-to-back segments (nothing between them) are not a stop.
+                if (gapMs > 0) stops += Stop(seg.end, gapMs, lat, lon, parked = true)
             }
 
             if (route.size > 0) {
@@ -162,7 +163,7 @@ object StatsCalculator {
 
         return TripStats(
             start = segs.first().start,
-            end = segs.last().end,
+            end = segs.maxOf { it.end },
             distanceM = distance,
             movingMs = moving,
             idleMs = idle,

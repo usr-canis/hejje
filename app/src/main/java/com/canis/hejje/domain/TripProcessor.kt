@@ -32,8 +32,12 @@ object TripProcessor {
         val out = ArrayList<RawPoint>(kept.size)
         var sum = 0.0
         var gap = false
+        var lastT = Long.MIN_VALUE
         for (p in raw.sortedBy { it.t }) {
-            if (p.fDist.isNaN()) gap = true else sum += p.fDist
+            // A repeat of a fix (same time) adds no distance of its own: only the first one counts.
+            val repeat = p.t == lastT
+            lastT = p.t
+            if (!repeat) { if (p.fDist.isNaN()) gap = true else sum += p.fDist }
             if (keep.containsKey(p)) {
                 out += if (gap) p.copy(fDist = Float.NaN) else p.copy(fDist = sum.toFloat())
                 sum = 0.0
