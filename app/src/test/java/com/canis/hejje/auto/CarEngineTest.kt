@@ -92,7 +92,61 @@ class CarEngineTest {
         // 20 times slower, it turns 2.5 times a second, 15° a frame.
         assertTrue(biggestRpmStep < 2150f * 0.2f)
         assertTrue(biggestTurn <= 15.1f)
-        assertEquals(Mood.PUSH, e.mood.mood) // full throttle
+        // Stopped (no speed) and under the rev line: still the idle face, however hard the pedal.
+        assertEquals(Mood.IDLE, e.mood.mood)
+    }
+
+    /** Without a throttle reading, the pedal drawn is estimated from the load, but the face goes by the load alone. */
+    @Test fun noThrottleReading_loadAloneDecides() {
+        val e = EngineMotion()
+        repeat(240) { e.step(1 / 60f, sample(it * 16L, 2500f, throttle = Float.NaN, load = 70f, speed = 60f), 3, false, 5500) }
+        assertTrue(e.throttle > 50f) // drawn pedal: (70 - 20) / 0.8 = 62.5 %
+        assertEquals(Mood.CRUISE, e.mood.mood)
+        // Load over 75 % with the speed not rising: struggling (the estimated pedal alone would not be).
+        repeat(240) { e.step(1 / 60f, sample(4000L + it * 16L, 2500f, throttle = Float.NaN, load = 80f, speed = 60f), 3, false, 5500) }
+        assertEquals(Mood.STRUGGLE, e.mood.mood)
+    }
+
+    /** Readings five times a second, timed by when each reply arrived. */
+    private class Feed(val e: EngineMotion) {
+        var ms = 0L
+        fun read(speed: Float, frames: Int = 12, gapMs: Long = 200) {
+            val s = ObdSample(ms, ms * 1_000_000L, speed = speed, rpm = 2000f, coolant = 88f, load = 30f, throttle = 15f)
+            repeat(frames) { e.step(1 / 60f, s, 3) }
+            ms += gapMs
+        }
+    }
+
+    @Test fun hardBraking_fromTheReplyTimes_showsAtOnce() {
+        val f = Feed(EngineMotion())
+        repeat(30) { f.read(60f) }
+        assertEquals(Mood.CRUISE, f.e.mood.mood)
+        var v = 60f
+        repeat(6) { v -= 3f; f.read(v) } // 15 km/h per second
+        assertEquals(-15f, f.e.speedRate, .5f)
+        assertEquals(Mood.WHOA, f.e.mood.mood)
+    }
+
+    @Test fun speedRate_ignoresWholeKmhSteps_gentleBraking_andGaps() {
+        // One 1 km/h step: measured over a second, not over the 0.2 s between two replies.
+        val a = Feed(EngineMotion())
+        repeat(10) { a.read(40f) }
+        a.read(39f)
+        assertEquals(-1f, a.e.speedRate, .1f)
+        // Gentle braking, 6 km/h per second: not hard braking.
+        val b = Feed(EngineMotion())
+        repeat(30) { b.read(60f) }
+        var v = 60f
+        repeat(10) { v -= 1.2f; b.read(v) }
+        assertEquals(-6f, b.e.speedRate, .5f)
+        assertTrue(b.e.mood.mood != Mood.WHOA)
+        // A 2 s gap in the replies: no rate (nothing 0.5 to 1.5 s before), so no hard braking from it.
+        val c = Feed(EngineMotion())
+        repeat(10) { c.read(60f) }
+        c.read(60f, gapMs = 2000)
+        c.read(30f)
+        assertTrue(c.e.speedRate.isNaN())
+        assertTrue(c.e.mood.mood != Mood.WHOA)
     }
 
     @Test fun noReadings_engineSettles() {

@@ -75,6 +75,8 @@ internal class CarClusterRenderer(context: Context) {
     private val path = Path()
     private val gray = Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }); alpha = 84 }
     private val ink = Rect()
+    /** The engine while the adapter does not answer: grey and faded. */
+    private val greyLayer = Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }); alpha = 150 }
 
     /** Set by tests: everything drawn is listed here. */
     var record: MutableList<Drawn>? = null
@@ -165,8 +167,10 @@ internal class CarClusterRenderer(context: Context) {
     private fun strip(canvas: Canvas, area: RectF, density: Float, f: CarFrame, dash: DashColors): Float {
         if (f.readout.isEmpty()) return area.bottom
         val h = area.height()
-        var timeSize = (h * .1f).coerceAtMost(46f * density)
-        var labelSize = (timeSize * .34f).coerceAtLeast(9f * density)
+        // The time is 5% smaller than the space allows (its label keeps its size).
+        val full = (h * .1f).coerceAtMost(46f * density)
+        var timeSize = full * .95f
+        var labelSize = (full * .34f).coerceAtLeast(9f * density)
         text(0, timeSize, Paint.Align.CENTER, .03f)
         timeSize = fit(f.readout, timeSize, area.width())
         if (f.readoutLabel.isNotEmpty()) {
@@ -211,10 +215,13 @@ internal class CarClusterRenderer(context: Context) {
         // The whole engine drawing (intake to the puffs' first stretch) inside, centred.
         val engineBottom = if (!e.live && f.waiting.isNotEmpty()) bottom - waitingSize * 2f else bottom
         val n = f.cylinders.coerceIn(EngineMotion.MIN_CYLINDERS, EngineMotion.MAX_CYLINDERS)
-        val sc = minOf(area.width() * .96f / (X1 - X0), (engineBottom - top) / (Y1 - Y0)).coerceAtLeast(0.05f)
+        // 5% taller than the 1.18 engine would be drawn in the same space, as long as it fits; centred on the block.
+        val room = engineBottom - top
+        val before = minOf(area.width() * .96f / OLD_W, room / OLD_H)
+        val sc = minOf(before * OLD_H * GROW / (Y1 - Y0), area.width() * .96f / (X1 - X0), room / (Y1 - Y0)).coerceAtLeast(0.01f)
         val ox = area.centerX() - (X0 + X1) / 2f * sc
         val oy = (top + engineBottom) / 2f - (Y0 + Y1) / 2f * sc
-        record?.let { it += Drawn("engine", RectF(ox + 14f * sc, oy + 4f * sc, ox + 356f * sc, oy + 168f * sc), false) }
+        record?.let { it += Drawn("engine", RectF(ox + 56f * sc, oy + 73f * sc, ox + 824f * sc, oy + 630f * sc), false) }
         // Puffs drift right: keep everything inside the area the host left free.
         canvas.withClip(area) { engine(canvas, ox, oy, sc, n, e, f.dark) }
         if (!e.live && f.waiting.isNotEmpty()) waitingText(canvas, area, bottom, waitingSize, f, dash)
@@ -276,88 +283,84 @@ internal class CarClusterRenderer(context: Context) {
     }
 
     /**
-     * The engine from the side, in drawing units (x 10–390, y 0–176): intake and throttle body on
-     * the left, the block with the face, a valve cover with one square per cylinder, the pulleys
-     * seen edge-on at the front, and one exhaust pipe through the catalytic converter and muffler.
-     * The whole engine moves with its mood; the puffs drift on their own.
+     * The engine from the side, in drawing units (x 32–850, y 66–640), centred on the block at x 441:
+     * air box, intake pipe and throttle body (its flap follows the pedal) into the intake manifold
+     * on top; the cylinder head with one square per cylinder, lit in firing order; copper exhaust
+     * pipes across the top of the block, down the side, through a slim converter to the tail pipe;
+     * the cream block with the face; the oil pan. The engine moves with its mood; the mark in the
+     * top-right corner and the puffs stay put.
      */
     private fun engine(canvas: Canvas, ox: Float, oy: Float, sc: Float, n: Int, e: EngineMotion, dark: Boolean) {
         val look = e.mood.look
-        val g = look.grey
         val t = e.clock - e.mood.lookSince
-        if (g) canvas.saveLayerAlpha(null, 191) else canvas.save()
+        if (look.grey) canvas.saveLayer(null, greyLayer) else canvas.save()
         canvas.translate(ox, oy)
         canvas.scale(sc, sc)
 
         canvas.save()
         move(canvas, look.move, t)
-        val pipe = if (g) 0xFFB3B6BB.toInt() else 0xFF8F99A8.toInt()
-        val copper = if (g) 0xFFA3A6AB.toInt() else 0xFFC07A45.toInt()
-        // Intake and the throttle body, its flap opening with the pedal.
-        canvas.part(20f, 34f, 66f, 50f, pipe)
-        canvas.part(14f, 30f, 22f, 54f, pipe)
-        canvas.part(31f, 29f, 49f, 55f, pipe, radius = 3f)
-        fill(if (g) 0xFFD6D8DC.toInt() else 0xFF5B6371.toInt())
-        canvas.drawCircle(40f, 42f, 7.5f, paint)
-        edge(1f)
-        canvas.drawCircle(40f, 42f, 7.5f, paint)
-        val flap = Math.toRadians((90f - (if (e.turnsPerSecond > 0f) e.throttle else 0f) * .8f).toDouble()).toFloat()
-        edge(2.2f, if (g) 0xFF9DA1A8.toInt() else 0xFFE3E7EC.toInt())
+        // Oil pan with its ribs, and the rail under the block.
+        poly(255f, 586f, 628f, 586f, 600f, 628f, 283f, 628f)
+        canvas.shape(HEAD_GREY, 4f)
+        fill(STRIP)
+        for (x in floatArrayOf(302f, 371f, 441f, 511f, 580f)) { rect.set(x - 4.5f, 594f, x + 4.5f, 618f); canvas.drawRoundRect(rect, 4.5f, 4.5f, paint) }
+        canvas.part(245f, 568f, 638f, 586f, METAL, 4f, 6f)
+        // The block, tinted by the mood.
+        val block = when (look.tint) { Tint.HOT -> HOT_BLOCK; Tint.COLD -> COLD_BLOCK; Tint.NONE -> CREAM }
+        canvas.part(270f, 318f, 612f, 570f, block, 4f, 18f)
+
+        // Exhaust: a pipe from each cylinder into one across the block, down the side, converter, tail pipe.
+        val xs = cylinderXs(n)
+        path.reset()
+        val x0 = xs[0]
+        path.moveTo(x0, 330f); path.lineTo(x0, 345f); path.quadTo(x0, 362f, x0 + 18f, 362f); path.lineTo(650f, 362f)
+        path.quadTo(690f, 362f, 690f, 402f); path.lineTo(690f, 482f); path.quadTo(690f, 522f, 716f, 522f)
+        for (k in 1 until xs.size) { path.moveTo(xs[k], 330f); path.lineTo(xs[k], 362f) }
+        pipe(canvas)
+        rect.set(712f, 503f, 786f, 541f)
+        fill(COPPER_DARK); canvas.drawRoundRect(rect, 8f, 8f, paint)
+        edge(4.5f, COPPER_EDGE); canvas.drawRoundRect(rect, 8f, 8f, paint)
+        edge(3f, COPPER_EDGE); paint.alpha = 140
+        canvas.drawLine(737f, 504f, 737f, 540f, paint); canvas.drawLine(761f, 504f, 761f, 540f, paint)
+        path.reset(); path.moveTo(786f, 522f); path.lineTo(812f, 522f)
+        pipe(canvas)
+        rect.set(810f, 510f, 822f, 534f)
+        fill(COPPER); canvas.drawRoundRect(rect, 4f, 4f, paint)
+        edge(4.5f, COPPER_EDGE); canvas.drawRoundRect(rect, 4f, 4f, paint)
+
+        // Cylinder head with a square per cylinder (lit while that cylinder burns), exhaust ports under it.
+        canvas.part(245f, 245f, 638f, 328f, HEAD_GREY, 4f, 8f)
+        val lw = if (n >= 6) 28f else if (n == 5) 29f else 30f
+        val pw = if (n >= 6) 34f else if (n == 5) 35f else 38f
+        val rw = if (n >= 6) 20f else 22f
+        for ((i, x) in xs.withIndex()) {
+            val lit = !look.grey && e.lit(i, n)
+            canvas.part(x - lw / 2f, 268f, x + lw / 2f, 266f + lw, if (lit) LIT else METAL, 3.5f, 5f)
+            record?.let { if (lit) it += Drawn("lit $i", RectF(x - lw / 2f, 268f, x + lw / 2f, 266f + lw), false) }
+        }
+        for (x in xs) canvas.part(x - pw / 2f, 318f, x + pw / 2f, 333f, METAL, 3.5f, 4f)
+        canvas.part(262f, 230f, 622f, 256f, STRIP, 4f, 8f)
+
+        // Intake: runners, manifold, elbow, throttle body with its flap, pipe, air box.
+        for (x in xs) canvas.part(x - rw / 2f, 200f, x + rw / 2f, 234f, METAL, 3.5f)
+        canvas.part(270f, 155f, 612f, 205f, METAL, 4f, 10f)
+        path.reset()
+        path.moveTo(258f, 110f); path.lineTo(286f, 110f); path.quadTo(318f, 110f, 318f, 142f); path.lineTo(318f, 158f)
+        path.lineTo(282f, 158f); path.lineTo(282f, 146f); path.lineTo(258f, 146f); path.close()
+        canvas.shape(METAL, 4f)
+        canvas.part(168f, 110f, 208f, 146f, METAL, 4f)
+        canvas.part(198f, 96f, 262f, 160f, METAL, 4f, 10f)
+        fill(DISC); canvas.drawCircle(230f, 128f, 22f, paint)
+        edge(4f); canvas.drawCircle(230f, 128f, 22f, paint)
+        val flap = Math.toRadians((90f - (if (e.turnsPerSecond > 0f) e.throttle else 0f) * .9f).toDouble()).toFloat()
+        edge(7f, CREAM)
         paint.strokeCap = Paint.Cap.ROUND
-        canvas.drawLine(40f + 6.5f * sin(flap), 42f - 6.5f * cos(flap), 40f - 6.5f * sin(flap), 42f + 6.5f * cos(flap), paint)
+        canvas.drawLine(230f + 18f * sin(flap), 128f - 18f * cos(flap), 230f - 18f * sin(flap), 128f + 18f * cos(flap), paint)
+        canvas.part(58f, 75f, 172f, 180f, AIR_BOX, 4f, 10f)
+        fill(METAL)
+        for (x in floatArrayOf(82f, 109f, 136f)) { rect.set(x - 5f, 98f, x + 5f, 158f); canvas.drawRoundRect(rect, 2f, 2f, paint) }
 
-        // Exhaust: one pipe from the head, down, along through the converter and muffler.
-        path.reset()
-        path.moveTo(196f, 42f); path.lineTo(204f, 42f); path.quadTo(214f, 42f, 214f, 52f); path.lineTo(214f, 130f)
-        path.quadTo(214f, 140f, 224f, 140f); path.lineTo(356f, 140f)
-        canvas.line(LINE, 10.5f)
-        canvas.line(copper, 7.5f)
-        path.reset()
-        path.moveTo(186f, 32f); path.lineTo(194f, 32f); path.quadTo(198f, 32f, 199f, 37f); path.lineTo(199f, 47f)
-        path.quadTo(198f, 52f, 194f, 52f); path.lineTo(186f, 52f); path.close()
-        canvas.shape(copper, 1.5f)
-        canvas.part(232f, 132f, 260f, 148f, if (g) 0xFF80848A.toInt() else 0xFF7A4524.toInt(), radius = 3f)
-        canvas.part(274f, 132f, 332f, 148f, copper, radius = 3f)
-        edge(1f, 0x803B4352.toInt())
-        for (x in floatArrayOf(241f, 251f, 293f, 313f)) canvas.drawLine(x, 132f, x, 148f, paint)
-
-        // Oil pan, block (tinted by the mood), head and valve cover with a square per cylinder.
-        poly(72f, 154f, 178f, 154f, 172f, 168f, 78f, 168f)
-        canvas.shape(if (g) 0xFFB3B6BB.toInt() else 0xFF8F99A8.toInt(), 1.5f)
-        val block = when {
-            g -> 0xFFC4C7CC.toInt()
-            look.tint == Tint.HOT -> 0xFFF2C6B4.toInt()
-            look.tint == Tint.COLD -> 0xFFCDDCEB.toInt()
-            else -> CREAM
-        }
-        canvas.part(68f, 52f, 182f, 156f, block)
-        canvas.part(64f, 32f, 186f, 54f, if (g) 0xFF9DA1A8.toInt() else 0xFF7D8796.toInt())
-        canvas.part(72f, 16f, 178f, 34f, if (g) 0xFFB9BCC1.toInt() else 0xFF5F6877.toInt(), radius = 2f)
-        val gap = (106f - n * SQUARE) / (n + 1)
-        for (i in 0 until n) {
-            val x = 72f + gap + i * (SQUARE + gap)
-            val lit = !g && e.lit(i, n)
-            canvas.part(x, 20f, x + SQUARE, 30f, if (g) 0xFFD6D8DC.toInt() else if (lit) 0xFFFFCF5A.toInt() else 0xFFE3E7EC.toInt(), line = 1f)
-            record?.let { if (lit) it += Drawn("lit $i", RectF(x, 20f, x + SQUARE, 30f), false) }
-        }
-
-        // Pulleys seen edge-on: alternator high, crank low, one belt. A mark on each rim slides as it turns.
-        val pulley = if (g) 0xFFC9CCD1.toInt() else 0xFFA7B0BD.toInt()
-        canvas.part(61f, 66f, 67f, 144f, if (g) 0xFF9DA1A8.toInt() else 0xFF4A515E.toInt(), line = 1f)
-        canvas.part(58f, 58f, 68f, 76f, pulley, line = 1.2f, radius = 1.5f)
-        canvas.part(58f, 126f, 68f, 154f, pulley, line = 1.2f, radius = 1.5f)
-        fun rimMark(cy: Float, h: Float, degrees: Float) {
-            val a = Math.toRadians(degrees.toDouble())
-            fill(LINE)
-            if (cos(a) <= 0) paint.alpha = 64
-            val y = cy + (h / 2f - 2f) * sin(a).toFloat() - 1f
-            canvas.drawRect(59.5f, y, 66.5f, y + 2f, paint)
-        }
-        rimMark(140f, 28f, e.theta)
-        rimMark(67f, 18f, e.theta * 2.5f)
-
-        // The face: eyes (blinking now and then), mouth, and the mood's mark.
-        val face = if (g) 0xFF8D9198.toInt() else 0xFF2B303A.toInt()
+        // The face: eyes (blinking now and then) and mouth.
         canvas.save()
         if (look.blinks) {
             val p = EngineMotion.mod(t, BLINK) / BLINK
@@ -366,56 +369,23 @@ internal class CarClusterRenderer(context: Context) {
                 p < .97f -> 1f - .9f * (p - .94f) / .03f
                 else -> .1f + .9f * (p - .97f) / .03f
             }
-            canvas.scale(1f, s, 125f, if (look.eyes == Eyes.HALF) 96f else 90f)
+            canvas.scale(1f, s, FACE_X, if (look.eyes == Eyes.HALF) EYE_Y + 11f else EYE_Y)
         }
-        eye(canvas, 101f, 90f, look.eyes, -1, face)
-        eye(canvas, 149f, 90f, look.eyes, 1, face)
+        eye(canvas, FACE_X - 67f, look.eyes, -1)
+        eye(canvas, FACE_X + 67f, look.eyes, 1)
         canvas.restore()
-        mouth(canvas, look.mouth, face)
-        when (look.mark) {
-            Mark.SWEAT -> {
-                path.reset()
-                path.moveTo(80f, 64f); path.lineTo(86f, 74f)
-                rect.set(74f, 68f, 86f, 80f)
-                path.arcTo(rect, 0f, 180f)
-                path.close()
-                canvas.shape(0xFF6FB3E8.toInt())
-            }
-            Mark.CHECK -> {
-                canvas.part(196f, 4f, 218f, 26f, ORANGE)
-                fill(0xFFFFFFFF.toInt())
-                canvas.drawRect(205f, 8f, 209f, 19f, paint)
-                canvas.drawRect(205f, 21f, 209f, 25f, paint)
-            }
-            else -> Unit
-        }
+        mouth(canvas, look.mouth)
         canvas.restore()
 
-        // Asleep: two z's rising and fading.
-        if (look.mark == Mark.ZZ) {
-            val p = EngineMotion.mod(t, ZZ) / ZZ
-            val rise = 1f - (1f - p) * (1f - p)
-            val a = if (p < .4f) p / .4f else (1f - p) / .6f
-            paint.reset()
-            paint.isAntiAlias = true
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            paint.color = 0xFF8D9198.toInt()
-            paint.alpha = (a * 255).toInt().coerceIn(0, 255)
-            canvas.withTranslation(6f * rise, 4f - 12f * rise) {
-                paint.textSize = 16f
-                drawText("z", 196f, 24f, paint)
-                paint.textSize = 11f
-                drawText("z", 208f, 14f, paint)
-            }
-        }
+        mark(canvas, look.mark, t)
 
-        // Exhaust puffs: light grey, white vapour while the engine is cold.
+        // Exhaust puffs: grey, white vapour while the engine is cold.
         for (p in e.puffs) {
             val a = (1f - p.life / EngineMotion.PUFF_LIFE).coerceIn(0f, 1f)
             if (p.cold) {
                 fill(0xFFFFFFFF.toInt()); paint.alpha = (.9f * a * 255).toInt()
                 canvas.drawCircle(p.x, p.y, p.r, paint)
-                edge(.8f, 0xFFB9C1CB.toInt()); paint.alpha = (.9f * a * 255).toInt()
+                edge(2f, 0xFFB9C1CB.toInt()); paint.alpha = (.9f * a * 255).toInt()
                 canvas.drawCircle(p.x, p.y, p.r, paint)
             } else {
                 fill(if (dark) 0xFFCDD2DA.toInt() else 0xFF969CA4.toInt()); paint.alpha = (.5f * a * 255).toInt()
@@ -425,25 +395,113 @@ internal class CarClusterRenderer(context: Context) {
         canvas.restore()
     }
 
+    /** The copper pipe along [path]: a dark edge, then the copper. */
+    private fun pipe(canvas: Canvas) {
+        edge(27f, COPPER_EDGE); paint.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(path, paint)
+        edge(18f, COPPER); paint.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(path, paint)
+    }
+
+    /** Where each cylinder's square, ports and pipes sit, centred on the block. */
+    private fun cylinderXs(n: Int): FloatArray {
+        val span = minOf(260f, 170f + n * 15f)
+        return FloatArray(n) { i -> if (n > 1) FACE_X - span / 2f + i * span / (n - 1) else FACE_X }
+    }
+
+    /** The mood's sign in the top-right corner (only six moods have one). */
+    private fun mark(canvas: Canvas, mark: Mark, t: Float) {
+        val pulse = (.675f + .325f * cos(2f * PI.toFloat() * EngineMotion.mod(t, 1.6f) / 1.6f)).coerceIn(0f, 1f)
+        when (mark) {
+            Mark.NONE -> Unit
+            Mark.CHECK -> {
+                canvas.part(694f, 194f, 750f, 250f, ORANGE, 3.5f, 10f)
+                fill(0xFFFFFFFF.toInt())
+                rect.set(717f, 204f, 727f, 230f); canvas.drawRoundRect(rect, 2f, 2f, paint)
+                rect.set(717f, 234f, 727f, 243f); canvas.drawRoundRect(rect, 2f, 2f, paint)
+            }
+            Mark.HEAT -> {
+                edge(6f, HEAT); paint.strokeCap = Paint.Cap.ROUND; paint.alpha = (pulse * 255).toInt()
+                for (x in floatArrayOf(700f, 724f, 748f)) {
+                    path.reset(); path.moveTo(x, 252f)
+                    path.rQuadTo(11f, -11f, 0f, -22f); path.rQuadTo(-11f, -11f, 0f, -22f); path.rQuadTo(11f, -11f, 0f, -22f)
+                    canvas.drawPath(path, paint)
+                }
+            }
+            Mark.FROST -> {
+                edge(6f, FROST); paint.strokeCap = Paint.Cap.ROUND; paint.alpha = (pulse * 255).toInt()
+                val r = 24f
+                canvas.drawLine(722f, 222f - r, 722f, 222f + r, paint)
+                canvas.drawLine(722f - r * .87f, 222f - r / 2f, 722f + r * .87f, 222f + r / 2f, paint)
+                canvas.drawLine(722f - r * .87f, 222f + r / 2f, 722f + r * .87f, 222f - r / 2f, paint)
+            }
+            Mark.ZZ -> {
+                val p = EngineMotion.mod(t, ZZ) / ZZ
+                val rise = 1f - (1f - p) * (1f - p)
+                val a = if (p < .4f) p / .4f else (1f - p) / .6f
+                paint.reset()
+                paint.isAntiAlias = true
+                paint.typeface = bold
+                paint.color = SIGN
+                paint.alpha = (a * 255).toInt().coerceIn(0, 255)
+                canvas.withTranslation(15f * rise, 10f - 30f * rise) {
+                    paint.textSize = 40f
+                    drawText("z", 690f, 250f, paint)
+                    paint.textSize = 27f
+                    drawText("z", 724f, 214f, paint)
+                }
+            }
+            Mark.DOTS -> {
+                edge(4f, SIGN)
+                rect.set(676f, 200f, 772f, 248f); canvas.drawRoundRect(rect, 24f, 24f, paint)
+                // The dots appear one by one, then start again.
+                val shown = (EngineMotion.mod(t, 2.4f) / .6f).toInt()
+                fill(SIGN)
+                for ((k, x) in floatArrayOf(702f, 724f, 746f).withIndex()) if (k < shown) canvas.drawCircle(x, 224f, 6f, paint)
+            }
+            Mark.UNPLUGGED -> {
+                fill(SIGN)
+                for (b in arrayOf(
+                    floatArrayOf(668f, 204f, 698f, 234f, 6f), floatArrayOf(652f, 211f, 668f, 217f, 2f), floatArrayOf(652f, 222f, 668f, 228f, 2f),
+                    floatArrayOf(734f, 204f, 764f, 234f, 6f), floatArrayOf(764f, 216f, 780f, 222f, 2f),
+                )) { rect.set(b[0], b[1], b[2], b[3]); canvas.drawRoundRect(rect, b[4], b[4], paint) }
+                edge(6f, SIGN); paint.strokeCap = Paint.Cap.ROUND
+                canvas.drawLine(708f, 246f, 724f, 192f, paint)
+            }
+        }
+    }
+
     /** The whole engine's motion for its mood, [t] seconds into it, around the oil pan's bottom centre. */
     private fun move(canvas: Canvas, m: Move, t: Float) {
         if (m == Move.NONE) return
-        val p = EngineMotion.mod(t, m.period) / m.period
+        val p = if (m == Move.LURCH) (t / m.period).coerceIn(0f, 1f) else EngineMotion.mod(t, m.period) / m.period
         val w = (1f - cos(2f * PI.toFloat() * p)) / 2f // 0, 1 half way, 0
         val s = sin(2f * PI.toFloat() * p)
         var dx = 0f; var dy = 0f; var sx = 1f; var sy = 1f; var rot = 0f
         when (m) {
-            Move.BOB -> { dy = -4f * w; sx = 1f - .02f * w; sy = 1f + .02f * w }
-            Move.SHAKE -> { dx = -1.5f * s; dy = if (s > 0f) -s else 0f; rot = -s }
-            Move.BUZZ, Move.CATCH -> { dx = .6f * w; dy = -.4f * w }
-            Move.SQUASH -> { sx = 1f + .04f * w; sy = 1f - .06f * w }
-            Move.SWAY -> rot = -2f * cos(2f * PI.toFloat() * p)
-            Move.BREATHE -> { sx = 1f + .01f * w; sy = 1f - .015f * w }
+            Move.BOB -> { dy = -6f * w; sx = 1f - .008f * w; sy = 1f + .008f * w }
+            Move.SHAKE -> { dx = -3f * s; dy = if (s > 0f) -2f * s else 0f }
+            Move.BUZZ, Move.CATCH -> { dx = 1.6f * w; dy = -1.2f * w }
+            Move.SQUASH -> { sx = 1f + .02f * w; sy = 1f - .035f * w }
+            Move.FLOAT -> { dy = -5f * w; rot = -.8f * cos(2f * PI.toFloat() * p) }
+            Move.BREATHE -> { sx = 1f + .006f * w; sy = 1f - .01f * w }
             Move.JITTER -> dx = when {
-                p < .2f -> -2f * p / .2f
-                p < .4f -> -2f + 4f * (p - .2f) / .2f
-                p < .6f -> 2f - 3f * (p - .4f) / .2f
-                else -> -1f + (p - .6f) / .4f
+                p < .2f -> -4f * p / .2f
+                p < .4f -> -4f + 8f * (p - .2f) / .2f
+                p < .6f -> 4f - 6f * (p - .4f) / .2f
+                else -> -2f + 2f * (p - .6f) / .4f
+            }
+            Move.LUG -> { dy = 4f * w; sx = 1f + .01f * w; sy = 1f - .02f * w }
+            Move.STRAIN -> { sx = 1f + .015f * w; sy = 1f - .03f * w; dx = 1.6f * s }
+            Move.SHIVER -> dx = 2f * s
+            // Hard braking: a dip forward and a little bounce, once.
+            Move.LURCH -> {
+                val k = when {
+                    p < .22f -> sin(PI.toFloat() * p / .22f)
+                    p < .5f -> -.25f * sin(PI.toFloat() * (p - .22f) / .28f)
+                    else -> 0f
+                }
+                dy = 9f * k; sx = 1f + .015f * k; sy = 1f - .04f * k
             }
             Move.NONE -> Unit
         }
@@ -453,77 +511,116 @@ internal class CarClusterRenderer(context: Context) {
         canvas.translate(-PIVOT_X, -PIVOT_Y)
     }
 
-    private fun eye(canvas: Canvas, cx: Float, cy: Float, shape: Eyes, side: Int, color: Int) {
-        val s = 24f
-        val x = cx - s / 2f
-        val y = cy - s / 2f
+    private fun eye(canvas: Canvas, cx: Float, shape: Eyes, side: Int) {
+        val w = 36f
+        val h = 44f
+        val x = cx - w / 2f
+        val y = EYE_Y - h / 2f
+        fun box(l: Float, t: Float, r: Float, b: Float, radius: Float) { rect.set(l, t, r, b); fill(FACE); canvas.drawRoundRect(rect, radius, radius, paint) }
+        fun stroke(vararg xy: Float) { poly(*xy, close = false); edge(9f, FACE); paint.strokeCap = Paint.Cap.SQUARE; canvas.drawPath(path, paint) }
         when (shape) {
-            Eyes.OPEN -> canvas.part(x, y, x + s, y + s, color, line = 1f)
+            Eyes.OPEN -> box(x, y, x + w, y + h, 3f)
             Eyes.WIDE -> {
-                canvas.part(x - 3f, y - 3f, x + s + 3f, y + s + 3f, color, line = 1f)
-                fill(CREAM)
-                canvas.drawRect(cx - 3f, cy - 3f, cx + 3f, cy + 3f, paint)
+                box(x - 5f, y - 5f, x + w + 5f, y + h + 5f, 4f)
+                fill(CREAM); canvas.drawRect(cx - 5f, EYE_Y - 9f, cx + 5f, EYE_Y + 1f, paint)
             }
-            Eyes.HALF -> canvas.part(x, cy, x + s, cy + s / 2f, color, line = 1f)
-            Eyes.CLOSED -> canvas.part(x, cy - 2f, x + s, cy + 2f, color, line = 1f)
-            Eyes.HAPPY -> {
-                poly(x, cy + 5f, cx, cy - 5f, x + s, cy + 5f, close = false)
-                canvas.line(color, 5f, Paint.Cap.SQUARE)
-            }
+            Eyes.HALF -> box(x, EYE_Y, x + w, y + h, 3f)
+            Eyes.CLOSED -> box(x - 2f, EYE_Y + 4f, x + w + 2f, EYE_Y + 11f, 2f)
+            Eyes.HAPPY -> stroke(x, EYE_Y + 10f, cx, EYE_Y - 8f, x + w, EYE_Y + 10f)
+            Eyes.CONTENT -> stroke(x, EYE_Y - 2f, x + 8f, EYE_Y + 10f, x + w - 8f, EYE_Y + 10f, x + w, EYE_Y - 2f)
+            Eyes.SQUEEZE -> if (side < 0) stroke(x + 3f, y + 8f, x + w - 3f, EYE_Y, x + 3f, y + h - 8f)
+            else stroke(x + w - 3f, y + 8f, x + 3f, EYE_Y, x + w - 3f, y + h - 8f)
             Eyes.WORRIED -> {
-                if (side < 0) poly(x, y + 7f, x + s, y, x + s, y + s, x, y + s) else poly(x, y, x + s, y + 7f, x + s, y + s, x, y + s)
-                canvas.shape(color)
+                if (side < 0) poly(x, y + 14f, x + w, y, x + w, y + h, x, y + h) else poly(x, y, x + w, y + 14f, x + w, y + h, x, y + h)
+                fill(FACE); canvas.drawPath(path, paint)
             }
-            Eyes.ANGRY -> {
-                if (side < 0) poly(x, y, x + s, y + 8f, x + s, y + s, x, y + s) else poly(x, y + 8f, x + s, y, x + s, y + s, x, y + s)
-                canvas.shape(color)
+            Eyes.DETERMINED -> {
+                if (side < 0) poly(x, y, x + w, y + 16f, x + w, y + h, x, y + h) else poly(x, y + 16f, x + w, y, x + w, y + h, x, y + h)
+                fill(FACE); canvas.drawPath(path, paint)
             }
         }
     }
 
-    private fun mouth(canvas: Canvas, shape: Mouth, color: Int) {
-        val cx = 125f
-        val y = 128f
+    private fun mouth(canvas: Canvas, shape: Mouth) {
+        val cx = FACE_X
+        val y = MOUTH_Y
+        fun box(l: Float, t: Float, r: Float, b: Float, radius: Float) { rect.set(l, t, r, b); fill(FACE); canvas.drawRoundRect(rect, radius, radius, paint) }
+        fun stroke(width: Float, vararg xy: Float) { poly(*xy, close = false); edge(width, FACE); paint.strokeCap = Paint.Cap.SQUARE; canvas.drawPath(path, paint) }
         when (shape) {
-            Mouth.FLAT -> canvas.part(cx - 17f, y - 2f, cx + 17f, y + 4f, color, line = 1f)
-            Mouth.SMALL -> canvas.part(cx - 6f, y - 2f, cx + 6f, y + 3f, color, line = 1f)
-            Mouth.SMILE -> {
-                poly(cx - 14f, y - 4f, cx - 14f, y + 3f, cx + 14f, y + 3f, cx + 14f, y - 4f, close = false)
-                canvas.line(color, 5f, Paint.Cap.SQUARE)
+            Mouth.FLAT -> box(cx - 26f, y - 4f, cx + 26f, y + 6f, 2f)
+            Mouth.SMALL -> box(cx - 11f, y - 4f, cx + 11f, y + 5f, 2f)
+            Mouth.SMILE -> stroke(9f, cx - 40f, y - 10f, cx - 40f, y + 6f, cx + 40f, y + 6f, cx + 40f, y - 10f)
+            Mouth.SOFT -> stroke(7f, cx - 24f, y - 6f, cx - 24f, y + 5f, cx + 24f, y + 5f, cx + 24f, y - 6f)
+            Mouth.BIG -> {
+                path.reset()
+                path.moveTo(cx - 34f, y - 10f); path.lineTo(cx + 34f, y - 10f); path.lineTo(cx + 34f, y + 8f)
+                path.quadTo(cx + 34f, y + 22f, cx + 20f, y + 22f); path.lineTo(cx - 20f, y + 22f)
+                path.quadTo(cx - 34f, y + 22f, cx - 34f, y + 8f); path.close()
+                fill(FACE); canvas.drawPath(path, paint)
+                path.reset(); path.moveTo(cx - 14f, y + 18f); path.quadTo(cx, y + 6f, cx + 14f, y + 18f); path.close()
+                fill(TONGUE); canvas.drawPath(path, paint)
             }
-            Mouth.OPEN -> {
-                canvas.part(cx - 8f, y - 5f, cx + 8f, y + 7f, color, line = 1f)
-                fill(CREAM)
-                canvas.drawRect(cx - 5f, y - 2f, cx + 5f, y + 4f, paint)
+            Mouth.GRIN -> {
+                box(cx - 32f, y - 11f, cx + 32f, y + 13f, 4f)
+                fill(CREAM); canvas.drawRect(cx - 26f, y - 6f, cx + 26f, y + 2f, paint)
             }
             Mouth.GRIT -> {
-                canvas.part(cx - 14f, y - 4f, cx + 14f, y + 5f, color, line = 1f)
-                edge(1.2f, CREAM)
-                for (d in floatArrayOf(-7f, 0f, 7f)) canvas.drawLine(cx + d, y - 4f, cx + d, y + 5f, paint)
-                edge(1f, CREAM)
-                canvas.drawLine(cx - 14f, y + .5f, cx + 14f, y + .5f, paint)
+                box(cx - 32f, y - 10f, cx + 32f, y + 12f, 3f)
+                edge(2.4f, CREAM)
+                for (d in floatArrayOf(-16f, 0f, 16f)) canvas.drawLine(cx + d, y - 10f, cx + d, y + 12f, paint)
+                canvas.drawLine(cx - 32f, y + 1f, cx + 32f, y + 1f, paint)
             }
-            Mouth.WAVY -> {
-                poly(cx - 14f, y + 2f, cx - 7f, y - 3f, cx, y + 2f, cx + 7f, y - 3f, cx + 14f, y + 2f, close = false)
-                canvas.line(color, 4f)
+            Mouth.O -> { rect.set(cx - 15f, y - 16f, cx + 15f, y + 20f); fill(FACE); canvas.drawOval(rect, paint) }
+            Mouth.ROUND -> { edge(7f, FACE); canvas.drawCircle(cx, y + 2f, 10f, paint) }
+            Mouth.WAVY -> stroke(7f, cx - 30f, y + 5f, cx - 15f, y - 6f, cx, y + 5f, cx + 15f, y - 6f, cx + 30f, y + 5f)
+            Mouth.CHATTER -> stroke(6f, cx - 20f, y + 3f, cx - 12f, y - 5f, cx - 4f, y + 3f, cx + 4f, y - 5f, cx + 12f, y + 3f, cx + 20f, y - 5f)
+            Mouth.TONGUE -> {
+                box(cx - 22f, y - 10f, cx + 22f, y + 12f, 4f)
+                rect.set(cx - 12f, y + 3f, cx + 12f, y + 21f)
+                fill(TONGUE_PINK); canvas.drawRoundRect(rect, 9f, 9f, paint)
+                edge(2.5f); canvas.drawRoundRect(rect, 9f, 9f, paint)
             }
         }
     }
 
     private companion object {
-        /** The engine drawing's extent in its own units, puffs' first stretch included. */
-        const val X0 = 10f
-        const val X1 = 390f
-        const val Y0 = 0f
-        const val Y1 = 176f
-        const val PIVOT_X = 125f
-        const val PIVOT_Y = 168f
-        const val SQUARE = 11f
+        /** The engine drawing's extent in its own units, centred on the block (x 441). */
+        const val X0 = 32f
+        const val X1 = 850f
+        const val Y0 = 66f
+        const val Y1 = 640f
+        /** The 1.18 engine's drawing (units), which the new one is sized against. */
+        const val OLD_W = 380f
+        const val OLD_H = 176f
+        /** The engine is drawn this much taller than the 1.18 one in the same space, when it fits. */
+        const val GROW = 1.05f
+        const val PIVOT_X = 441f
+        const val PIVOT_Y = 628f
+        const val FACE_X = 441f
+        const val EYE_Y = 462f
+        const val MOUTH_Y = 524f
         const val BLINK = 3.5f
         const val ZZ = 2.4f
-        const val LINE = 0xFF3B4352.toInt()
-        const val CREAM = 0xFFF1E8D4.toInt()
+        const val LINE = 0xFF2B3139.toInt()
+        const val CREAM = 0xFFE8DFCC.toInt()
+        const val HOT_BLOCK = 0xFFF0C4B2.toInt()
+        const val COLD_BLOCK = 0xFFCDDFEE.toInt()
+        const val FACE = 0xFF262C34.toInt()
+        const val METAL = 0xFFA3ABB4.toInt()
+        const val HEAD_GREY = 0xFF67727E.toInt()
+        const val STRIP = 0xFF46505B.toInt()
+        const val AIR_BOX = 0xFF434C57.toInt()
+        const val DISC = 0xFF3E4651.toInt()
+        const val LIT = 0xFFE8B84A.toInt()
+        const val COPPER = 0xFFC48A55.toInt()
+        const val COPPER_DARK = 0xFF8F5634.toInt()
+        const val COPPER_EDGE = 0xFF5A4232.toInt()
         const val ORANGE = 0xFFE8772E.toInt()
+        const val HEAT = 0xFFE8713A.toInt()
+        const val FROST = 0xFF7FB2E0.toInt()
+        const val SIGN = 0xFF8D96A3.toInt()
+        const val TONGUE = 0xFFD9785E.toInt()
+        const val TONGUE_PINK = 0xFFE07F86.toInt()
     }
 }
 

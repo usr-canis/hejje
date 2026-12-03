@@ -10,8 +10,10 @@ import org.junit.Test
 class EngineMoodTest {
     private fun r(
         rpm: Float = 800f, throttle: Float = 0f, load: Float = 20f, coolant: Float = 90f, speed: Float = 0f,
-        mil: Boolean = false, maxRpm: Int = 5500,
-    ) = MoodReadings(rpm, throttle, load, coolant, speed, mil, maxRpm)
+        mil: Boolean = false, maxRpm: Int = 5500, rate: Float = Float.NaN,
+    ) = MoodReadings(rpm, throttle, load, coolant, speed, mil, maxRpm, rate)
+
+    private val held = Held(lug = 5f, struggle = 5f, steady = 30f, stopped = 90f)
 
     @Test fun eachReading_picksItsMood_firstMatchWins() {
         assertEquals(Mood.IDLE, EngineMood.decide(r()))
@@ -19,11 +21,10 @@ class EngineMoodTest {
         assertEquals(Mood.COAST, EngineMood.decide(r(rpm = 1800f, throttle = 0f, load = 0f, speed = 60f)))
         // Pedal up but the engine still working: not a fuel cut.
         assertEquals(Mood.CRUISE, EngineMood.decide(r(rpm = 1800f, throttle = 0f, load = 35f, speed = 60f)))
-        assertEquals(Mood.PUSH, EngineMood.decide(r(rpm = 3000f, throttle = 85f, load = 60f, speed = 70f)))
-        assertEquals(Mood.PUSH, EngineMood.decide(r(rpm = 2500f, throttle = 40f, load = 90f, speed = 70f)))
         assertEquals(Mood.COLD, EngineMood.decide(r(rpm = 1100f, coolant = 30f)))
         assertEquals(Mood.HOT, EngineMood.decide(r(coolant = 108f)))
-        assertEquals(Mood.RUNNING, EngineMood.decide(r(rpm = 1500f, throttle = 10f, speed = 0f)))
+        // Stopped at 1,500 rpm (no Running any more): Idle.
+        assertEquals(Mood.IDLE, EngineMood.decide(r(rpm = 1500f, throttle = 10f, speed = 0f)))
         // The check-engine lamp comes first, even when hot and revving.
         assertEquals(Mood.CHECK, EngineMood.decide(r(rpm = 5000f, coolant = 110f, mil = true)))
         assertEquals(Mood.HOT, EngineMood.decide(r(rpm = 5000f, coolant = 110f)))
@@ -36,13 +37,88 @@ class EngineMoodTest {
         assertEquals(Mood.CRUISE, EngineMood.decide(r(rpm = 6000f, throttle = 30f, speed = 40f, maxRpm = 0)))
     }
 
-    @Test fun unknownReadings_neverPickAMood() {
-        val n = Float.NaN
-        assertEquals(Mood.IDLE, EngineMood.decide(r(throttle = n, load = n, coolant = n, speed = n)))
-        assertEquals(Mood.CRUISE, EngineMood.decide(r(rpm = 2000f, throttle = 20f, load = n, speed = 50f)))
+    @Test fun hardBraking_twelveKmhPerSecond_beatsCold() {
+        assertEquals(Mood.WHOA, EngineMood.decide(r(rpm = 1800f, speed = 40f, rate = -12f)))
+        assertEquals(Mood.CRUISE, EngineMood.decide(r(rpm = 1800f, load = 30f, speed = 40f, rate = -11.9f)))
+        assertEquals(Mood.WHOA, EngineMood.decide(r(rpm = 1800f, speed = 40f, coolant = 30f, rate = -15f)))
+        assertEquals(Mood.HOT, EngineMood.decide(r(rpm = 1800f, speed = 40f, coolant = 110f, rate = -15f)))
     }
 
-    @Test fun aMood_holdsTwoSeconds_beforeTheNext() {
+    @Test fun lugging_lowRpmHighLoad_forOneSecond() {
+        val lug = r(rpm = 1300f, throttle = 40f, load = 80f, speed = 30f)
+        assertEquals(Mood.LUG, EngineMood.decide(lug, Held(lug = 1f)))
+        assertTrue(EngineMood.decide(lug, Held(lug = .9f)) != Mood.LUG)
+        assertTrue(EngineMood.decide(lug.copy(rpm = 1400f), held) != Mood.LUG)
+        assertTrue(EngineMood.decide(lug.copy(load = 70f), held) != Mood.LUG)
+        assertTrue(EngineMood.decide(lug.copy(speed = 10f), held) != Mood.LUG)
+    }
+
+    @Test fun struggling_workingHard_speedNotRising_forTwoSeconds() {
+        val climb = r(rpm = 2500f, throttle = 60f, load = 85f, speed = 40f, rate = .5f)
+        assertEquals(Mood.STRUGGLE, EngineMood.decide(climb, Held(struggle = 2f)))
+        assertTrue(EngineMood.decide(climb, Held(struggle = 1.9f)) != Mood.STRUGGLE)
+        // Lugging is the cause when the rpm is low: it comes first.
+        assertEquals(Mood.LUG, EngineMood.decide(climb.copy(rpm = 1300f), held))
+        // The speed rising: accelerating, not struggling.
+        assertEquals(Mood.ACCEL, EngineMood.decide(climb.copy(speedRate = 1f), held))
+        // Without a speed rate nothing is known about rising: neither.
+        assertEquals(Mood.CRUISE, EngineMood.decide(climb.copy(speedRate = Float.NaN, load = 40f), Held(struggle = 5f)))
+    }
+
+    @Test fun accelerating_speedRising_withThePedalDown() {
+        assertEquals(Mood.ACCEL, EngineMood.decide(r(rpm = 2500f, throttle = 20f, load = 60f, speed = 30f, rate = 3f)))
+        assertEquals(Mood.CRUISE, EngineMood.decide(r(rpm = 2500f, throttle = 20f, load = 40f, speed = 30f, rate = 2.9f)))
+        // Rolling faster downhill with the pedal up is not accelerating.
+        assertTrue(EngineMood.decide(r(rpm = 2500f, throttle = 5f, load = 10f, speed = 30f, rate = 4f)) != Mood.ACCEL)
+        // Pedal past half way: rising at all counts.
+        assertEquals(Mood.ACCEL, EngineMood.decide(r(rpm = 2500f, throttle = 60f, load = 60f, speed = 80f, rate = 1f)))
+    }
+
+    @Test fun calm_steadySpeedForFifteenSeconds_lightLoad() {
+        val steady = r(rpm = 2000f, throttle = 15f, load = 40f, speed = 60f, rate = 0f)
+        assertEquals(Mood.CALM, EngineMood.decide(steady, Held(steady = 15f)))
+        assertEquals(Mood.CRUISE, EngineMood.decide(steady, Held(steady = 14.9f)))
+        assertEquals(Mood.CRUISE, EngineMood.decide(steady.copy(load = 50f), held))
+    }
+
+    @Test fun bored_stoppedForAMinute_onlyWithASpeedReading() {
+        val stopped = r(rpm = 800f, speed = 0f)
+        assertEquals(Mood.BORED, EngineMood.decide(stopped, Held(stopped = 60f)))
+        assertEquals(Mood.IDLE, EngineMood.decide(stopped, Held(stopped = 59.9f)))
+        assertEquals(Mood.IDLE, EngineMood.decide(stopped.copy(speed = Float.NaN), held))
+        assertEquals(Mood.IDLE, EngineMood.decide(stopped.copy(rpm = 1000f), held))
+    }
+
+    /** The timers follow the readings: Calm after 15 s steady, back to Cruising when the speed moves more than 3 km/h. */
+    @Test fun timers_followTheReadings() {
+        val m = EngineMood()
+        var t = 0f
+        fun run(seconds: Float, reading: MoodReadings) = repeat((seconds * 10).toInt()) { t += .1f; m.update(t, reading) }
+        run(3f, r(rpm = 2000f, throttle = 15f, load = 40f, speed = 60f, rate = 0f))
+        assertEquals(Mood.CRUISE, m.mood)
+        run(13f, r(rpm = 2000f, throttle = 15f, load = 40f, speed = 62f, rate = 0f))
+        assertEquals(Mood.CALM, m.mood)
+        run(3f, r(rpm = 2000f, throttle = 15f, load = 40f, speed = 66f, rate = 0f))
+        assertEquals(Mood.CRUISE, m.mood)
+        // Stopped: Idle, then Bored after a minute.
+        run(30f, r(rpm = 800f, speed = 0f))
+        assertEquals(Mood.IDLE, m.mood)
+        run(31f, r(rpm = 800f, speed = 0f))
+        assertEquals(Mood.BORED, m.mood)
+        assertEquals(Mark.DOTS, m.look.mark)
+    }
+
+    @Test fun unknownReadings_neverPickAMood() {
+        val n = Float.NaN
+        assertEquals(Mood.IDLE, EngineMood.decide(r(throttle = n, load = n, coolant = n, speed = n), held))
+        assertEquals(Mood.CRUISE, EngineMood.decide(r(rpm = 2000f, throttle = 20f, load = n, speed = 50f)))
+        // No throttle reading: the load alone decides the fuel cut, as before.
+        assertEquals(Mood.COAST, EngineMood.decide(r(rpm = 1800f, throttle = n, load = 10f, speed = 60f)))
+        assertEquals(Mood.CRUISE, EngineMood.decide(r(rpm = 1800f, throttle = n, load = 20f, speed = 60f)))
+        assertEquals(Mood.CRUISE, EngineMood.decide(r(rpm = 1800f, throttle = n, load = n, speed = 60f)))
+    }
+
+    @Test fun aMood_holdsTwoSeconds_exceptHardBraking() {
         val m = EngineMood()
         var t = 0f
         fun run(seconds: Float, reading: MoodReadings) = repeat((seconds * 10).toInt()) { t += .1f; m.update(t, reading) }
@@ -50,10 +126,13 @@ class EngineMoodTest {
         assertEquals(Mood.IDLE, m.mood)
         run(1f, r(rpm = 2000f, throttle = 20f, load = 40f, speed = 60f))
         assertEquals(Mood.CRUISE, m.mood) // idle had held long enough: changes at once
-        run(1f, r(rpm = 3000f, throttle = 85f, load = 90f, speed = 70f))
+        run(1f, r(rpm = 1800f, throttle = 0f, load = 0f, speed = 60f))
         assertEquals(Mood.CRUISE, m.mood) // cruising only 1 s so far
-        run(1.1f, r(rpm = 3000f, throttle = 85f, load = 90f, speed = 70f))
-        assertEquals(Mood.PUSH, m.mood)
+        run(1.1f, r(rpm = 1800f, throttle = 0f, load = 0f, speed = 60f))
+        assertEquals(Mood.COAST, m.mood)
+        // Hard braking does not wait for the hold.
+        run(.2f, r(rpm = 1800f, throttle = 0f, load = 0f, speed = 50f, rate = -14f))
+        assertEquals(Mood.WHOA, m.mood)
     }
 
     @Test fun adapterLostAndEngineOff_changeAtOnce() {

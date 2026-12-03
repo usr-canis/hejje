@@ -43,7 +43,7 @@ class EngineStressTest {
     private fun sample(rpm: Float, throttle: Float = 0f, load: Float = 20f, coolant: Float = 88f, speed: Float = 0f) =
         ObdSample(0, 0, speed = speed, rpm = rpm, coolant = coolant, load = load, throttle = throttle)
 
-    private val runningMoods = setOf(Mood.CHECK, Mood.HOT, Mood.COLD, Mood.REV, Mood.PUSH, Mood.COAST, Mood.CRUISE, Mood.IDLE, Mood.RUNNING)
+    private val runningMoods = Mood.entries.toSet() - setOf(Mood.NO_ADAPTER, Mood.OFF, Mood.STARTING)
 
     // ---------------------------------------------------------------- moods
 
@@ -68,13 +68,14 @@ class EngineStressTest {
                 now += 0.2f // readings at 5 a second, like the adapter
                 if (rnd.nextInt(60) == 0) {
                     target = MoodReadings(
-                        rpm = listOf(0f, 250f, 800f, 1200f, 1500f, 2500f, 3849f, 3850f, 5000f)[rnd.nextInt(9)],
-                        throttle = listOf(0f, 1.9f, 2f, 20f, 69.9f, 70.1f, 100f, Float.NaN)[rnd.nextInt(8)],
-                        load = listOf(0f, 19.9f, 20f, 40f, 59.9f, 60f, 85.1f, Float.NaN)[rnd.nextInt(8)],
-                        coolant = listOf(20f, 49.9f, 50f, 88f, 105f, 105.1f, Float.NaN)[rnd.nextInt(7)],
-                        speed = listOf(0f, 5f, 5.1f, 40f, 100f, Float.NaN)[rnd.nextInt(6)],
-                        mil = rnd.nextInt(10) == 0,
+                        rpm = listOf(0f, 250f, 800f, 999f, 1200f, 1399f, 1500f, 2500f, 3849f, 3850f, 5000f)[rnd.nextInt(11)],
+                        throttle = listOf(0f, 1.9f, 2f, 10f, 10.1f, 20f, 50f, 50.1f, 100f, Float.NaN)[rnd.nextInt(10)],
+                        load = listOf(0f, 19.9f, 20f, 30.1f, 40f, 49.9f, 50f, 70.1f, 75f, 75.1f, Float.NaN)[rnd.nextInt(11)],
+                        coolant = listOf(20f, 49.9f, 50f, 88f, 88f, 88f, 105f, 105.1f, Float.NaN)[rnd.nextInt(9)],
+                        speed = listOf(0f, 5f, 5.1f, 10.1f, 40f, 60f, 100f, Float.NaN)[rnd.nextInt(8)],
+                        mil = rnd.nextInt(15) == 0,
                         maxRpm = listOf(0, 5500)[rnd.nextInt(2)],
+                        speedRate = listOf(Float.NaN, -15f, -12f, -11.9f, 0f, 0f, .9f, 1f, 3f, 5f)[rnd.nextInt(10)],
                     )
                 }
                 // The rpm climbs through cranking when the engine starts, like a real start.
@@ -93,7 +94,8 @@ class EngineStressTest {
                     if (lastMood in runningMoods && m.mood in runningMoods) {
                         val gap = now - lastRunningChange
                         fastestFlip = minOf(fastestFlip, gap)
-                        assertTrue("seed $seed: ${lastMood}→${m.mood} after ${gap}s", gap >= EngineMood.HOLD - 1e-3f)
+                        // Hard braking is the one mood that shows at once.
+                        if (m.mood != Mood.WHOA) assertTrue("seed $seed: ${lastMood}→${m.mood} after ${gap}s", gap >= EngineMood.HOLD - 1e-3f)
                     }
                     lastRunningChange = now
                     lastMood = m.mood
@@ -102,12 +104,12 @@ class EngineStressTest {
                 if (m.mood != Mood.STARTING) assertEquals(EngineMood.lookOf(m.mood), m.look)
                 // Honesty: a running mood never disagrees with the rules for longer than the hold.
                 val readings = r
-                val wrong = m.mood in runningMoods && readings != null && EngineMood.decide(readings) != m.mood
+                val wrong = m.mood in runningMoods && readings != null && EngineMood.decide(readings, m.held(now)) != m.mood
                 if (wrong) {
                     if (disagreeSince.isNaN()) disagreeSince = now
                     val lag = now - disagreeSince
                     worstLag = maxOf(worstLag, lag)
-                    assertTrue("seed $seed: ${m.mood} vs ${EngineMood.decide(readings!!)} for ${lag}s", lag <= EngineMood.HOLD + 1e-3f)
+                    assertTrue("seed $seed: ${m.mood} vs ${EngineMood.decide(readings!!, m.held(now))} for ${lag}s", lag <= EngineMood.HOLD + 1e-3f)
                 } else disagreeSince = Float.NaN
                 // Always honest about the adapter and the engine being off.
                 if (r == null) assertEquals(Mood.NO_ADAPTER, m.mood)
@@ -299,6 +301,17 @@ class EngineStressTest {
     private fun engineIn(look: String, cylinders: Int): EngineMotion {
         val e = EngineMotion()
         fun run(seconds: Float, s: ObdSample?, mil: Boolean = false) = repeat((seconds * 60).toInt()) { e.step(1 / 60f, s, cylinders, mil, 5500) }
+        // New readings every 0.2 s, timed like the adapter's replies (for the moods that need the speed's rate or time).
+        var ms = 0L
+        fun feed(seconds: Float, rpm: Float, throttle: Float = 0f, load: Float = 20f, speed: Float = 0f, coolant: Float = 88f, step: Float = 0f) {
+            var v = speed
+            repeat((seconds * 5).toInt()) {
+                val s = ObdSample(ms, ms * 1_000_000L, speed = v, rpm = rpm, coolant = coolant, load = load, throttle = throttle)
+                repeat(if (seconds > 10f) 2 else 12) { e.step(if (seconds > 10f) .1f else 1 / 60f, s, cylinders, false, 5500) }
+                ms += 200
+                v += step
+            }
+        }
         when (look) {
             "NO_ADAPTER" -> run(.5f, null)
             "OFF" -> run(1f, sample(0f))
@@ -310,10 +323,15 @@ class EngineStressTest {
             "HOT" -> run(3f, sample(900f, coolant = 110f))
             "COLD" -> run(3f, sample(1100f, coolant = 30f, load = 30f))
             "REV" -> { run(.1f, sample(4200f)); run(3f, sample(4200f, 50f, 70f, speed = 80f)) }
-            "PUSH" -> { run(.1f, sample(3000f)); run(3f, sample(3000f, 85f, 90f, speed = 70f)) }
             "COAST" -> run(3f, sample(1800f, 0f, 0f, speed = 60f))
             "CRUISE" -> { run(.1f, sample(2000f)); run(3f, sample(2000f, 20f, 40f, speed = 60f)) }
             "IDLE" -> run(3f, sample(800f))
+            "WHOA" -> { feed(3f, 2000f, 15f, 30f, speed = 60f); feed(1.2f, 1800f, 0f, 10f, speed = 57f, step = -3f) }
+            "ACCEL" -> { feed(3f, 2000f, 15f, 30f, speed = 20f); feed(2.4f, 2600f, 40f, 70f, speed = 21f, step = 1f) }
+            "STRUGGLE" -> { feed(3f, 2000f, 15f, 30f, speed = 40f); feed(3f, 2600f, 70f, 85f, speed = 40f) }
+            "LUG" -> { feed(3f, 2000f, 15f, 30f, speed = 30f); feed(3f, 1300f, 35f, 80f, speed = 30f) }
+            "CALM" -> feed(17f, 2000f, 15f, 40f, speed = 60f)
+            "BORED" -> feed(62f, 800f)
         }
         return e
     }

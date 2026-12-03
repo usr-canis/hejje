@@ -32,6 +32,14 @@ internal class EngineMotion {
     var clock = 0f
         private set
 
+    /**
+     * How fast the car's speed changes, km/h per second (negative when slowing; NaN unknown): from
+     * two adapter readings 0.5 to 1.5 s apart, timed by when each reply arrived, so whole-km/h
+     * steps and late frames cannot fake a hard stop.
+     */
+    var speedRate = Float.NaN
+        private set
+
     /** Readings are arriving; false while the adapter is away (the engine is drawn still and grey). */
     var live = false
         private set
@@ -50,6 +58,9 @@ internal class EngineMotion {
     private val recentThrottle = FloatArray(CLOSED_READINGS) { Float.NaN }
     private var throttleReadings = 0
     private var lastSample: ObdSample? = null
+    private val speedAt = DoubleArray(SPEED_READINGS)
+    private val speedOf = FloatArray(SPEED_READINGS)
+    private var speedReadings = 0
     private val lastCycle = FloatArray(MAX_CYLINDERS) { Float.NaN }
 
     /**
@@ -69,17 +80,22 @@ internal class EngineMotion {
         }
         if (sample != null && s != null) {
             if (!s.rpm.isNaN()) rpm += (s.rpm - rpm) * ease(d, RPM_TAU)
-            pedal = throttleOf(s, fresh = sample !== lastSample)
+            val fresh = sample !== lastSample
+            pedal = throttleOf(s, fresh)
+            if (fresh) noteSpeed(s)
             lastSample = sample
             if (!pedal.isNaN()) throttle += (pedal - throttle) * ease(d, THROTTLE_TAU)
             if (!s.load.isNaN()) load += (s.load - load) * ease(d, LOAD_TAU)
             if (!s.coolant.isNaN()) coolant = if (coolant.isNaN()) s.coolant else coolant + (s.coolant - coolant) * ease(d, COOLANT_TAU)
         } else {
+            speedReadings = 0
+            speedRate = Float.NaN
             rpm += (0f - rpm) * ease(d, STOP_TAU)
             throttle += (0f - throttle) * ease(d, THROTTLE_TAU)
             load += (0f - load) * ease(d, LOAD_TAU)
         }
-        mood.update(clock, s?.let { MoodReadings(it.rpm, pedal, it.load, it.coolant, it.speed, mil, maxRpm) })
+        // The mood gets only a measured throttle: one estimated from the load would count the load twice.
+        mood.update(clock, s?.let { MoodReadings(it.rpm, if (it.throttle.isNaN()) Float.NaN else pedal, it.load, it.coolant, it.speed, mil, maxRpm, speedRate) })
 
         theta = (theta + turnsPerSecond * 360f * d) % 720f
 
@@ -91,7 +107,7 @@ internal class EngineMotion {
             val cycle = mod(theta - firing[i], 720f)
             val before = lastCycle[i]
             if (running && !before.isNaN() && before < 500f && cycle >= 500f && cycle - before < 200f) {
-                puffs += Puff(TAIL_X, TAIL_Y, (55f + 50f * l) * .6f, (-10f - 18f * l) * .6f, (4f + 7f * l) * .6f, !coolant.isNaN() && coolant < 50f)
+                puffs += Puff(TAIL_X, TAIL_Y, 10f + 14f * l, -40f - 40f * l, 8f + 8f * l, !coolant.isNaN() && coolant < 50f)
             }
             lastCycle[i] = cycle
         }
@@ -101,11 +117,38 @@ internal class EngineMotion {
             p.life += d
             p.x += p.vx * d
             p.y += p.vy * d
-            p.vy -= 3f * d
-            p.r += 6f * d
+            p.vy -= 8f * d
+            p.r += 14f * d
             if (p.life > PUFF_LIFE) it.remove()
         }
         if (puffs.size > MAX_PUFFS) puffs.subList(0, puffs.size - MAX_PUFFS).clear()
+    }
+
+    /**
+     * Works out [speedRate] from this reading and the kept one closest to 1 s before it (0.5 to
+     * 1.5 s before), then keeps this one if it is at least 0.1 s after the last kept, so however
+     * fast the adapter answers, the kept ones reach back far enough.
+     */
+    private fun noteSpeed(s: ObdSample) {
+        if (s.speed.isNaN()) return
+        val at = if (s.elapsedNs > 0L) s.elapsedNs / 1e9 else s.t / 1e3
+        val kept = minOf(speedReadings, SPEED_READINGS)
+        var best = -1
+        var bestGap = Double.MAX_VALUE
+        for (k in 1..kept) {
+            val j = (speedReadings - k) % SPEED_READINGS
+            val age = at - speedAt[j]
+            if (age >= .5 && age <= 1.5 && kotlin.math.abs(age - 1.0) < bestGap) {
+                best = j
+                bestGap = kotlin.math.abs(age - 1.0)
+            }
+        }
+        speedRate = if (best < 0) Float.NaN else ((s.speed - speedOf[best]) / (at - speedAt[best])).toFloat()
+        if (kept > 0 && at - speedAt[(speedReadings - 1) % SPEED_READINGS] < .1) return
+        val slot = speedReadings % SPEED_READINGS
+        speedAt[slot] = at
+        speedOf[slot] = s.speed
+        speedReadings++
     }
 
     /** The engine turns: readings arrive and it is over 50 rpm. */
@@ -168,8 +211,11 @@ internal class EngineMotion {
         private const val MAX_PUFFS = 40
 
         /** The tail pipe's end, where puffs start (drawing units). */
-        const val TAIL_X = 356f
-        const val TAIL_Y = 140f
+        const val TAIL_X = 824f
+        const val TAIL_Y = 522f
+
+        /** Speed readings kept to work out [speedRate] (about 3 s of them). */
+        private const val SPEED_READINGS = 16
 
         /** Readings in a row that set the closed throttle position. */
         private const val CLOSED_READINGS = 3
