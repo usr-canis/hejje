@@ -266,12 +266,12 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
         val sample = now.obd.sample?.takeIf { now.obd.status == ObdStatus.LIVE }
         return when (panel) {
             Panel.COMPASS -> false
-            Panel.ENGINE -> { engine.step(dt, sample, now.settings.cylinders); engine.animating }
+            Panel.ENGINE -> { engine.step(dt, sample, now.settings.cylinders, now.obd.mil, now.settings.maxRpm); engine.animating }
             Panel.CHAMBER -> {
                 reading = sample?.let { ChamberReading.of(it, fuelType(), now.settings.engineCc, now.settings.cylinders) }
                 chamber.step(dt, reading)
                 // The engine runs too: it stands in where the screen is too small to read the chamber.
-                engine.step(dt, sample, now.settings.cylinders)
+                engine.step(dt, sample, now.settings.cylinders, now.obd.mil, now.settings.maxRpm)
                 chamber.animating || engine.animating
             }
         }

@@ -54,7 +54,7 @@ class CarEngineTest {
         // At any moment at most one cylinder is burning.
         repeat(300) {
             e.step(1 / 60f, sample(10_000L + it * 16L, 2000f, throttle = 40f), n)
-            assertTrue((0 until n).count { i -> e.flash(i, n) > 0f } <= 1)
+            assertTrue((0 until n).count { i -> e.lit(i, n) } <= 1)
         }
         for (cyl in 2..6) assertEquals(cyl, EngineMotion.firing(cyl).toSet().size)
     }
@@ -64,7 +64,7 @@ class CarEngineTest {
         repeat(240) { e.step(1 / 60f, sample(it * 16L, 2200f, throttle = 0f, load = 5f), 4) }
         repeat(120) {
             e.step(1 / 60f, sample(4_000L + it * 16L, 2200f, throttle = 0f, load = 5f), 4)
-            assertTrue((0 until 4).all { i -> e.flash(i, 4) == 0f })
+            assertTrue((0 until 4).none { i -> e.lit(i, 4) })
         }
     }
 
@@ -88,10 +88,11 @@ class CarEngineTest {
             lastTheta = e.theta
         }
         println("biggest rpm step per frame: $biggestRpmStep, biggest crank turn per frame: $biggestTurn°")
-        // A 2,150 rpm jump spreads over several frames, and the crank never jumps.
+        // A 2,150 rpm jump spreads over several frames, and the crank never jumps: at 3,000 rpm,
+        // 20 times slower, it turns 2.5 times a second, 15° a frame.
         assertTrue(biggestRpmStep < 2150f * 0.2f)
-        assertTrue(biggestTurn < 15f)
-        assertTrue(e.shake > 3f) // shaking under full throttle
+        assertTrue(biggestTurn <= 15.1f)
+        assertEquals(Mood.PUSH, e.mood.mood) // full throttle
     }
 
     @Test fun noReadings_engineSettles() {
@@ -121,10 +122,24 @@ class CarEngineTest {
         assertTrue(ObdTripTotals().economy.isNaN())
     }
 
-    private fun engineAt(rpm: Float, throttle: Float, load: Float, coolant: Float, seconds: Float = 2f): EngineMotion {
+    private fun engineAt(
+        rpm: Float, throttle: Float, load: Float, coolant: Float, seconds: Float = 3f,
+        speed: Float = 0f, mil: Boolean = false, maxRpm: Int = 5500, cylinders: Int = 4,
+    ): EngineMotion {
         val e = EngineMotion()
         val frames = (seconds * 60).toInt()
-        repeat(frames) { e.step(1 / 60f, sample(it * 16L, rpm, throttle, load, coolant), 4) }
+        // A first reading at closed throttle, so the pedal counts from there.
+        e.step(1 / 60f, sample(0, rpm, 0f, load, coolant, speed), cylinders, mil, maxRpm)
+        repeat(frames) { e.step(1 / 60f, sample(it * 16L, rpm, throttle, load, coolant, speed), cylinders, mil, maxRpm) }
+        return e
+    }
+
+    /** An engine that was off and has just been started: the starter turns, then it catches at idle. */
+    private fun starting(caught: Boolean): EngineMotion {
+        val e = EngineMotion()
+        repeat(30) { e.step(1 / 60f, sample(it * 16L, 0f), 4) }
+        repeat(50) { e.step(1 / 60f, sample(it * 16L, 250f), 4) }
+        if (caught) repeat(20) { e.step(1 / 60f, sample(it * 16L, 1300f), 4) }
         return e
     }
 
@@ -141,16 +156,23 @@ class CarEngineTest {
         val area = Rect(560, 0, w, h)
         val still = EngineMotion().apply { step(0.1f, null, 4) }
         val cases = listOf(
-            Triple("cruise", 4, engineAt(2100f, 20f, 35f, 88f)),
-            Triple("hard", 4, engineAt(4200f, 95f, 95f, 90f)),
-            Triple("hot", 4, engineAt(880f, 0f, 24f, 112f)),
-            Triple("cold", 4, engineAt(1240f, 0f, 27f, 38f)),
-            Triple("three", 3, engineAt(900f, 0f, 21f, 88f)),
-            Triple("six", 6, engineAt(2400f, 40f, 50f, 88f)),
+            Triple("idle", 4, engineAt(800f, 0f, 20f, 88f)),
+            Triple("cruise", 4, engineAt(2000f, 20f, 40f, 88f, speed = 60f)),
+            Triple("coast", 4, engineAt(1800f, 0f, 0f, 88f, speed = 60f)),
+            Triple("push", 4, engineAt(3000f, 85f, 90f, 90f, speed = 70f)),
+            Triple("rev", 4, engineAt(4200f, 50f, 70f, 90f, speed = 80f)),
+            Triple("hot", 4, engineAt(900f, 0f, 30f, 108f)),
+            Triple("cold", 4, engineAt(1100f, 0f, 30f, 30f)),
+            Triple("check", 4, engineAt(800f, 0f, 20f, 88f, mil = true)),
+            Triple("off", 4, engineAt(0f, 0f, 0f, 88f)),
+            Triple("cranking", 4, starting(caught = false)),
+            Triple("caught", 4, starting(caught = true)),
+            Triple("three", 3, engineAt(900f, 0f, 21f, 88f, cylinders = 3)),
+            Triple("six", 6, engineAt(2400f, 40f, 50f, 88f, speed = 50f, cylinders = 6)),
             Triple("waiting", 4, still),
         )
         for (dark in listOf(true, false)) for ((name, cylinders, e) in cases) {
-            if (!dark && name != "cruise") continue
+            if (!dark && name !in setOf("idle", "cold", "waiting")) continue
             val frame = CarFrame(
                 turn = heading, heading = headingLabel(heading), trace = trace.state.value, here = sim.points.last(), dark = dark,
                 readout = "14:32", engine = e, cylinders = cylinders, readoutLabel = "DRIVING", waiting = "Waiting for the OBD adapter",

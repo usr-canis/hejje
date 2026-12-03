@@ -55,6 +55,8 @@ data class ObdLive(
     val tripIdleMs: Long = 0,
     /** Distance per unit of fuel over the drive so far, NaN until there is enough to say. */
     val tripEconomy: Float = Float.NaN,
+    /** The check-engine lamp, read once each time the adapter connects. */
+    val mil: Boolean = false,
 )
 
 /**
@@ -73,6 +75,9 @@ class ObdManager(
 ) {
     private val _live = MutableStateFlow(ObdLive())
     val live: StateFlow<ObdLive> = _live.asStateFlow()
+
+    /** The check-engine lamp from this connection's first reading of it. */
+    @Volatile private var mil = false
 
     /** The car screen shows the combustion chamber: poll air flow, oxygen and fuel system status quickly. */
     @Volatile var detail = false
@@ -154,7 +159,9 @@ class ObdManager(
                 connected = true
                 logged = false
                 log?.add(LogKind.OBD_CONNECTED, profile.protocolName)
+                mil = false
                 runCatching { poller.health() }.getOrNull()?.let { h ->
+                    mil = h.mil
                     controller.currentSession?.let { id -> pendingLock.withLock { pending += ObdRows.row(id, System.currentTimeMillis(), h) } }
                 }
                 poller.run { sample -> deliver(sample, s) }
@@ -190,7 +197,7 @@ class ObdManager(
             else -> prev.economy + (instant - prev.economy) * 0.05f
         }
         totals.add(sample, perHour, calibration::corrected)
-        _live.value = withTotals(ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true))
+        _live.value = withTotals(ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true, mil = mil))
         val session = controller.currentSession ?: return
         if (sample.t - lastStored >= STORE_EVERY_MS) {
             lastStored = sample.t

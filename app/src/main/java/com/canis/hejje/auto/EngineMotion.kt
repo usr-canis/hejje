@@ -9,7 +9,9 @@ import kotlin.math.min
  * The car screen's engine, moving with the adapter's readings. The adapter answers a few times a
  * second; between answers every value eases towards the latest one (about a tenth of a second),
  * and the crank turns by its speed rather than jumping to a position, so the motion never stutters
- * when a reading arrives late. Time comes from the caller, so the frame rate does not change speed.
+ * when a reading arrives late. The crank turns 20 times slower than the real one, so the firing
+ * and the pulleys can be followed by eye. Time comes from the caller, so the frame rate does not
+ * change speed. The engine's face comes from [mood].
  */
 internal class EngineMotion {
     /** Smoothed readings: rpm, throttle and engine load in %, coolant °C (NaN unknown). */
@@ -26,39 +28,39 @@ internal class EngineMotion {
     var theta = 0f
         private set
 
-    /** How hard the engine shakes on its mounts, in drawing units. */
-    var shake = 0f
-        private set
-
-    /** Seconds since the motion started (drives the shake and heat haze). */
+    /** Seconds since the motion started. */
     var clock = 0f
         private set
 
-    /** Readings are arriving; false while the adapter is away (the engine is drawn still and faded). */
+    /** Readings are arriving; false while the adapter is away (the engine is drawn still and grey). */
     var live = false
         private set
 
-    /** Exhaust puffs, in engine drawing units from the tail pipe. */
+    val mood = EngineMood()
+
+    /** Exhaust puffs, in engine drawing units. */
     val puffs = ArrayList<Puff>()
 
-    class Puff(var x: Float, var y: Float, val vx: Float, var vy: Float, var r: Float, val heavy: Boolean) {
+    class Puff(var x: Float, var y: Float, val vx: Float, var vy: Float, var r: Float, val cold: Boolean) {
         var life = 0f
     }
 
-    private var jolt = 0f
-    private var lastThrottle = 0f
     private var closedThrottle = Float.NaN
     private val lastCycle = FloatArray(MAX_CYLINDERS) { Float.NaN }
 
-    /** Moves on by [dt] seconds towards [sample] (null while no readings arrive) for an engine with [cylinders]. */
-    fun step(dt: Float, sample: ObdSample?, cylinders: Int) {
+    /**
+     * Moves on by [dt] seconds towards [sample] (null while no readings arrive) for an engine with
+     * [cylinders]; [mil] is the check-engine lamp and [maxRpm] the engine's highest RPM (0 not set).
+     */
+    fun step(dt: Float, sample: ObdSample?, cylinders: Int, mil: Boolean = false, maxRpm: Int = 0) {
         val d = dt.coerceIn(0f, MAX_STEP)
         clock += d
         live = sample != null
+        var pedal = Float.NaN
         if (sample != null) {
             if (!sample.rpm.isNaN()) rpm += (sample.rpm - rpm) * ease(d, RPM_TAU)
-            val t = throttleOf(sample)
-            if (!t.isNaN()) throttle += (t - throttle) * ease(d, THROTTLE_TAU)
+            pedal = throttleOf(sample)
+            if (!pedal.isNaN()) throttle += (pedal - throttle) * ease(d, THROTTLE_TAU)
             if (!sample.load.isNaN()) load += (sample.load - load) * ease(d, LOAD_TAU)
             if (!sample.coolant.isNaN()) coolant = if (coolant.isNaN()) sample.coolant else coolant + (sample.coolant - coolant) * ease(d, COOLANT_TAU)
         } else {
@@ -66,31 +68,19 @@ internal class EngineMotion {
             throttle += (0f - throttle) * ease(d, THROTTLE_TAU)
             load += (0f - load) * ease(d, LOAD_TAU)
         }
+        mood.update(clock, sample?.let { MoodReadings(it.rpm, pedal, it.load, it.coolant, it.speed, mil, maxRpm) })
 
-        // Visible crank speed: the real one scaled down (850 rpm turns about half a turn a second).
-        val turns = if (rpm < 50f) 0f else 0.12f + rpm / 1000f * 0.42f
-        theta = (theta + turns * 360f * d) % 720f
-
-        // Shake: a little always, more under load at high revs, a lot with the pedal past ~60 %,
-        // and a jolt when the throttle opens quickly.
-        val opening = (throttle - lastThrottle) / max(d, 1e-3f)
-        lastThrottle = throttle
-        if (live && opening > 60f) jolt = max(jolt, min(5f, opening / 45f))
-        jolt *= exp(-d / 0.25f)
-        val target = if (!live || rpm < 50f) 0f else
-            0.45f + 1.4f * (load / 100f) * (rpm / 3000f) + 6.5f * ((throttle - 55f) / 40f).coerceIn(0f, 1f) + jolt
-        shake += (target - shake) * ease(d, 0.15f)
+        theta = (theta + turnsPerSecond * 360f * d) % 720f
 
         // A puff each time a cylinder's exhaust valve opens (about 500° into its cycle).
         val n = cylinders.coerceIn(MIN_CYLINDERS, MAX_CYLINDERS)
         val firing = firing(n)
+        val l = load / 100f
         for (i in 0 until n) {
             val cycle = mod(theta - firing[i], 720f)
             val before = lastCycle[i]
-            if (live && !before.isNaN() && before < 500f && cycle >= 500f && cycle - before < 200f) {
-                val l = load / 100f
-                val half = halfWidth(n)
-                puffs += Puff(half + 84f, 34f, 55f + 50f * l, -10f - 18f * l, 4f + 7f * l, throttle > 60f)
+            if (running && !before.isNaN() && before < 500f && cycle >= 500f && cycle - before < 200f) {
+                puffs += Puff(TAIL_X, TAIL_Y, (55f + 50f * l) * .6f, (-10f - 18f * l) * .6f, (4f + 7f * l) * .6f, !coolant.isNaN() && coolant < 50f)
             }
             lastCycle[i] = cycle
         }
@@ -100,15 +90,21 @@ internal class EngineMotion {
             p.life += d
             p.x += p.vx * d
             p.y += p.vy * d
-            p.vy -= 6f * d
-            p.r += 14f * d
+            p.vy -= 3f * d
+            p.r += 6f * d
             if (p.life > PUFF_LIFE) it.remove()
         }
         if (puffs.size > MAX_PUFFS) puffs.subList(0, puffs.size - MAX_PUFFS).clear()
     }
 
-    /** Still moving on screen (turning, shaking, or puffs fading). */
-    val animating: Boolean get() = rpm > 50f || shake > 0.05f || puffs.isNotEmpty()
+    /** The engine turns: readings arrive and it is over 50 rpm. */
+    private val running: Boolean get() = live && rpm >= EngineMood.RUNNING_RPM
+
+    /** Visible crank turns per second: the real ones (rpm / 60) divided by 20. */
+    val turnsPerSecond: Float get() = if (running) rpm / 60f / SLOWER else 0f
+
+    /** Still moving on screen: every mood moves while readings arrive; puffs fade after. */
+    val animating: Boolean get() = live || puffs.isNotEmpty()
 
     /** Throttle as 0–100 % from closed to open; from engine load when the car does not report it. */
     private fun throttleOf(s: ObdSample): Float {
@@ -119,43 +115,52 @@ internal class EngineMotion {
         return ((s.throttle - closedThrottle) / span * 100f).coerceIn(0f, 100f)
     }
 
-    /** Combustion brightness 0–1 of cylinder [i] now: just after top dead centre; none while coasting (fuel cut). */
-    fun flash(i: Int, cylinders: Int): Float {
-        if (!live || (throttle < 2f && rpm > 1300f)) return 0f
-        val cycle = mod(theta - firing(cylinders)[i], 720f)
-        if (cycle >= 100f) return 0f
-        val f = 1f - cycle / 100f
-        return f * kotlin.math.sqrt(f) * (0.35f + 0.65f * throttle / 100f)
+    /**
+     * Cylinder [i] is burning now: just after its top dead centre, for 0.18 s or less when the
+     * next one fires sooner. None while coasting (fuel cut) or while the starter turns the engine.
+     */
+    fun lit(i: Int, cylinders: Int): Boolean {
+        if (!running || mood.look.cranking || (throttle < 2f && rpm > 1300f && load < 20f)) return false
+        val n = cylinders.coerceIn(MIN_CYLINDERS, MAX_CYLINDERS)
+        val degreesPerSecond = turnsPerSecond * 360f
+        val window = min(LIT_SECONDS * degreesPerSecond, .6f * 720f / n)
+        return mod(theta - firing(n)[i], 720f) < window
     }
 
     companion object {
         const val MIN_CYLINDERS = 2
         const val MAX_CYLINDERS = 6
+        /** The drawn crank turns this many times slower than the real one. */
+        const val SLOWER = 20f
         private const val MAX_STEP = 0.1f
         private const val RPM_TAU = 0.11f
         private const val THROTTLE_TAU = 0.08f
         private const val LOAD_TAU = 0.12f
         private const val COOLANT_TAU = 1.5f
         private const val STOP_TAU = 0.6f
+        private const val LIT_SECONDS = .18f
         const val PUFF_LIFE = 1.6f
         private const val MAX_PUFFS = 40
+
+        /** The tail pipe's end, where puffs start (drawing units). */
+        const val TAIL_X = 356f
+        const val TAIL_Y = 140f
 
         private fun ease(dt: Float, tau: Float) = 1f - exp(-dt / tau)
         fun mod(a: Float, n: Float) = ((a % n) + n) % n
 
-        /** Half the block's width in drawing units (64 per cylinder plus the ends). */
-        fun halfWidth(cylinders: Int) = (cylinders * 64f + 40f) / 2f
-
         private val FIRING = Array(MAX_CYLINDERS + 1) { n ->
-            val order = when (n) {
-                2 -> intArrayOf(1, 2)
-                3 -> intArrayOf(1, 2, 3)
-                4 -> intArrayOf(1, 3, 4, 2)
-                5 -> intArrayOf(1, 2, 4, 5, 3)
-                6 -> intArrayOf(1, 5, 3, 6, 2, 4)
-                else -> IntArray(0)
-            }
-            FloatArray(n).also { k -> order.forEachIndexed { j, cyl -> k[cyl - 1] = j * 720f / n } }
+            FloatArray(n).also { k -> order(n).forEachIndexed { j, cyl -> k[cyl - 1] = j * 720f / n } }
+        }
+
+        /** The firing order of an engine with [n] cylinders (cylinder numbers from the front). */
+        fun order(n: Int): IntArray = when (n) {
+            2 -> intArrayOf(1, 2)
+            3 -> intArrayOf(1, 2, 3)
+            4 -> intArrayOf(1, 3, 4, 2)
+            5 -> intArrayOf(1, 2, 4, 5, 3)
+            6 -> intArrayOf(1, 5, 3, 6, 2, 4)
+            else -> IntArray(0)
         }
 
         /** When each cylinder fires, in degrees of the 720° cycle (from its firing order). */
