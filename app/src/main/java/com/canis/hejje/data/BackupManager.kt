@@ -121,8 +121,11 @@ class BackupManager(
         var failed = 0
         val s = settings.current
         val cfg = ProcessorConfig(s.brakeThreshold, s.accelThreshold)
-        for (track in tracks) {
-            val segs = track.segments.mapNotNull { pts -> TripProcessor.process(pts, pts.first().t, pts.last().t, cfg) }
+        // Long pauses split a track into trips, like recordings (90 min unless set otherwise).
+        val gapMs = s.mergeGapMs.takeIf { it > 0 } ?: GPX_TRIP_GAP_MS
+        for (track in tracks) for (parts in Gpx.trips(track.segments, gapMs)) {
+            // Each part is sorted, so its first and last points are its real start and end.
+            val segs = parts.mapNotNull { pts -> TripProcessor.process(pts, pts.first().t, pts.last().t, cfg) }
             if (segs.isEmpty()) { failed++; continue }
             val start = segs.minOf { it.start }
             val end = segs.maxOf { it.end }
@@ -166,6 +169,8 @@ class BackupManager(
         const val PREFIX = "hejje-backup-"
         const val EXTENSION = ".hejje"
         private const val DEFAULT_GPX_NAME = "Drive"
+        /** A pause longer than this splits an imported track into trips when trips never continue. */
+        private const val GPX_TRIP_GAP_MS = 90 * 60_000L
 
         fun backupName(): String = "$PREFIX${LocalDate.now()}$EXTENSION"
     }

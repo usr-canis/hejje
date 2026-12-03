@@ -47,7 +47,7 @@ object TripProcessor {
     fun clean(raw: List<RawPoint>): List<RawPoint> {
         val out = ArrayList<RawPoint>(raw.size)
         for (p in raw.sortedBy { it.t }) {
-            if (p.lat.isNaN() || p.lon.isNaN() || (p.lat == 0.0 && p.lon == 0.0)) continue
+            if (!Geo.valid(p.lat, p.lon) || (p.lat == 0.0 && p.lon == 0.0)) continue
             if (!p.acc.isNaN() && p.acc > MAX_ACCURACY_M) continue
             val last = out.lastOrNull()
             if (last != null) {

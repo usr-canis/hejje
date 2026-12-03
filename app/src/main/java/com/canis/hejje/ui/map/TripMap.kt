@@ -220,10 +220,11 @@ fun TripMap(
         val pad = with(density) { 44.dp.roundToPx() }
         // Room above the route for a flag standing on its first or last point.
         val top = pad + with(density) { FLAG_ROOM.roundToPx() }
-        val points = routes.flatMap { r -> (0 until r.size).map { LatLng(r.lat[it], r.lon[it]) } } + markers.map { LatLng(it.lat, it.lon) }
+        val points = routes.flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } } + markers.mapNotNull { latLngOrNull(it.lat, it.lon) }
         runCatching {
             when {
-                center != null -> m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(center.first, center.second)).zoom(14.5).build()))
+                center != null && Geo.valid(center.first, center.second) ->
+                    m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(center.first, center.second)).zoom(14.5).build()))
                 points.size >= 2 && points.any { it.latitude != points[0].latitude || it.longitude != points[0].longitude } ->
                     m.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), pad, top, pad, pad))
                 points.isNotEmpty() -> m.moveCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15.0))
@@ -234,7 +235,7 @@ fun TripMap(
 
     LaunchedEffect(map, focus) {
         val m = map ?: return@LaunchedEffect
-        val points = focus?.map { LatLng(it.first, it.second) } ?: return@LaunchedEffect
+        val points = focus?.mapNotNull { latLngOrNull(it.first, it.second) } ?: return@LaunchedEffect
         val pad = with(density) { 48.dp.roundToPx() }
         val top = pad + with(density) { FLAG_ROOM.roundToPx() }
         runCatching {
@@ -476,3 +477,6 @@ internal fun DrawScope.drawFlag(image: ImageBitmap, at: Offset) {
     val base = Flags.BASE_DP * density
     drawImage(image, topLeft = Offset(at.x - base, at.y - (image.height - base)))
 }
+
+/** A map position, or null for one the map refuses (latitude over 90°, not a number): skipped, not a crash. */
+internal fun latLngOrNull(lat: Double, lon: Double): LatLng? = if (Geo.valid(lat, lon)) LatLng(lat, lon) else null
