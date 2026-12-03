@@ -205,7 +205,10 @@ class CarEngineTest {
         val screen = ClusterScreen(car)
         repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(30) }
         val template = screen.onGetTemplate() as MapWithContentTemplate
-        val tiles = (template.contentTemplate as GridTemplate).singleList!!.items.map { it as GridItem }
+        val grid = template.contentTemplate as GridTemplate
+        // Medium tiles: taller rows fill the panel.
+        assertEquals(GridTemplate.ITEM_SIZE_MEDIUM, grid.itemSize)
+        val tiles = grid.singleList!!.items.map { it as GridItem }
         println("car tiles: " + tiles.joinToString { "${it.title} / ${it.text}" })
         // Six tiles: no label line, so three rows fit; the estimates carry "≈" in the value.
         assertEquals(6, tiles.size)

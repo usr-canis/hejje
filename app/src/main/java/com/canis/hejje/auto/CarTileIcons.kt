@@ -9,10 +9,17 @@ import android.graphics.RectF
 import androidx.car.app.model.CarIcon
 import androidx.core.graphics.drawable.IconCompat
 
-/** The small line icons over the trip tiles, drawn in Hejje's orange so they read on any panel. */
+/**
+ * The small line icons over the trip tiles, drawn in Hejje's orange so they read on any panel.
+ * The tiles are medium sized, which gives each icon a bigger box than the small default; each
+ * icon fills only [GLYPH] of its picture, so it shows at about the size it had in a small tile.
+ */
 internal object CarTileIcons {
     private const val SIZE = 96
     private const val ORANGE = 0xFFFF7A33.toInt()
+
+    /** Share of the picture the icon fills: the small box over the medium one (estimated). */
+    const val GLYPH = .8f
 
     val trip: CarIcon by lazy { icon(::road) }
     val elevation: CarIcon by lazy { icon(::mountain) }
@@ -32,7 +39,9 @@ internal object CarTileIcons {
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
-        draw(Canvas(bitmap), paint)
+        val canvas = Canvas(bitmap)
+        canvas.scale(GLYPH, GLYPH, SIZE / 2f, SIZE / 2f)
+        draw(canvas, paint)
         return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
     }
 

@@ -3,6 +3,7 @@ package com.canis.hejje.auto
 import android.graphics.Rect
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
+import androidx.car.app.annotations.ExperimentalCarApi
 import androidx.car.app.Screen
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
@@ -109,6 +110,9 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
 
     private val f: Formatter get() = carContext.formatter(now.settings.miles)
 
+    // Medium tiles (setItemSize) are marked experimental in Car App Library 1.7: hosts that do not
+    // support them keep the small default, which is what every car showed before.
+    @androidx.annotation.OptIn(markerClass = [ExperimentalCarApi::class])
     override fun onGetTemplate(): Template {
         val card = card(System.currentTimeMillis())
         shownCard = card
@@ -132,10 +136,14 @@ internal class ClusterScreen(carContext: CarContext) : Screen(carContext), Surfa
             }
         }.build()
         // While recording the tiles get the whole panel; otherwise a header says how to start.
+        // Medium tiles make the rows taller, so three rows fill the panel instead of leaving a gap
+        // under them; the icons are drawn smaller inside their box (see CarTileIcons) to keep their size.
+        val newer = carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_7
         val content = GridTemplate.Builder().setSingleList(tiles).apply {
+            if (newer) setItemSize(GridTemplate.ITEM_SIZE_MEDIUM)
             if (now.live == null) setHeader(Header.Builder().setTitle(carContext.getString(R.string.car_start_on_phone)).build())
         }.build()
-        return if (carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_7) {
+        return if (newer) {
             MapWithContentTemplate.Builder().setContentTemplate(content).build()
         } else {
             content
