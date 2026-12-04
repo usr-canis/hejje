@@ -45,6 +45,14 @@ data class SettingsData(
     val backupKeep: Int = 4,
     val zonesInApp: Boolean = false,
     val routeBySpeed: Boolean = true,
+    /** Colour trip routes by fuel economy (trips with OBD fuel figures); wins over [routeBySpeed]. */
+    val routeByFuel: Boolean = false,
+    /** Fuel colours auto-adjust to this car's own driving (a learned scale) instead of [fuelGreen] and [fuelRed]. */
+    val fuelLearned: Boolean = false,
+    /** Fuel colours: green at this many km per unit of fuel and better, when not auto-adjusting. */
+    val fuelGreen: Int = com.canis.hejje.obd.FuelScale.GREEN,
+    /** Fuel colours: red at this many km per unit of fuel and worse, when not auto-adjusting. */
+    val fuelRed: Int = com.canis.hejje.obd.FuelScale.RED,
     val onboardingDone: Boolean = false,
     val lastAutoStart: Long = 0,
     val lastProblem: String? = null,
@@ -115,6 +123,10 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val backupKeep = intPreferencesKey("backupKeep")
         val zonesInApp = booleanPreferencesKey("zonesInApp")
         val routeBySpeed = booleanPreferencesKey("routeBySpeed")
+        val routeByFuel = booleanPreferencesKey("routeByFuel")
+        val fuelLearned = booleanPreferencesKey("fuelLearned")
+        val fuelGreen = intPreferencesKey("fuelGreen")
+        val fuelRed = intPreferencesKey("fuelRed")
         val onboardingDone = booleanPreferencesKey("onboardingDone")
         val lastAutoStart = longPreferencesKey("lastAutoStart")
         val lastProblem = stringPreferencesKey("lastProblem")
@@ -162,6 +174,10 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             backupKeep = p[K.backupKeep] ?: d.backupKeep,
             zonesInApp = p[K.zonesInApp] ?: d.zonesInApp,
             routeBySpeed = p[K.routeBySpeed] ?: d.routeBySpeed,
+            routeByFuel = p[K.routeByFuel] ?: d.routeByFuel,
+            fuelLearned = p[K.fuelLearned] ?: d.fuelLearned,
+            fuelGreen = p[K.fuelGreen] ?: d.fuelGreen,
+            fuelRed = p[K.fuelRed] ?: d.fuelRed,
             onboardingDone = p[K.onboardingDone] ?: d.onboardingDone,
             lastAutoStart = p[K.lastAutoStart] ?: 0,
             lastProblem = p[K.lastProblem], lastProblemAt = p[K.lastProblemAt] ?: 0,
@@ -184,7 +200,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.locationPrompts, s.locationPrompts)
         set(K.theme, s.theme); set(K.backupUri, s.backupUri); set(K.lastBackup, s.lastBackup); set(K.backupKeep, s.backupKeep)
         set(K.zonesInApp, s.zonesInApp)
-        set(K.routeBySpeed, s.routeBySpeed); set(K.onboardingDone, s.onboardingDone); set(K.lastAutoStart, s.lastAutoStart)
+        set(K.routeBySpeed, s.routeBySpeed); set(K.routeByFuel, s.routeByFuel); set(K.fuelLearned, s.fuelLearned); set(K.fuelGreen, s.fuelGreen); set(K.fuelRed, s.fuelRed); set(K.onboardingDone, s.onboardingDone); set(K.lastAutoStart, s.lastAutoStart)
         set(K.lastProblem, s.lastProblem); set(K.lastProblemAt, s.lastProblemAt)
         set(K.parkedLat, s.parkedLat); set(K.parkedLon, s.parkedLon); set(K.parkedAt, s.parkedAt)
         set(K.stopReminders, s.stopReminders); set(K.lastFoodAt, s.lastFoodAt); set(K.lastCoffeeAt, s.lastCoffeeAt)
@@ -219,7 +235,8 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         "widgetLastTrip" to s.widgetLastTrip.toString(), "theme" to s.theme.toString(),
         "locationPrompts" to s.locationPrompts.toString(),
         "zonesInApp" to s.zonesInApp.toString(),
-        "routeBySpeed" to s.routeBySpeed.toString(), "backupKeep" to s.backupKeep.toString(),
+        "routeBySpeed" to s.routeBySpeed.toString(), "routeByFuel" to s.routeByFuel.toString(), "fuelLearned" to s.fuelLearned.toString(),
+        "fuelGreen" to s.fuelGreen.toString(), "fuelRed" to s.fuelRed.toString(), "backupKeep" to s.backupKeep.toString(),
     )
 
     suspend fun import(m: Map<String, String>) = update { s ->
@@ -233,7 +250,8 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             widgetLastTrip = b("widgetLastTrip", s.widgetLastTrip), theme = i("theme", s.theme),
             locationPrompts = b("locationPrompts", s.locationPrompts),
             zonesInApp = b("zonesInApp", s.zonesInApp),
-            routeBySpeed = b("routeBySpeed", s.routeBySpeed), backupKeep = i("backupKeep", s.backupKeep),
+            routeBySpeed = b("routeBySpeed", s.routeBySpeed), routeByFuel = b("routeByFuel", s.routeByFuel), fuelLearned = b("fuelLearned", s.fuelLearned),
+            fuelGreen = i("fuelGreen", s.fuelGreen), fuelRed = i("fuelRed", s.fuelRed), backupKeep = i("backupKeep", s.backupKeep),
         )
     }
 

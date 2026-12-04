@@ -263,6 +263,13 @@
     <string name="detail_map_description">Route map: %1$s</string>
     <string name="detail_colour_speed">Colour: speed</string>
     <string name="detail_colour_plain">Colour: plain</string>
+    <string name="detail_colour_fuel">Colour: fuel</string>
+    <string name="detail_fuel_legend">Fuel economy colours: green %1$s or better, red %2$s or worse, grey without a reading</string>
+    <string name="detail_fuel_yours">Yours</string>
+    <string name="detail_fuel_legend_yours">Fuel economy colours learned from your own driving: green %1$s or better, red %2$s or worse, grey without a reading</string>
+    <string name="detail_speed_legend">Speed colours: from %1$s to %2$s and faster</string>
+    <string name="detail_elevation_over_time">Elevation over time</string>
+    <string name="detail_elevation_chart_description">Elevation over the trip, from %1$s to %2$s</string>
     <string name="detail_time">Time</string>
     <string name="detail_speed_bands">Time by speed</string>
     <string name="detail_style">Driving style</string>
@@ -344,6 +351,17 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_route_speed">Colour routes by speed</string>
     <string name="settings_route_speed_summary">Off shows routes in a single colour</string>
+    <string name="settings_fuel_auto">Auto-adjust fuel colours</string>
+    <plurals name="settings_fuel_auto_summary">
+        <item quantity="one">Green and red follow your best and worst 10%% of driving in your last trip with fuel figures, once it holds %2$s. Off: the green and red below.</item>
+        <item quantity="other">Green and red follow your best and worst 10%% of driving in your last %1$d trips with fuel figures, once they hold %2$s. Off: the green and red below.</item>
+    </plurals>
+    <string name="settings_fuel_green">Fuel colour green</string>
+    <string name="settings_fuel_green_value">%1$s and better</string>
+    <string name="settings_fuel_red">Fuel colour red</string>
+    <string name="settings_fuel_red_value">%1$s and worse</string>
+    <string name="settings_fuel_when_off">when auto-adjust is off</string>
+    <string name="settings_fuel_default">%1$s (default)</string>
     <string name="settings_privacy">Places and privacy</string>
     <string name="settings_zones">Places</string>
     <string name="settings_zones_none">None yet. Add Home, Work and more</string>
@@ -657,8 +675,9 @@
     <string name="obd_warm_up">Warm-up</string>
     <string name="obd_coolant_peak">Coolant peak</string>
     <string name="obd_battery">Battery</string>
-    <string name="obd_rpm_over_time">RPM over time</string>
-    <string name="obd_rpm_chart_description">Engine speed over the trip: average %1$d, top %2$d rpm</string>
+    <string name="obd_fuel_over_time">Fuel use over time</string>
+    <string name="obd_fuel_chart_description">Fuel used per hour over the trip, estimated: peak %1$s</string>
+    <string name="obd_per_hour">%1$s/h</string>
     <string name="obd_health_section">Car health</string>
     <string name="obd_fault_lamp">Fault lamp</string>
     <string name="obd_lamp_on">On</string>

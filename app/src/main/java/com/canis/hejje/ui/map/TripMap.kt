@@ -41,6 +41,7 @@ import com.canis.hejje.AppContainer
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Route
 import com.canis.hejje.domain.Simplifier
+import com.canis.hejje.obd.FuelScale
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
@@ -72,7 +73,13 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** One unbroken piece of route to draw. [v] is the speed at each point, m/s. */
-class MapRoute(val lat: DoubleArray, val lon: DoubleArray, val v: FloatArray) {
+class MapRoute(
+    val lat: DoubleArray, val lon: DoubleArray, val v: FloatArray,
+    /** Fuel economy around each point, km per unit of fuel (NaN unknown); null when the trip has none. */
+    val fuel: FloatArray? = null,
+    /** The fuel colours' ends. */
+    val fuelScale: FuelScale = FuelScale.FIXED,
+) {
     val size: Int get() = lat.size
 
     /** Position along the line (0..1) of every point, by distance. */
@@ -85,6 +92,20 @@ class MapRoute(val lat: DoubleArray, val lon: DoubleArray, val v: FloatArray) {
 
     companion object {
         fun of(route: Route) = MapRoute(route.lat, route.lon, route.v)
+
+        /** With [economy] per profile window of [stepMs] (the route's times are seconds from the segment's start). */
+        fun of(route: Route, economy: FloatArray?, stepMs: Int, scale: FuelScale = FuelScale.FIXED) = MapRoute(
+            route.lat, route.lon, route.v,
+            economy?.let { e -> FloatArray(route.size) { i -> e.getOrElse((route.t[i] * 1000L / stepMs).toInt()) { Float.NaN } } },
+            scale,
+        )
+    }
+
+    /** The colour of point [i]: by fuel economy, by speed, or the plain accent. */
+    fun color(palette: Palette, i: Int, bySpeed: Boolean, byFuel: Boolean): Color = when {
+        byFuel && fuel != null -> palette.fuelColor(fuel[i], fuelScale)
+        bySpeed -> palette.speedColor(v[i])
+        else -> palette.accent
     }
 }
 
@@ -132,6 +153,8 @@ fun TripMap(
     routes: List<MapRoute>,
     modifier: Modifier = Modifier,
     bySpeed: Boolean = true,
+    /** Colour by fuel economy instead (routes that carry it). */
+    byFuel: Boolean = false,
     markers: List<MapMarker> = emptyList(),
     highlight: Pair<Double, Double>? = null,
     circles: List<MapCircle> = emptyList(),
@@ -163,7 +186,7 @@ fun TripMap(
         }
     }
     if (mapView == null) {
-        RouteCanvas(routes, modifier, bySpeed, markers)
+        RouteCanvas(routes, modifier, bySpeed, markers, byFuel)
         return
     }
 
@@ -249,17 +272,17 @@ fun TripMap(
 
     LaunchedEffect(style, routes, markers, circles) {
         val s = style ?: return@LaunchedEffect
-        runCatching { MapLayers.sync(s, routes, markers, circles, palette, bySpeed, progress.value, flags) }
+        runCatching { MapLayers.sync(s, routes, markers, circles, palette, bySpeed, progress.value, flags, byFuel) }
         if (progress.value < 1f && routes.isNotEmpty()) {
             progress.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) {
-                runCatching { MapLayers.gradients(s, routes, palette, bySpeed, value) }
+                runCatching { MapLayers.gradients(s, routes, palette, bySpeed, value, byFuel) }
             }
             drawn = true
         }
     }
-    LaunchedEffect(style, bySpeed) {
+    LaunchedEffect(style, bySpeed, byFuel) {
         val s = style ?: return@LaunchedEffect
-        if (progress.value >= 1f) runCatching { MapLayers.gradients(s, routes, palette, bySpeed, 1f) }
+        if (progress.value >= 1f) runCatching { MapLayers.gradients(s, routes, palette, bySpeed, 1f, byFuel) }
     }
     LaunchedEffect(style, highlight) {
         val s = style ?: return@LaunchedEffect
@@ -306,7 +329,7 @@ private object MapLayers {
 
     fun sync(
         style: Style, routes: List<MapRoute>, markers: List<MapMarker>, circles: List<MapCircle>, palette: Palette, bySpeed: Boolean, progress: Float,
-        flags: Pair<Bitmap, Bitmap>,
+        flags: Pair<Bitmap, Bitmap>, byFuel: Boolean = false,
     ) {
         // Zones (under the route).
         source(style, "zones", circleJson(circles))
@@ -328,7 +351,7 @@ private object MapLayers {
                 style.addLayer(LineLayer("route-$index", "route-$index").withProperties(PropertyFactory.lineWidth(4.5f), *round))
             }
         }
-        gradients(style, routes, palette, bySpeed, progress)
+        gradients(style, routes, palette, bySpeed, progress, byFuel)
         // Markers and the highlighted point sit above the route.
         source(style, "markers", pointsJson(markers.map { Triple(it.lat, it.lon, it.kind) }))
         source(style, "highlight", pointsJson(emptyList()))
@@ -354,13 +377,13 @@ private object MapLayers {
         )
     }
 
-    /** Colours each route by speed (or plain accent) and reveals it up to [progress] for the draw-in animation. */
-    fun gradients(style: Style, routes: List<MapRoute>, palette: Palette, bySpeed: Boolean, progress: Float) {
+    /** Colours each route by speed, fuel economy or the plain accent, and reveals it up to [progress] for the draw-in animation. */
+    fun gradients(style: Style, routes: List<MapRoute>, palette: Palette, bySpeed: Boolean, progress: Float, byFuel: Boolean = false) {
         routes.forEachIndexed { index, r ->
             if (r.size < 2) return@forEachIndexed
             val keep = Simplifier.thin(r.size, MAX_STOPS)
             val fr = FloatArray(keep.size) { r.fractions[keep[it]] }
-            val colors = IntArray(keep.size) { if (bySpeed) palette.speedColor(r.v[keep[it]]).toArgb() else palette.accent.toArgb() }
+            val colors = IntArray(keep.size) { r.color(palette, keep[it], bySpeed, byFuel).toArgb() }
             style.getLayerAs<LineLayer>("route-$index")?.setProperties(PropertyFactory.lineGradient(expression(fr, colors, progress)))
             val casing = IntArray(keep.size) { palette.routeCasing.toArgb() }
             style.getLayerAs<LineLayer>("casing-$index")?.setProperties(PropertyFactory.lineGradient(expression(fr, casing, progress)))
@@ -400,7 +423,7 @@ private object MapLayers {
 
 /** Plain drawing of the route, used when the map engine is unavailable and in previews. */
 @Composable
-fun RouteCanvas(routes: List<MapRoute>, modifier: Modifier = Modifier, bySpeed: Boolean = true, markers: List<MapMarker> = emptyList()) {
+fun RouteCanvas(routes: List<MapRoute>, modifier: Modifier = Modifier, bySpeed: Boolean = true, markers: List<MapMarker> = emptyList(), byFuel: Boolean = false) {
     val palette = LocalPalette.current
     val flags = rememberFlags(palette)
     val flagImages = remember(flags) { flags.first.asImageBitmap() to flags.second.asImageBitmap() }
@@ -427,7 +450,8 @@ fun RouteCanvas(routes: List<MapRoute>, modifier: Modifier = Modifier, bySpeed: 
                     drawLine(palette.routeCasing, at(r.lat[i - 1], r.lon[i - 1]), at(r.lat[i], r.lon[i]), 7.5.dp.toPx(), StrokeCap.Round)
                 }
                 for (i in 1 until r.size) {
-                    val color: Color = if (bySpeed) palette.speedColor((r.v[i - 1] + r.v[i]) / 2) else palette.accent
+                    val color: Color = if (byFuel && r.fuel != null) r.color(palette, i, bySpeed, true)
+                    else if (bySpeed) palette.speedColor((r.v[i - 1] + r.v[i]) / 2) else palette.accent
                     drawLine(color, at(r.lat[i - 1], r.lon[i - 1]), at(r.lat[i], r.lon[i]), 4.5.dp.toPx(), StrokeCap.Round)
                 }
             }

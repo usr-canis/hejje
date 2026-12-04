@@ -1,5 +1,6 @@
 package com.canis.hejje.obd
 
+import com.canis.hejje.domain.Profile
 import com.canis.hejje.domain.Segment
 import kotlinx.serialization.Serializable
 import kotlin.math.max
@@ -85,6 +86,25 @@ class ObdTrack(
         if (from == 0) voltStart else volts.drop(from).firstOrNull { !it.isNaN() } ?: Float.NaN,
         fuelUnit, hasFuel, mil, codes,
     )
+
+    /**
+     * Distance per unit of fuel around each window (it and [around] windows either side), for
+     * colouring the route: only windows the adapter saw for most of their time count, and NaN
+     * where they cover under 50 m (stopped) or no fuel could be worked out.
+     */
+    fun economyAround(profile: Profile, around: Int = 3): FloatArray {
+        if (!hasFuel || size != profile.size) return FloatArray(profile.size) { Float.NaN }
+        return FloatArray(size) { i ->
+            var metres = 0.0
+            var used = 0.0
+            for (j in max(0, i - around)..kotlin.math.min(size - 1, i + around)) {
+                if (covered[j] < profile.stepMs * .8f) continue
+                metres += profile.dist[j]
+                used += fuel[j] / 1000.0
+            }
+            if (metres < 50.0 || used <= 0.0) Float.NaN else (metres / 1000.0 / used).toFloat()
+        }
+    }
 
     companion object {
         /** Builds the track from samples recorded between [start] and the profile's windows. */
@@ -192,6 +212,8 @@ data class ObdStats(
     /** Windows whose RPM was left out: an older version stored a reading above the limit there. */
     val rpmLeftOut: Int = 0,
     val rpmLimit: Float = RpmLimit.UNSET,
+    /** Fuel used per hour in each profile window over the whole trip (NaN where unknown), for the chart. */
+    val fuelSeries: FloatArray = FloatArray(0),
 ) {
     companion object {
         /** Warm: the coolant at which the engine counts as warmed up. */
@@ -253,6 +275,13 @@ data class ObdStats(
                 if (t == null || t.size != s.data.profile.size) List(s.data.profile.size) { Float.NaN }
                 else List(t.size) { i -> if (believed(t, i)) t.rpm[i] else Float.NaN }
             }.toFloatArray()
+            // Fuel per hour: only where the adapter saw at least half of the window.
+            val fuelSeries = sorted.flatMap { s ->
+                val t = s.data.obd
+                val stepMs = s.data.profile.stepMs
+                if (t == null || t.size != s.data.profile.size || !t.hasFuel) List(s.data.profile.size) { Float.NaN }
+                else List(t.size) { i -> if (t.covered[i] >= stepMs / 2) t.fuel[i] / 1000f / (t.covered[i] / 3_600_000f) else Float.NaN }
+            }.toFloatArray()
             return ObdStats(
                 fuel = if (hasFuel) fuel.toFloat() else null,
                 fuelUnit = first.second.fuelUnit,
@@ -272,6 +301,7 @@ data class ObdStats(
                 stepMs = step,
                 rpmLeftOut = leftOut,
                 rpmLimit = rpmLimit,
+                fuelSeries = fuelSeries,
             )
         }
     }

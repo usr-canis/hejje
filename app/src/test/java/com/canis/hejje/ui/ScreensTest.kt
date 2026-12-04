@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -229,6 +230,9 @@ class ScreensTest {
         shot("detail-dark-1")
         scrollTo("Elevation")
         shot("detail-dark-2")
+        // The elevation chart sits under the speed chart.
+        scrollTo("Elevation over time")
+        shot("detail-dark-elevation")
     }
 
     @Test fun insights_showsTotalsCalendarAndTags() {
@@ -260,6 +264,28 @@ class ScreensTest {
         shot("health-light")
         scrollTo("Share log")
         shot("health-activity")
+    }
+
+    @Test fun settings_fuelColours_pickingAValueTurnsAutoAdjustOff() {
+        runBlocking { app.container.settings.update { it.copy(obdEnabled = true, fuelLearned = true) } }
+        await("This week")
+        rule.onNodeWithText("Settings").performClick()
+        await("Car Bluetooth device")
+        scrollTo("Fuel colour red")
+        // Auto-adjust is on: the values set by hand say when they apply.
+        rule.onNodeWithText("25 km/L and better · when auto-adjust is off").assertIsDisplayed()
+        rule.onNodeWithText("7 km/L and worse · when auto-adjust is off").assertIsDisplayed()
+        shot("settings-fuel-colours")
+        rule.onNodeWithText("Fuel colour green").performClick()
+        await("25 km/L (default)")
+        rule.onNodeWithText("30 km/L").performScrollTo().performClick()
+        rule.waitUntil(5_000) { app.container.settings.data.value.fuelGreen == 30 }
+        val s = app.container.settings.data.value
+        assertEquals(7, s.fuelRed)
+        assertEquals(false, s.fuelLearned)
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText("30 km/L and better").assertIsDisplayed()
+        shot("settings-fuel-colours-set")
     }
 
     @Test fun places_listAndEditor() {

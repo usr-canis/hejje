@@ -34,6 +34,10 @@ interface TripDao {
     @Query("SELECT * FROM trips WHERE startTime > :start OR (startTime = :start AND id > :id) ORDER BY startTime, id LIMIT 1")
     suspend fun after(start: Long, id: Long): TripEntity?
 
+    /** The most recent trips with fuel figures from the OBD adapter, newest first. */
+    @Query("SELECT * FROM trips WHERE fuel IS NOT NULL ORDER BY startTime DESC, id DESC LIMIT :limit")
+    suspend fun withFuel(limit: Int): List<TripEntity>
+
     @Query("SELECT * FROM trips WHERE startPlace IS NULL OR endPlace IS NULL ORDER BY startTime DESC LIMIT :limit")
     suspend fun withoutPlaces(limit: Int): List<TripEntity>
 

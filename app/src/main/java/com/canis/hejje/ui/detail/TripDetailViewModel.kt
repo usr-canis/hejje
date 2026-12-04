@@ -16,6 +16,7 @@ import com.canis.hejje.domain.Timeline
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TripStats
 import com.canis.hejje.domain.Zone
+import com.canis.hejje.obd.FuelScale
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
 import kotlinx.coroutines.CoroutineStart
@@ -93,6 +94,10 @@ data class DetailState(
     val timeline: List<TimelineEntry> = emptyList(),
     /** The car's figures from the OBD adapter, null when the trip has none. */
     val obd: com.canis.hejje.obd.ObdStats? = null,
+    /** Altitude in metres per profile window over the trip (NaN where unknown), for the chart. */
+    val elevation: FloatArray = FloatArray(0),
+    /** The fuel colours' ends: fixed, or learned from the car's own trips. */
+    val fuelScale: FuelScale = FuelScale.FIXED,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -103,6 +108,10 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         val segments: List<Segment>, val stats: TripStats?, val chart: ChartSeries, val previous: TripEntity?, val next: TripEntity?,
         val timeline: List<TimelineEntry>,
         val obd: com.canis.hejje.obd.ObdStats?,
+        /** Fuel economy around each window, per segment (null without OBD fuel figures), for the map. */
+        val economy: List<FloatArray?>,
+        val elevation: FloatArray,
+        val fuelScale: FuelScale,
     )
 
     /** Place names for the timeline's stops. */
@@ -112,20 +121,31 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
 
     /**
      * Segments are decoded again only when the trip itself changed, not for a new note or tag (or
-     * when the engine's highest RPM changed, which decides the RPM readings believed).
+     * when the engine's highest RPM changed, which decides the RPM readings believed, or the fuel
+     * colours were switched between fixed and learned).
      */
     private val loaded = combine(
         item.distinctUntilChangedBy { t -> t?.trip?.let { listOf(it.startTime, it.endTime, it.distanceM, it.segmentCount) } },
-        container.settings.data.map { it.maxRpm }.distinctUntilChanged(),
-    ) { t, maxRpm -> t to maxRpm }
-        .mapLatest { (t, maxRpm) ->
+        container.settings.data.map { listOf(it.maxRpm, it.fuelLearned, it.fuelGreen, it.fuelRed) }.distinctUntilChanged(),
+    ) { t, s -> t to s }
+        .mapLatest { (t, s) ->
+            val maxRpm = s[0] as Int
+            val learn = s[1] as Boolean
+            val chosen = FuelScale.of(s[2] as Int, s[3] as Int)
             if (t == null) null else withContext(Dispatchers.Default) {
                 val segments = trips.segments(tripId)
+                val unit = segments.firstNotNullOfOrNull { seg -> seg.data.obd?.takeIf { it.hasFuel }?.fuelUnit }
+                // Auto-adjusted: the car's own scale once its trips hold enough driving with fuel figures;
+                // the green and red set in Settings until then, and when auto-adjust is off.
+                val fuelScale = (if (learn && unit != null) trips.learnedFuelScale(unit) else null) ?: chosen
                 val (previous, next) = trips.neighbours(tripId)
                 val stats = if (segments.isEmpty()) null else StatsCalculator.compute(segments)
                 Loaded(
                     segments, stats, ChartSeries.of(segments), previous, next, if (stats == null) emptyList() else Timeline.of(segments, stats.stops),
                     com.canis.hejje.obd.ObdStats.compute(segments, com.canis.hejje.obd.RpmLimit.of(maxRpm)),
+                    segments.map { s -> s.data.obd?.takeIf { it.hasFuel }?.economyAround(s.data.profile) },
+                    segments.flatMap { it.data.profile.alt.asList() }.toFloatArray(),
+                    fuelScale,
                 )
             }
         }
@@ -136,7 +156,9 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         if (item == null) return@combine DetailState(loading = false, missing = true)
         if (loaded == null) return@combine DetailState(item = item, allTags = tags, settings = settings)
         val hidden = if (settings.zonesInApp) zones.filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList()
-        val routes = loaded.segments.flatMap { s -> PrivacyZones.trim(s.data.route, hidden).map(MapRoute::of) }.filter { it.size > 0 }
+        val routes = loaded.segments.withIndex().flatMap { (k, s) ->
+            PrivacyZones.trim(s.data.route, hidden).map { MapRoute.of(it, loaded.economy[k], s.data.profile.stepMs, loaded.fuelScale) }
+        }.filter { it.size > 0 }
         val markers = ArrayList<MapMarker>()
         routes.firstOrNull()?.let { markers += MapMarker(it.lat.first(), it.lon.first(), 0) }
         loaded.stats?.stops?.filter { !PrivacyZones.inside(it.lat, it.lon, hidden) }?.forEach { markers += MapMarker(it.lat, it.lon, 2) }
@@ -144,7 +166,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         DetailState(
             loading = false, item = item, segments = loaded.segments, stats = loaded.stats, chart = loaded.chart,
             routes = routes, markers = markers, allTags = tags, settings = settings, previous = loaded.previous, next = loaded.next,
-            timeline = loaded.timeline, obd = loaded.obd,
+            timeline = loaded.timeline, obd = loaded.obd, elevation = loaded.elevation, fuelScale = loaded.fuelScale,
         )
     }.flowOn(Dispatchers.Default) // trimming the route to private places stays off the main thread
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
@@ -167,7 +189,9 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
 
     fun setRemind(placeId: Long, remind: Boolean) = container.scope.launch { runCatching { container.food.setRemind(placeId, remind) } }
 
-    fun setRouteBySpeed(on: Boolean) = viewModelScope.launch { container.settings.update { it.copy(routeBySpeed = on) } }
+    /** The route's colouring: by speed, by fuel economy (wins), or neither (plain). */
+    fun setRouteColour(bySpeed: Boolean, byFuel: Boolean) =
+        viewModelScope.launch { container.settings.update { it.copy(routeBySpeed = bySpeed, routeByFuel = byFuel) } }
 
     // Edits run outside the screen's lifetime so they finish even if the screen closes meanwhile.
     fun delete(done: (Undo?) -> Unit) = edit(done) { trips.delete(tripId) }

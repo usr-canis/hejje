@@ -11,6 +11,7 @@ import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TripEditor
 import com.canis.hejje.domain.TripTrack
+import com.canis.hejje.obd.FuelScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -45,6 +46,25 @@ class TripRepository(private val db: HejjeDb) {
         dao.allSegments().groupBy { it.tripId }
             .map { (id, rows) -> TripTrack(id, rows.map(Codec::toSegment)) }
             .sortedByDescending { t -> t.segments.firstOrNull()?.start ?: 0L }
+    }
+
+    /** The last learned fuel scale and the trips (and fuel unit) it came from. */
+    @Volatile private var fuelScaleCache: Pair<List<Any>, FuelScale?>? = null
+
+    /**
+     * The car's own fuel colour scale, learned from the [FuelScale.TRIPS] most recent trips with
+     * fuel figures in [unit]; null while they hold too little driving. Learned again only when
+     * those trips change.
+     */
+    suspend fun learnedFuelScale(unit: String): FuelScale? {
+        val recent = dao.withFuel(FuelScale.TRIPS)
+        val key: List<Any> = recent.map { listOf(it.id, it.startTime, it.endTime, it.distanceM, it.segmentCount) } + unit
+        fuelScaleCache?.let { (k, scale) -> if (k == key) return scale }
+        val scale = withContext(Dispatchers.Default) {
+            FuelScale.learn(recent.flatMap { t -> dao.segments(t.id).map(Codec::toSegment) }, unit)
+        }
+        fuelScaleCache = key to scale
+        return scale
     }
 
     private suspend fun bundle(id: Long): TripBundle? {

@@ -13,6 +13,17 @@ object ObdFormat {
         else -> String.format(Locale.getDefault(), "%.1f km/%s", kmPerUnit, unit)
     }
 
+    /** A fuel colour scale's two ends as its legend shows them: "25" and "7 km/L" ("59" and "16 mpg"). */
+    fun scaleEnds(frugal: Float, thirsty: Float, unit: String, miles: Boolean): Pair<String, String> =
+        "${wholeEconomy(frugal, unit, miles).first}" to wholeEconomy(thirsty, unit, miles).let { (v, u) -> "$v $u" }
+
+    /** Economy as a whole number and its unit: 25 and "km/L", 59 and "mpg", 16 and "mi/kg". */
+    fun wholeEconomy(kmPerUnit: Float, unit: String, miles: Boolean): Pair<Int, String> = when {
+        miles && unit == "L" -> (kmPerUnit * 2.352146f).roundToInt() to "mpg"
+        miles -> (kmPerUnit / 1.609344f).roundToInt() to "mi/$unit"
+        else -> kmPerUnit.roundToInt() to "km/$unit"
+    }
+
     /** "≈ 1.8 L" (or kg). */
     fun fuel(amount: Float, unit: String): String =
         if (amount < 0.1f) String.format(Locale.getDefault(), "≈ %.2f %s", amount, unit)
