@@ -127,13 +127,12 @@ class CarLayoutFitTest {
                 renderer.draw(Canvas(bitmap), screen.w, screen.h, screen.area, screen.density, frame)
                 renderer.record = null
                 val where = "${screen.name}/${case.name}${if (dark) "" else "/day"}"
-                // 1. Nothing outside the free area: outside it only the background shows (a vertical
-                // gradient, so the pixel at the left edge of the same row).
+                // 1. Nothing outside the free area: outside it only the background (gradient and grid) shows.
                 val a = screen.area
+                val ground = Bitmap.createBitmap(screen.w, screen.h, Bitmap.Config.ARGB_8888).also { renderer.background(Canvas(it), screen.w, screen.h, screen.density, dark) }
                 loop@ for (y in 0 until screen.h step 2) {
-                    val ground = bitmap.getPixel(0, y)
                     val xs = if (y < a.top || y >= a.bottom) 0 until screen.w else 0 until a.left
-                    for (x in xs step 2) if (differs(bitmap.getPixel(x, y), ground)) { problems += "$where: drawn outside the area at $x,$y"; break@loop }
+                    for (x in xs step 2) if (differs(bitmap.getPixel(x, y), ground.getPixel(x, y))) { problems += "$where: drawn outside the area at $x,$y"; break@loop }
                 }
                 val texts = log.filter { it.text && it.what.isNotBlank() }
                 // The chamber shows wherever its text is readable: on every realistic screen.

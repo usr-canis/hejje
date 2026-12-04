@@ -234,10 +234,10 @@ class CarEngineTest {
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             renderer.draw(Canvas(bitmap), w, h, area, 1.5f, frame)
             File(dir, "auto-engine-$name${if (dark) "" else "-day"}.png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            // The background is a vertical gradient: anything drawn outside the area would differ from column 0 of its row.
+            // Outside the area only the background (gradient and grid) shows.
+            val ground = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { renderer.background(Canvas(it), w, h, 1.5f, dark) }
             for (y in 0 until h step 2) {
-                val ground = bitmap.getPixel(0, y)
-                for (x in 0 until area.left + 2) assertEquals("$name drew outside its area at $x,$y", ground, bitmap.getPixel(x, y))
+                for (x in 0 until area.left + 2) assertEquals("$name drew outside its area at $x,$y", ground.getPixel(x, y), bitmap.getPixel(x, y))
             }
         }
     }

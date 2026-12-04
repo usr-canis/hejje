@@ -13,7 +13,6 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextMeasurer
@@ -93,10 +92,7 @@ internal class CarClusterRenderer(context: Context) {
         val pad = minOf(16f * density, area.width() * .03f, area.height() * .03f)
         area.inset(pad, pad)
         if (f.engine != null || f.chamber != null) {
-            paint.reset()
-            paint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(), dash.panelTop.toArgb(), dash.panelBottom.toArgb(), Shader.TileMode.CLAMP)
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-            paint.shader = null
+            background(canvas, width, height, density, f.dark)
             panelLayout(canvas, area, density, f, dash)
         } else {
             compassLayout(canvas, width, height, area, density, f, dash)
@@ -121,8 +117,8 @@ internal class CarClusterRenderer(context: Context) {
         val top = area.centerY() - d * blockHeight / 2
         val cc = Offset(area.centerX(), top + d * stroke / 2 + r)
 
+        background(canvas, width, height, density, f.dark)
         scope.draw(Density(density), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(canvas), Size(width.toFloat(), height.toFloat())) {
-            drawRect(Brush.verticalGradient(listOf(dash.panelTop, dash.panelBottom)))
             compass(dash, cc, r * .88f, f.turn, f.trace, f.here, m)
         }
         ring.set(cc.x - r, cc.y - r, cc.x + r, cc.y + r)
@@ -145,6 +141,44 @@ internal class CarClusterRenderer(context: Context) {
         readout?.let { text(dash.accent.toArgb(), size, Paint.Align.CENTER); drawText(canvas, it, cc.x, top + d * blockHeight) }
     }
 
+    private var gridKey = ""
+    private var minor = FloatArray(0)
+    private var major = FloatArray(0)
+
+    /**
+     * The whole surface's background, the host's tiles included, so the screen reads as one: the
+     * panel gradient and a faint blueprint grid, a line every 24 dp and a stronger one every fourth.
+     */
+    internal fun background(canvas: Canvas, width: Int, height: Int, density: Float, dark: Boolean) {
+        val dash = if (dark) DarkDash else LightDash
+        paint.reset()
+        paint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(), dash.panelTop.toArgb(), dash.panelBottom.toArgb(), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
+        val key = "$width $height $density"
+        if (key != gridKey) {
+            gridKey = key
+            val step = 24f * density
+            val mi = ArrayList<Float>()
+            val ma = ArrayList<Float>()
+            var i = 0
+            var x = 0f
+            while (x <= width) { (if (i % 4 == 0) ma else mi).addAll(listOf(x, 0f, x, height.toFloat())); x += step; i++ }
+            i = 0
+            var y = 0f
+            while (y <= height) { (if (i % 4 == 0) ma else mi).addAll(listOf(0f, y, width.toFloat(), y)); y += step; i++ }
+            minor = mi.toFloatArray()
+            major = ma.toFloatArray()
+        }
+        paint.reset()
+        paint.color = if (dark) 0xFFFFFFFF.toInt() else 0xFF1D2330.toInt()
+        paint.strokeWidth = maxOf(1f, density * .75f)
+        paint.alpha = if (dark) 12 else 14
+        canvas.drawLines(minor, paint)
+        paint.alpha = if (dark) 24 else 26
+        canvas.drawLines(major, paint)
+    }
+
     private fun text(color: Int, size: Float, align: Paint.Align, spacing: Float = .06f) {
         paint.reset()
         paint.isAntiAlias = true
@@ -163,42 +197,54 @@ internal class CarClusterRenderer(context: Context) {
         return if (w > width && w > 0f) size * width / w else size
     }
 
-    /** The bottom row: the driving time with its label over it, shrunk to fit the width. Returns the row's top. */
-    private fun strip(canvas: Canvas, area: RectF, density: Float, f: CarFrame, dash: DashColors): Float {
+    /**
+     * Where 1.18.3's bottom row (the driving time under its label) began. The engine is sized
+     * against the space that layout left it, so it grows by a known step whatever the screen.
+     */
+    private fun legacyStripTop(area: RectF, density: Float, f: CarFrame): Float {
         if (f.readout.isEmpty()) return area.bottom
-        val h = area.height()
-        // The time is 5% smaller than the space allows (its label keeps its size).
-        val full = (h * .1f).coerceAtMost(46f * density)
-        var timeSize = full * .95f
-        var labelSize = (full * .34f).coerceAtLeast(9f * density)
-        text(0, timeSize, Paint.Align.CENTER, .03f)
-        timeSize = fit(f.readout, timeSize, area.width())
-        if (f.readoutLabel.isNotEmpty()) {
-            text(0, labelSize, Paint.Align.CENTER, .16f)
-            labelSize = fit(f.readoutLabel, labelSize, area.width())
-        }
-        val base = area.bottom - timeSize * .08f
-        val labelBase = base - timeSize * .95f
-        text(dash.accent.toArgb(), timeSize, Paint.Align.CENTER, .03f)
-        drawText(canvas, f.readout, area.centerX(), base)
-        if (f.readoutLabel.isEmpty()) return labelBase
-        text(dash.muted.toArgb(), labelSize, Paint.Align.CENTER, .16f)
-        drawText(canvas, f.readoutLabel, area.centerX(), labelBase)
-        return labelBase - labelSize * 1.6f
+        val full = (area.height() * .1f).coerceAtMost(46f * density)
+        val timeSize = full * .95f
+        val labelSize = (full * .34f).coerceAtLeast(9f * density)
+        val labelBase = area.bottom - timeSize * .08f - timeSize * .95f
+        return if (f.readoutLabel.isEmpty()) labelBase else labelBase - labelSize * 1.6f
+    }
+
+    /** The driving time with a small clock before it, right-aligned at [right] on [base]. */
+    private fun clockTime(canvas: Canvas, right: Float, base: Float, size: Float, time: String, dash: DashColors) {
+        val color = dash.accent.toArgb()
+        text(color, size, Paint.Align.RIGHT, .02f)
+        drawText(canvas, time, right, base)
+        val w = paint.measureText(time)
+        val r = size * .4f
+        val cx = right - w - size * .3f - r
+        val cy = base - size * .37f
+        edge(size * .1f, color)
+        paint.strokeCap = Paint.Cap.ROUND
+        canvas.drawCircle(cx, cy, r, paint)
+        canvas.drawLine(cx, cy, cx, cy - r * .58f, paint)
+        canvas.drawLine(cx, cy, cx + r * .45f, cy, paint)
+        record?.let { it += Drawn("clock", RectF(cx - r, cy - r, cx + r, cy + r), false) }
     }
 
     private fun panelLayout(canvas: Canvas, area: RectF, density: Float, f: CarFrame, dash: DashColors) {
         val h = area.height()
-        // The heading, small, in the top corner.
+        // The top-right corner: the heading, and under it a clock and the driving time, the same size.
         val headingSize = (h * .05f).coerceIn(11f * density, 20f * density)
+        val line = headingSize * 1.45f
+        var lines = 0
         if (f.heading.any(Char::isLetterOrDigit)) {
             text(dash.muted.toArgb(), headingSize, Paint.Align.RIGHT, .02f)
             drawText(canvas, f.heading, area.right, area.top + headingSize)
+            lines++
         }
-        // The bottom row, then the panel fills the space between.
-        val stripTop = strip(canvas, area, density, f, dash)
-        val top = area.top + headingSize * 1.6f
-        val bottom = stripTop
+        if (f.readout.isNotEmpty()) {
+            clockTime(canvas, area.right, area.top + headingSize + lines * line, headingSize, f.readout, dash)
+            lines++
+        }
+        // The panel fills the rest, under the corner's lines.
+        val top = area.top + headingSize * .15f + maxOf(lines, 1) * line
+        val bottom = area.bottom
         val waitingSize = (h * .045f).coerceIn(10f * density, 18f * density)
         val chamber = f.chamber
         val live = chamber != null && chamber.live && f.reading != null
@@ -215,9 +261,10 @@ internal class CarClusterRenderer(context: Context) {
         // The whole engine drawing (intake to the puffs' first stretch) inside, centred.
         val engineBottom = if (!e.live && f.waiting.isNotEmpty()) bottom - waitingSize * 2f else bottom
         val n = f.cylinders.coerceIn(EngineMotion.MIN_CYLINDERS, EngineMotion.MAX_CYLINDERS)
-        // 5% taller than the 1.18 engine would be drawn in the same space, as long as it fits; centred on the block.
+        // Sized against the 1.18 engine in the space 1.18.3 gave it (GROW times as tall), as long as it fits; centred on the block.
         val room = engineBottom - top
-        val before = minOf(area.width() * .96f / OLD_W, room / OLD_H)
+        val oldRoom = legacyStripTop(area, density, f) - (bottom - engineBottom) - (area.top + headingSize * 1.6f)
+        val before = minOf(area.width() * .96f / OLD_W, oldRoom / OLD_H)
         val sc = minOf(before * OLD_H * GROW / (Y1 - Y0), area.width() * .96f / (X1 - X0), room / (Y1 - Y0)).coerceAtLeast(0.01f)
         val ox = area.centerX() - (X0 + X1) / 2f * sc
         val oy = (top + engineBottom) / 2f - (Y0 + Y1) / 2f * sc
@@ -592,8 +639,8 @@ internal class CarClusterRenderer(context: Context) {
         /** The 1.18 engine's drawing (units), which the new one is sized against. */
         const val OLD_W = 380f
         const val OLD_H = 176f
-        /** The engine is drawn this much taller than the 1.18 one in the same space, when it fits. */
-        const val GROW = 1.05f
+        /** The engine is drawn this much taller than the 1.18 one in 1.18.3's space, when it fits: 5% (1.18.3), then 10% more (1.18.4). */
+        const val GROW = 1.05f * 1.10f
         const val PIVOT_X = 441f
         const val PIVOT_Y = 628f
         const val FACE_X = 441f

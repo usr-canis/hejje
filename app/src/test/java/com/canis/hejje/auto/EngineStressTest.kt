@@ -371,10 +371,10 @@ class EngineStressTest {
             renderer.draw(Canvas(bitmap), s.w, s.h, s.area, s.density, frame)
             drawn++
             if (s.area.width() == 0) continue
-            // Nothing drawn left of the host's panel edge (the background is a vertical gradient).
+            // Nothing drawn left of the host's panel edge: only the background (gradient and grid).
+            val ground = Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888).also { renderer.background(Canvas(it), s.w, s.h, s.density, dark) }
             for (y in 0 until s.h step 4) {
-                val ground = bitmap.getPixel(0, y)
-                for (x in 0 until s.area.left step 3) if (bitmap.getPixel(x, y) != ground) { problems += "${s.name} $look: drew outside at $x,$y"; break }
+                for (x in 0 until s.area.left step 3) if (bitmap.getPixel(x, y) != ground.getPixel(x, y)) { problems += "${s.name} $look: drew outside at $x,$y"; break }
             }
             val engine = record.firstOrNull { it.what == "engine" }?.rect
             val area = RectF(s.area)
