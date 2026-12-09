@@ -378,7 +378,9 @@ function skyColors(k) {
 }
 let lastKey = '';
 function applyLook(k, p) {
-  const key = [k.day, k.tw, k.night, k.cl, k.el].map(v => v.toFixed(3)).join(); if (key === lastKey) return; lastKey = key;
+  // Restyling makes the map redo every building in view, so it happens only when the light changes
+  // enough to see (on a long drive the sun moves a little every frame).
+  const key = [k.day, k.tw, k.night, k.cl].map(v => v.toFixed(2)).join() + ',' + Math.round(k.el * 10); if (key === lastKey) return; lastKey = key;
   const set = (id, prop, v) => map.setPaintProperty(id, prop, v);
   for (const [id, prop, s] of [['land', 'fill-color', 'land'], ['farm', 'fill-color', 'farm'], ['grass', 'fill-color', 'grass'], ['sand', 'fill-color', 'sand'], ['wood', 'fill-color', 'wood'],
     ['urban', 'fill-color', 'urban'], ['park', 'fill-color', 'park'], ['water', 'fill-color', 'water'], ['river', 'line-color', 'water'], ['minor', 'line-color', 'minor'], ['curb', 'line-color', 'curb']]) set(id, prop, tint(SURF[s], k));
@@ -400,6 +402,19 @@ function applyLook(k, p) {
   map.setLight({ anchor: 'map', position: [1.5, az, clamp(90 - Math.max(k.el, 4), 10, 86)], color: css(mix(hex('#ffcf9a'), hex('#ffffff'), k.day)), intensity: lerp(.15, .5, up) });
   const sky = skyColors(k);
   set('bg', 'background-color', css(sky.hor));
+}
+// Where the land starts, read off the map's own pixels. Reading pixels back makes the phone wait for
+// the drawing to finish, so this is done during the fetch-ahead pass (every few frames) and the video
+// frames in between use the line between those readings (groundAt).
+let GROUND = [];
+function groundAt(t) {
+  if (GROUND.length < 2) return groundTop();
+  let lo = 0, hi = GROUND.length - 1;
+  if (t <= GROUND[0][0]) return GROUND[0][1];
+  if (t >= GROUND[hi][0]) return GROUND[hi][1];
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (GROUND[m][0] <= t) lo = m; else hi = m; }
+  const [ta, a] = GROUND[lo], [tb, b] = GROUND[hi];
+  return lerp(a, b, (t - ta) / (tb - ta));
 }
 function groundTop() {
   pg.clearRect(0, 0, 27, 480); pg.drawImage(map.getCanvas(), 0, 0, 27, 480);
@@ -829,19 +844,44 @@ function highlights(t, c, arrowAt) {
 }
 
 // ---------------- one frame ----------------
-async function frame(t, warm) {
+// Moves the map to time t and draws it; everything over the map is drawn by draw().
+async function mapAt(t, warm) {
   const c = camera(t), p = c.p, wx = weather(p.t), k = look(p, wx);
   map.jumpTo({ center: c.center, zoom: c.zoom, pitch: c.pitch, bearing: c.bearing, padding: { top: c.pad, bottom: 0, left: 0, right: 0 } });
   if (!warm) {
     applyLook(k, p); map.setPaintProperty('route', 'line-gradient', doneGradient(c.d, ROUTE)); map.setPaintProperty('route-glow', 'line-gradient', doneGradient(c.d, GLOW)); applyNames(t, c);
   }
   await waitMap(warm);
-  if (!warm) { draw(t, c, p, k); compose(t); }
+  return { c, p, k };
+}
+async function frame(t, warm) {
+  const { c, p, k } = await mapAt(t, warm);
+  if (warm) GROUND.push([t, groundTop()]);
+  else { draw(t, c, p, k); compose(map.getCanvas()); }
   return c;
 }
+// Motion blur where the ground rushes past: the map is drawn at n moments across half a frame and
+// averaged; the sky, names and labels are drawn once, sharp, at the frame's own moment.
+const blurC = mk(), bg = blurC.getContext('2d');
+async function blurredFrame(t, n) {
+  bg.clearRect(0, 0, W, H);
+  for (let j = 0; j < n; j++) {
+    await mapAt(t + (j / (n - 1) - .5) * .5 / FPS, false);
+    bg.globalAlpha = j === 0 ? 1 : 1 / (j + 1); bg.drawImage(map.getCanvas(), 0, 0, W, H);
+  }
+  bg.globalAlpha = 1;
+  const c = aim(t), p = c.p, k = look(p, weather(p.t));
+  // Only the camera moved: nothing needs drawing, so drop the map's own redraw that moving asks for.
+  if (map._frameRequest) { map._frameRequest.abort(); map._frameRequest = null; }
+  draw(t, c, p, k); compose(blurC);
+}
+// Layers that change only with the light are drawn again only when it changes.
+const cloudC = document.createElement('canvas'); cloudC.width = W; cloudC.height = 1; const cg = cloudC.getContext('2d');
+const vigC = mk(), vg = vigC.getContext('2d');
+let gradeKey = '', vigKey = '';
 function draw(t, c, p, k) {
-  fx.clearRect(0, 0, W, H); gr.clearRect(0, 0, W, H); sk.clearRect(0, 0, W, H);
-  const gy = groundTop(), hy = gy > 4 ? gy : 0, { top, hor } = skyColors(k);
+  fx.clearRect(0, 0, W, H); sk.clearRect(0, 0, W, H);
+  const gy = groundAt(t), hy = gy > 4 ? gy : 0, { top, hor } = skyColors(k);
   let g;
   // The sky sits behind the land: hills and towns cut into it.
   g = sk.createLinearGradient(0, 0, 0, Math.max(hy, 200) + 120); g.addColorStop(0, css(top)); g.addColorStop(.6, css(mix(top, hor, .55))); g.addColorStop(1, css(hor));
@@ -859,7 +899,9 @@ function draw(t, c, p, k) {
     if (sa > .01) for (const [x, y, r, ph, b] of stars) { const yy = y * hy; sk.fillStyle = `rgba(255,250,240,${sa * (.3 + .55 * b) * (.75 + .25 * Math.sin(t * 2.2 + ph)) * clamp((hy - yy) / 80)})`; sk.beginPath(); sk.arc(x, yy, r, 0, 7); sk.fill(); }
     if (k.cl > .05) {
       const tint2 = mix(mix(mix(hex('#3b3330'), hex('#f2a985'), k.golden), hex('#f6f8fa'), k.day), hex('#8c939b'), k.cl * k.day * .5);
-      const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = Math.max(1, Math.round(hy)); const tg = tmp.getContext('2d');
+      const tmp = cloudC, tg = cg, ch = Math.max(1, Math.round(hy));
+      if (tmp.height !== ch) tmp.height = ch; else tg.clearRect(0, 0, W, ch);
+      tg.globalCompositeOperation = 'source-over';
       const off = ((c.bearing / 360) * 2048 + t * 16) % 1024;
       for (let i = -1; i < 2; i++) tg.drawImage(CLOUD, i * 1024 - off + W / 2, hy * .05, 1024, hy * .9);
       tg.globalCompositeOperation = 'source-in'; tg.fillStyle = css(tint2); tg.fillRect(0, 0, W, hy);
@@ -876,9 +918,18 @@ function draw(t, c, p, k) {
     fx.restore();
   }
   const gTop = mix(mix(hex('#2d4f9a'), hex('#ff9a5e'), k.golden), hex('#9cc0ff'), k.day * (1 - k.golden)), gBot = mix(mix(hex('#1b2d5a'), hex('#ffc27a'), k.golden), hex('#ffe0b4'), k.day * (1 - k.golden));
-  g = gr.createLinearGradient(0, 0, 0, H); g.addColorStop(0, css(gTop, .38)); g.addColorStop(1, css(gBot, .32)); gr.fillStyle = g; gr.fillRect(0, 0, W, H);
-  g = fx.createRadialGradient(W / 2, H * .56, H * .34, W / 2, H * .56, H * .85); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${lerp(.45, .22, k.day)})`);
-  fx.fillStyle = g; fx.fillRect(0, 0, W, H);
+  const gk = css(gTop) + css(gBot);
+  if (gk !== gradeKey) {
+    gradeKey = gk; gr.clearRect(0, 0, W, H);
+    g = gr.createLinearGradient(0, 0, 0, H); g.addColorStop(0, css(gTop, .38)); g.addColorStop(1, css(gBot, .32)); gr.fillStyle = g; gr.fillRect(0, 0, W, H);
+  }
+  const vk = lerp(.45, .22, k.day).toFixed(3);
+  if (vk !== vigKey) {
+    vigKey = vk; vg.clearRect(0, 0, W, H);
+    g = vg.createRadialGradient(W / 2, H * .56, H * .34, W / 2, H * .56, H * .85); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${vk})`);
+    vg.fillStyle = g; vg.fillRect(0, 0, W, H);
+  }
+  fx.drawImage(vigC, 0, 0);
   const arrowAlpha = 1 - smooth((t - (T - OUTRO + 1.1)) / .9);
   const arrowAt = c.o < 1 && arrowAlpha > 0 ? arrow(t, c, arrowAlpha) : null;
   logo(clamp((t - .2) / .6));
@@ -905,11 +956,10 @@ function arrow(t, c, alpha) {
   fx.restore();
   return { x: q.x, y: q.y };
 }
-const accC = mk(), ag = accC.getContext('2d');
-function compose(t) {
+function compose(land) {
   og.globalCompositeOperation = 'source-over'; og.fillStyle = '#000'; og.fillRect(0, 0, W, H);
   og.drawImage(skyC, 0, 0);
-  og.filter = 'saturate(1.12) contrast(1.04)'; og.drawImage(map.getCanvas(), 0, 0, W, H); og.filter = 'none';
+  og.filter = 'saturate(1.12) contrast(1.04)'; og.drawImage(land, 0, 0, W, H); og.filter = 'none';
   og.globalCompositeOperation = 'soft-light'; og.drawImage(grC, 0, 0);
   og.globalCompositeOperation = 'source-over'; og.drawImage(fxC, 0, 0);
 }
@@ -919,7 +969,7 @@ function compose(t) {
 async function pickCodec() {
   if (typeof VideoEncoder === 'undefined') return null;
   for (const [codec, kind] of [['avc1.640028', 'avc'], ['avc1.4d0028', 'avc'], ['avc1.42e028', 'avc'], ['vp09.00.40.08', 'vp9']]) {
-    const config = { codec, width: W, height: H, bitrate: 14_000_000, framerate: FPS, latencyMode: 'quality' };
+    const config = { codec, width: W, height: H, bitrate: 10_000_000, framerate: FPS, latencyMode: 'quality' };
     if (kind === 'avc') config.avc = { format: 'avc' };
     try { const s = await VideoEncoder.isConfigSupported(config); if (s.supported) return { config, kind }; } catch (e) { /* try the next */ }
   }
@@ -968,14 +1018,8 @@ async function run() {
     enc.configure(codec.config);
     for (let f = 0; f < frames; f++) {
       if (failed) throw failed;
-      // Motion blur where the ground rushes past: average a few moments across half a frame.
       const n = D.forceBlur || CAM[clamp(f, 0, CAM.length - 1)].blur;   // forceBlur: tests only
-      if (n <= 1) await frame(f / FPS, false);
-      else for (let j = 0; j < n; j++) {
-        await frame((f + (j / (n - 1) - .5) * .5) / FPS, false);
-        ag.globalAlpha = j === 0 ? 1 : 1 / (j + 1); ag.drawImage(out, 0, 0);
-        if (j === n - 1) { ag.globalAlpha = 1; og.drawImage(accC, 0, 0); }
-      }
+      if (n <= 1) await frame(f / FPS, false); else await blurredFrame(f / FPS, n);
       const vf = new VideoFrame(out, { timestamp: Math.round(f * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
       enc.encode(vf, { keyFrame: f % (FPS * 2) === 0 }); vf.close();
       while (enc.encodeQueueSize > 2) await new Promise(r => { const go = () => { enc.removeEventListener('dequeue', go); r(); }; enc.addEventListener('dequeue', go); setTimeout(go, 40); });

@@ -83,6 +83,24 @@ class DataTest {
         assertEquals(2, trips.all().size)
     }
 
+    @Test fun neighbours_followStartTimeOrder_evenForTripsStartingTogether() = runBlocking {
+        val day = 24 * 3_600_000L
+        val first = trips.addRecording(sim(DriveSim.T0).segment(), gap, 0)!!
+        val second = trips.addRecording(sim(DriveSim.T0 + day).segment(), gap, 0)!!
+        // An imported copy starting at the same moment as the second: ordered by id after it.
+        val twin = trips.insertTrip("twin", trips.segments(second), "", null, null, emptyList())
+        val third = trips.addRecording(sim(DriveSim.T0 + 2 * day).segment(), gap, 0)!!
+
+        val order = trips.all().map { it.id }
+        assertEquals(listOf(first, second, twin, third), order)
+        for ((i, id) in order.withIndex()) {
+            val (before, after) = trips.neighbours(id)
+            assertEquals(order.getOrNull(i - 1), before?.id)
+            assertEquals(order.getOrNull(i + 1), after?.id)
+        }
+        assertEquals(null to null, trips.neighbours(-1))
+    }
+
     @Test fun minimumTripLength_dropsShortTrips_onlyWhenSet() = runBlocking {
         val short = DriveSim().drive(20, 5f).segment()
         assertNull(trips.addRecording(short, 0, minTripM = 1000))

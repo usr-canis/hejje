@@ -15,6 +15,8 @@ class FusionSim(seed: Int = 1) {
     class Event(
         val deliverT: Long, val t: Long, val isFix: Boolean, val a: Float, val trusted: Boolean,
         val speed: Float, val speedAcc: Float, val lat: Double, val lon: Double, val acc: Float,
+        /** A wheel speed reading from the car (OBD), [speed] in m/s. */
+        val obd: Boolean = false,
     )
 
     /** The truth when an event arrived, and what the fusion said after it. */
@@ -45,6 +47,10 @@ class FusionSim(seed: Int = 1) {
     var gpsDelayNs = 0L
     var duplicateFixes = false
     var sensorBias = 0.08f
+    /** An OBD adapter answering 4 times a second; its wheel speed reads [obdScale] × the truth, in whole km/h, zero below 2 km/h. */
+    var obdOn = false
+    var obdScale = 1f
+    private var nextObdT = t
 
     private fun gauss(sigma: Float): Float {
         var s: Double
@@ -83,6 +89,13 @@ class FusionSim(seed: Int = 1) {
         if (duplicateFixes) events += e
     }
 
+    private fun obd() {
+        val kmh = kotlin.math.round(abs(u) * 3.6f * obdScale)
+        val reported = if (kmh < 2f) 0f else kmh
+        // The reply arrives about 60 ms after the car measured it.
+        events += Event(t + 60_000_000L, t + 60_000_000L, false, Float.NaN, trusted, reported / 3.6f, Float.NaN, 0.0, 0.0, Float.NaN, obd = true)
+    }
+
     /** Drives for [seconds] with a constant true acceleration [accel] (m/s², signed). */
     fun phase(seconds: Float, accel: Float): FusionSim {
         repeat((seconds * 25 + 0.5f).toInt()) {
@@ -95,6 +108,7 @@ class FusionSim(seed: Int = 1) {
             truthDist[t] = dist
             sample(accel)
             if (t >= nextFixT) { fix(); nextFixT += 1_000_000_000L }
+            if (obdOn && t >= nextObdT) { obd(); nextObdT += 250_000_000L } else if (!obdOn) nextObdT = t
         }
         return this
     }
@@ -122,7 +136,10 @@ class FusionSim(seed: Int = 1) {
         for (e in events.sortedWith(compareBy({ it.deliverT }, { if (it.isFix) 1 else 0 }))) {
             truthSpeed[e.deliverT]?.let { speedNow = it }
             truthDist[e.deliverT]?.let { distNow = it }
-            val r = if (e.isFix) {
+            val r = if (e.obd) {
+                fusion.onObd(e.t, e.speed)
+                fusion.reading(e.t)
+            } else if (e.isFix) {
                 fusion.onFix(e.t, e.speed, e.speedAcc, e.lat, e.lon, e.acc).live
             } else {
                 fusion.onAccel(e.t, e.a, e.trusted)

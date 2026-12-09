@@ -90,6 +90,7 @@ import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.PulsingDot
@@ -113,6 +114,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit) {
     val live by vm.live.collectAsStateWithLifecycle()
     val trace by vm.trace.collectAsStateWithLifecycle()
     val next by vm.next.collectAsStateWithLifecycle()
+    val obd by container.obd.live.collectAsStateWithLifecycle()
     val f = rememberFormatter(state.settings.miles)
     val haptics = rememberHaptics()
     val undo = LocalUndo.current
@@ -161,6 +163,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit) {
                 InstrumentCluster(
                     weekDistanceM = state.week.distanceM, weekTrips = state.week.trips, settings = state.settings, live = live, f = f,
                     onParked = onParked, onStop = { haptics.confirm(); vm.stopRecording() }, trace = trace, next = next,
+                    obd = obd.takeIf { state.settings.obdEnabled && it.status != com.canis.hejje.obd.ObdStatus.OFF },
                     // Same side margins as the trip cards; the vertical space lets the shadow fade out.
                     modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp, bottom = 12.dp),
                 )
@@ -203,7 +206,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit) {
                     }
                 }
                 items(group.trips, key = { it.trip.id }) { item ->
-                    TripCard(item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).animateItem()) { onTrip(item.trip.id) }
+                    TripCard(item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).animateItem(), fuelUnit = state.settings.fuelUnit) { onTrip(item.trip.id) }
                 }
             }
         }
@@ -248,12 +251,14 @@ fun tripTitle(trip: TripEntity, f: Formatter, places: List<NamedPlace> = emptyLi
 }
 
 @Composable
-fun TripCard(item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun TripCard(item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, fuelUnit: String? = null, onClick: () -> Unit) {
     val trip = item.trip
     val title = tripTitle(trip, f, LocalPlaces.current)
     val time = "${f.time(trip.startTime)} – ${f.time(trip.endTime)}"
     // No-break spaces keep "69 km/h" together when the line wraps.
-    val stats = listOf(f.distance(trip.distanceM), f.duration(trip.totalMs), f.speed(trip.avgMovingSpeed))
+    // Fuel (with OBD on: [fuelUnit] set) only for trips the adapter saw for most of their time.
+    val fuel = fuelUnit?.let { unit -> trip.fuel?.takeIf { (trip.obdShare ?: 0.0) >= 0.5 }?.let { ObdFormat.fuel(it.toFloat(), unit) } }
+    val stats = (listOf(f.distance(trip.distanceM), f.duration(trip.totalMs), f.speed(trip.avgMovingSpeed)) + listOfNotNull(fuel))
         .joinToString("  ·  ") { it.replace(' ', '\u00A0') }
     HejjeCard(modifier, onClick = onClick, padding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

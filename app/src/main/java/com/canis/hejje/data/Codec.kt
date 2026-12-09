@@ -58,6 +58,7 @@ object Codec {
     /** Builds the stored trip row from its segments, keeping the user's own fields from [base]. */
     fun buildTrip(base: TripEntity?, uuid: String, segments: List<Segment>): TripEntity {
         val s = StatsCalculator.compute(segments)
+        val obd = com.canis.hejje.obd.ObdStats.compute(segments)
         val sorted = segments.sortedBy { it.start }
         val first = sorted.firstOrNull { it.data.route.size > 0 }?.data?.route
         val last = sorted.lastOrNull { it.data.route.size > 0 }?.data?.route
@@ -100,6 +101,8 @@ object Codec {
             baro = sorted.any { it.data.baro },
             circuity = s.shape.circuity.takeUnless { it.isNaN() },
             twistiness = s.shape.twistiness.takeUnless { it.isNaN() },
+            fuel = obd?.fuel?.toDouble(),
+            obdShare = obd?.share?.toDouble(),
         )
     }
 }

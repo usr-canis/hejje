@@ -214,3 +214,43 @@ fun Heatmap(
         }
     }
 }
+
+/**
+ * One value per stretch of the trip as a soft area chart, in the speed chart's style, from [low]
+ * (the bottom line) to [high] (the top line), with gaps where a value is unknown (NaN).
+ */
+@Composable
+fun SeriesChart(values: FloatArray, low: Float, high: Float, topLabel: String, bottomLabel: String?, description: String, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier.fillMaxWidth()) {
+        Text(topLabel, style = MaterialTheme.typography.labelMedium, color = labelColor)
+        Spacer(Modifier.height(6.dp))
+        Canvas(Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = description }) {
+            val w = size.width
+            val h = size.height
+            for (i in 0..2) drawLine(grid, Offset(0f, h * i / 2f), Offset(w, h * i / 2f), 1.dp.toPx())
+            if (values.size < 2 || high <= low) return@Canvas
+            fun x(i: Int) = w * i / (values.size - 1)
+            fun y(v: Float) = h - ((v - low) / (high - low)).coerceIn(0f, 1f) * h
+            var i = 0
+            while (i < values.size) {
+                if (values[i].isNaN()) { i++; continue }
+                val start = i
+                val line = Path().apply { moveTo(x(i), y(values[i])) }
+                i++
+                while (i < values.size && !values[i].isNaN()) { line.lineTo(x(i), y(values[i])); i++ }
+                val end = i - 1
+                if (end == start) line.lineTo(x(start) + 1f, y(values[start]))
+                val area = Path().apply { addPath(line); lineTo(x(end), h); lineTo(x(start), h); close() }
+                drawPath(area, Brush.verticalGradient(listOf(palette.accent.copy(alpha = 0.32f), palette.accent.copy(alpha = 0.03f))))
+                drawPath(line, palette.accent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+        if (bottomLabel != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(bottomLabel, style = MaterialTheme.typography.labelMedium, color = labelColor)
+        }
+    }
+}

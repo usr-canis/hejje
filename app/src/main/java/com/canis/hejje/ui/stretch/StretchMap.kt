@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.canis.hejje.domain.Geo
+import com.canis.hejje.ui.map.latLngOrNull
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.map.FLAG_ROOM
 import com.canis.hejje.ui.map.Flags
@@ -153,7 +154,7 @@ fun StretchMap(
     LaunchedEffect(map, frame) {
         val m = map ?: return@LaunchedEffect
         if (framed || frame.isEmpty()) return@LaunchedEffect
-        bounds(frame.flatMap { r -> (0 until r.size).map { LatLng(r.lat[it], r.lon[it]) } })?.let {
+        bounds(frame.flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } })?.let {
             val pad = with(density) { 40.dp.roundToPx() }
             runCatching { m.moveCamera(CameraUpdateFactory.newLatLngBounds(it, pad, pad + with(density) { FLAG_ROOM.roundToPx() }, pad, pad)) }
         }
@@ -162,7 +163,7 @@ fun StretchMap(
     LaunchedEffect(map, stretch) {
         val m = map ?: return@LaunchedEffect
         val s = stretch ?: return@LaunchedEffect
-        bounds((0 until s.size).map { LatLng(s.lat[it], s.lon[it]) })?.let {
+        bounds((0 until s.size).mapNotNull { latLngOrNull(s.lat[it], s.lon[it]) })?.let {
             val pad = with(density) { 56.dp.roundToPx() }
             runCatching { m.animateCamera(CameraUpdateFactory.newLatLngBounds(it, pad, pad + with(density) { FLAG_ROOM.roundToPx() }, pad, pad), 600) }
         }

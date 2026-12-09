@@ -11,6 +11,7 @@ import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TripEditor
 import com.canis.hejje.domain.TripTrack
+import com.canis.hejje.obd.FuelScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -45,6 +46,25 @@ class TripRepository(private val db: HejjeDb) {
         dao.allSegments().groupBy { it.tripId }
             .map { (id, rows) -> TripTrack(id, rows.map(Codec::toSegment)) }
             .sortedByDescending { t -> t.segments.firstOrNull()?.start ?: 0L }
+    }
+
+    /** The last learned fuel scale and the trips (and fuel unit) it came from. */
+    @Volatile private var fuelScaleCache: Pair<List<Any>, FuelScale?>? = null
+
+    /**
+     * The car's own fuel colour scale, learned from the [FuelScale.TRIPS] most recent trips with
+     * fuel figures in [unit]; null while they hold too little driving. Learned again only when
+     * those trips change.
+     */
+    suspend fun learnedFuelScale(unit: String): FuelScale? {
+        val recent = dao.withFuel(FuelScale.TRIPS)
+        val key: List<Any> = recent.map { listOf(it.id, it.startTime, it.endTime, it.distanceM, it.segmentCount) } + unit
+        fuelScaleCache?.let { (k, scale) -> if (k == key) return scale }
+        val scale = withContext(Dispatchers.Default) {
+            FuelScale.learn(recent.flatMap { t -> dao.segments(t.id).map(Codec::toSegment) }, unit)
+        }
+        fuelScaleCache = key to scale
+        return scale
     }
 
     private suspend fun bundle(id: Long): TripBundle? {
@@ -109,22 +129,32 @@ class TripRepository(private val db: HejjeDb) {
         val before = bundle(id) ?: return null
         val (a, b) = TripEditor.split(segments(id), at)
         if (a.isEmpty() || b.isEmpty()) return null
-        save(before.trip, before.trip.uuid, a)
-        val newId = save(null, UUID.randomUUID().toString(), b)
-        before.tagIds.forEach { dao.addTripTag(TripTagEntity(newId, it)) }
+        // All or nothing: a split cut short must not leave the first half saved and the second lost.
+        val newId = db.withTransaction {
+            save(before.trip, before.trip.uuid, a)
+            save(null, UUID.randomUUID().toString(), b).also { id ->
+                before.tagIds.forEach { dao.addTripTag(TripTagEntity(id, it)) }
+            }
+        }
         return Undo(listOf(before), listOf(newId))
     }
 
-    /** Joins two trips. The time between them becomes a stop. */
+    /**
+     * Joins two trips. The time between them becomes a stop. Trips that overlap in time are not
+     * joined (null): their minutes would be counted twice.
+     */
     suspend fun merge(idA: Long, idB: Long): Undo? {
         val a = bundle(idA) ?: return null
         val b = bundle(idB) ?: return null
         val (first, second) = if (a.trip.startTime <= b.trip.startTime) a to b else b to a
+        if (second.trip.startTime < first.trip.endTime) return null
         val merged = TripEditor.merge(segments(first.trip.id), segments(second.trip.id))
         val note = listOf(first.trip.note, second.trip.note).filter { it.isNotBlank() }.joinToString("\n")
-        save(first.trip.copy(note = note, endPlace = second.trip.endPlace, endLat = second.trip.endLat, endLon = second.trip.endLon), first.trip.uuid, merged)
-        second.tagIds.forEach { dao.addTripTag(TripTagEntity(first.trip.id, it)) }
-        dao.delete(second.trip.id)
+        db.withTransaction {
+            save(first.trip.copy(note = note, endPlace = second.trip.endPlace, endLat = second.trip.endLat, endLon = second.trip.endLon), first.trip.uuid, merged)
+            second.tagIds.forEach { dao.addTripTag(TripTagEntity(first.trip.id, it)) }
+            dao.delete(second.trip.id)
+        }
         return Undo(listOf(a, b))
     }
 
@@ -147,10 +177,10 @@ class TripRepository(private val db: HejjeDb) {
         }
     }
 
+    /** The trips just before and after this one, in start time order. */
     suspend fun neighbours(id: Long): Pair<TripEntity?, TripEntity?> {
-        val all = dao.all()
-        val i = all.indexOfFirst { it.id == id }
-        return if (i < 0) null to null else all.getOrNull(i - 1) to all.getOrNull(i + 1)
+        val trip = dao.trip(id) ?: return null to null
+        return dao.before(trip.startTime, trip.id) to dao.after(trip.startTime, trip.id)
     }
 
     suspend fun setNote(id: Long, note: String) {

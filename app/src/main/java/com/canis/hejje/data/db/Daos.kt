@@ -24,8 +24,19 @@ interface TripDao {
     @Query("SELECT * FROM trips ORDER BY endTime DESC LIMIT 1")
     suspend fun latest(): TripEntity?
 
-    @Query("SELECT * FROM trips ORDER BY startTime")
+    @Query("SELECT * FROM trips ORDER BY startTime, id")
     suspend fun all(): List<TripEntity>
+
+    /** The trip ordered just before (startTime, id), the same order as [all]. */
+    @Query("SELECT * FROM trips WHERE startTime < :start OR (startTime = :start AND id < :id) ORDER BY startTime DESC, id DESC LIMIT 1")
+    suspend fun before(start: Long, id: Long): TripEntity?
+
+    @Query("SELECT * FROM trips WHERE startTime > :start OR (startTime = :start AND id > :id) ORDER BY startTime, id LIMIT 1")
+    suspend fun after(start: Long, id: Long): TripEntity?
+
+    /** The most recent trips with fuel figures from the OBD adapter, newest first. */
+    @Query("SELECT * FROM trips WHERE fuel IS NOT NULL ORDER BY startTime DESC, id DESC LIMIT :limit")
+    suspend fun withFuel(limit: Int): List<TripEntity>
 
     @Query("SELECT * FROM trips WHERE startPlace IS NULL OR endPlace IS NULL ORDER BY startTime DESC LIMIT :limit")
     suspend fun withoutPlaces(limit: Int): List<TripEntity>
@@ -155,6 +166,24 @@ interface LogDao {
 }
 
 @Dao
+interface ObdDao {
+    @Insert
+    suspend fun insert(points: List<ObdPointEntity>)
+
+    @Query("SELECT * FROM obd_points WHERE session = :session ORDER BY t")
+    suspend fun points(session: String): List<ObdPointEntity>
+
+    @Query("SELECT DISTINCT session FROM obd_points")
+    suspend fun sessions(): List<String>
+
+    @Query("DELETE FROM obd_points WHERE session = :session")
+    suspend fun delete(session: String)
+
+    @Query("DELETE FROM obd_points")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface RawDao {
     @Insert
     suspend fun insert(points: List<RawPointEntity>)
@@ -162,8 +191,14 @@ interface RawDao {
     @Query("SELECT * FROM raw_points WHERE session = :session ORDER BY t")
     suspend fun points(session: String): List<RawPointEntity>
 
+    @Query("SELECT MIN(t) FROM raw_points WHERE session = :session")
+    suspend fun firstTime(session: String): Long?
+
     @Query("SELECT MAX(t) FROM raw_points WHERE session = :session")
     suspend fun lastTime(session: String): Long?
+
+    @Query("SELECT t FROM raw_points WHERE session = :session")
+    suspend fun times(session: String): List<Long>
 
     @Query("SELECT DISTINCT session FROM raw_points")
     suspend fun sessions(): List<String>

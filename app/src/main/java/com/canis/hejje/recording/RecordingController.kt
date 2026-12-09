@@ -82,9 +82,6 @@ class RecordingController(
     /** The line driven so far and the heading, for the live card on the Trips tab. */
     val trace = LiveTrace()
 
-    /** Distance already recorded before this process started (a drive carried on after a restart). */
-    private var distanceBase = 0.0
-
     /** True while the service has work: recording, or saving a drive that just ended. */
     private val _active = MutableStateFlow(machine.state.recording)
     val active: StateFlow<Boolean> = _active.asStateFlow()
@@ -94,6 +91,11 @@ class RecordingController(
 
     val isRecording: Boolean get() = machine.state.recording
     val startedAt: Long get() = machine.state.startedAt
+    /** Runs after a recording ends and before it is saved (the OBD readings are written then). */
+    @Volatile var beforeFinalize: (suspend (session: String) -> Unit)? = null
+
+    /** The id the current recording's raw data is stored under, or null when not recording. */
+    val currentSession: String? get() = session
     private var session: String?
         get() = prefs.getString(KEY_SESSION, null)
         set(value) = prefs.edit(commit = true) { putString(KEY_SESSION, value) }
@@ -172,7 +174,6 @@ class RecordingController(
         session = UUID.randomUUID().toString()
         lastPoint = null
         trace.reset()
-        distanceBase = 0.0
         autoStartPending = !e.manual
         _live.value = LiveState(e.at, e.manual)
         log?.add(LogKind.REC_STARTED, if (e.manual) DriveLog.MANUAL else DriveLog.AUTO)
@@ -219,6 +220,7 @@ class RecordingController(
         scope.launch {
             try {
                 flushLock.withLock { buffer.flush() }
+                runCatching { beforeFinalize?.invoke(id) }
                 finalizer.finalize(id, startedAt, max(endAt, startedAt + 1))
             } catch (ex: Exception) {
                 reportProblem(app.getString(R.string.problem_save_failed, ex.message ?: ex.javaClass.simpleName))
@@ -267,7 +269,8 @@ class RecordingController(
         }
         if (buffer.pendingCount >= BATCH_SIZE || p.t - lastFlush >= BATCH_MS) {
             lastFlush = p.t
-            scope.launch { flushLock.withLock { buffer.flush() } }
+            // A failed write keeps its fixes for the next flush (see RawBuffer.flush); not a crash.
+            scope.launch { runCatching { flushLock.withLock { buffer.flush() } } }
         }
     }
 
@@ -298,6 +301,7 @@ class RecordingController(
         scope.launch {
             buffer.recover()
             for (orphan in rawDao.sessions()) if (orphan != activeId && orphan != session) finalizer.finalizeOrphan(orphan)
+            finalizer.purgeObd(session ?: activeId)
             val lastTime = activeId?.let { rawDao.lastTime(it) }
             val points = activeId?.let { id -> rawDao.points(id).map(RawBuffer::toRaw) }.orEmpty()
             val distance = if (points.isEmpty()) 0.0 else liveDistance(points)
@@ -323,25 +327,30 @@ class RecordingController(
         val lastSeen = lastTime ?: s.startedAt
         if (now() - lastSeen > STALE_MS) {
             log?.add(LogKind.STALE_CLOSED)
-            machine.state = RecordingStateMachine.State()
+            // The drive is over, but whether the car is still connected is not: keep it, so its disconnect still counts.
+            machine.state = RecordingStateMachine.State(carConnected = s.carConnected)
             main.removeCallbacks(timer)
             persist()
             stop(s.startedAt, lastSeen)
+            checkCarStillConnected(lastTime)
             return
         }
         log?.add(LogKind.RECOVERED)
-        distanceBase = distance
         if (_live.value == null) _live.value = LiveState(s.startedAt, s.manual, distance, lastFixAt = lastTime ?: 0)
         if (!launchService()) return
         if (s.disconnectAt != 0L) {
             apply(machine.onTimer(now()))
             return
         }
-        // We may have missed the disconnect while the app was not running: check the car directly.
+        checkCarStillConnected(lastTime)
+    }
+
+    /** We may have missed the disconnect while the app was not running: check the car directly. */
+    private fun checkCarStillConnected(lastTime: Long?) {
         val address = settings.current.carAddress
-        if (address != null && s.carConnected) {
+        if (address != null && machine.state.carConnected) {
             CarBluetooth.isConnected(app, address) { connected ->
-                if (!connected && machine.state.recording && machine.state.disconnectAt == 0L) {
+                if (!connected && machine.state.carConnected && machine.state.disconnectAt == 0L) {
                     carDisconnected(lastTime ?: now())
                 }
             }

@@ -10,6 +10,11 @@ import com.canis.hejje.data.TripRepository
 import com.canis.hejje.data.db.RawDao
 import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.Places
+import com.canis.hejje.domain.Segment
+import com.canis.hejje.domain.SegmentData
+import com.canis.hejje.obd.FuelType
+import com.canis.hejje.obd.ObdRows
+import com.canis.hejje.obd.ObdTrack
 import com.canis.hejje.domain.ProcessorConfig
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TripProcessor
@@ -29,6 +34,7 @@ class TripFinalizer(
     private val settings: SettingsStore,
     private val log: DriveLog? = null,
     private val zones: com.canis.hejje.data.db.ZoneDao? = null,
+    private val obd: com.canis.hejje.data.db.ObdDao? = null,
 ) {
     /** Told when the car is parked after a saved drive (for food and coffee stops). */
     var afterParked: (suspend (parkedAt: Long) -> Unit)? = null
@@ -36,15 +42,17 @@ class TripFinalizer(
     suspend fun finalize(session: String, start: Long, end: Long): Long? = withContext(Dispatchers.Default) {
         val raw = rawDao.points(session).map(RawBuffer::toRaw)
         val s = settings.current
-        val segment = TripProcessor.process(raw, start, end, ProcessorConfig(s.brakeThreshold, s.accelThreshold))
-        if (segment == null) {
+        val processed = TripProcessor.process(raw, start, end, ProcessorConfig(s.brakeThreshold, s.accelThreshold))
+        if (processed == null) {
             log?.add(LogKind.NO_GPS)
             rawDao.delete(session)
+            obd?.delete(session)
             if (end - start > 60_000) {
                 settings.update { it.copy(lastProblem = context.getString(R.string.problem_no_gps), lastProblemAt = System.currentTimeMillis()) }
             }
             return@withContext null
         }
+        val segment = withObd(processed, session, s)
         val tripId = trips.addRecording(segment, s.mergeGapMs, s.minTripM)
         val distance = segment.data.profile.dist.sum().toDouble().roundToLong().toString()
         when {
@@ -57,6 +65,7 @@ class TripFinalizer(
             log?.add(LogKind.SENSORS, (share * 100).roundToInt().toString(), tripId)
         }
         rawDao.delete(session) // only after the trip is safely stored
+        obd?.delete(session)
         val route = segment.data.route
         if (route.size > 0) {
             settings.update { it.copy(parkedLat = route.lat.last(), parkedLon = route.lon.last(), parkedAt = end) }
@@ -71,6 +80,21 @@ class TripFinalizer(
         tripId
     }
 
+    /** The segment with the car's readings from this recording added, when there are any. */
+    private suspend fun withObd(segment: Segment, session: String, s: com.canis.hejje.data.SettingsData): Segment {
+        val rows = obd?.points(session).orEmpty()
+        if (rows.isEmpty()) return segment
+        val p = segment.data.profile
+        val fuel = FuelType.entries.getOrElse(s.fuelType) { FuelType.PETROL }
+        val track = ObdTrack.build(
+            ObdRows.samples(rows), segment.start, p.stepMs, p.size, fuel, s.engineCc, ObdRows.health(rows),
+            com.canis.hejje.obd.RpmLimit.of(s.maxRpm),
+        )
+            ?: return segment
+        val d = segment.data
+        return Segment(segment.start, segment.end, SegmentData(d.route, d.profile, d.events, d.baro, track))
+    }
+
     /** Home <-> Work trips become "Commute", and a place's own tag goes on trips that end there. */
     private suspend fun autoTag(tripId: Long) {
         val dao = zones ?: return
@@ -82,12 +106,20 @@ class TripFinalizer(
 
     /** A recording whose end we never saw (crash, power loss): it ends at its last fix. */
     suspend fun finalizeOrphan(session: String) {
-        val first = rawDao.points(session).firstOrNull() ?: return
+        val first = rawDao.firstTime(session) ?: return
         val last = rawDao.lastTime(session) ?: return
-        if (last <= first.t) {
+        if (last <= first) {
             rawDao.delete(session)
+            obd?.delete(session)
             return
         }
-        finalize(session, first.t, last)
+        finalize(session, first, last)
+    }
+
+    /** OBD readings left from recordings that no longer exist (no GPS fixes kept), except [keep]'s. */
+    suspend fun purgeObd(keep: String?) {
+        val dao = obd ?: return
+        val live = rawDao.sessions().toSet()
+        for (session in dao.sessions()) if (session != keep && session !in live) dao.delete(session)
     }
 }

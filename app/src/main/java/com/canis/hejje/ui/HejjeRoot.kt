@@ -199,6 +199,8 @@ object Routes {
     const val ZONES = "zones"
     const val CAR = "car"
     const val ABOUT = "about"
+    const val OBD = "obd"
+    fun obdCheck(address: String) = "obd?check=$address"
     fun trip(id: Long) = "trip/$id"
     fun stretch(fromTrip: Long? = null) = if (fromTrip != null) "stretch?trip=$fromTrip" else "stretch"
     fun section(tripId: Long, from: Long, to: Long) = "section/$tripId/$from/$to"
@@ -400,6 +402,12 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                     composable(Routes.HEALTH) { ScreenBackground { HealthScreen(onBack = { nav.popBackStack() }, onCar = { nav.navigate(Routes.CAR) }, onTrip = { nav.navigate(Routes.trip(it)) }) } }
                     composable(Routes.ZONES) { ScreenBackground { ZonesScreen(onBack = { nav.popBackStack() }) } }
                     composable(Routes.CAR) { ScreenBackground { CarScreen(onBack = { nav.popBackStack() }) } }
+                    composable(
+                        "obd?check={check}",
+                        arguments = listOf(navArgument("check") { type = NavType.StringType; nullable = true; defaultValue = null }),
+                    ) { back ->
+                        ScreenBackground { com.canis.hejje.ui.settings.ObdSetupScreen(back.arguments?.getString("check"), onBack = { nav.popBackStack() }) }
+                    }
                     composable(Routes.ABOUT) { ScreenBackground { AboutScreen(onBack = { nav.popBackStack() }) } }
                 }
                 // Thin accent bar across the top while a drive is being recorded.

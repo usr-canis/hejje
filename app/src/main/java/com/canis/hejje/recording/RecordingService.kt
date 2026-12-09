@@ -105,6 +105,10 @@ class RecordingService : Service() {
         notifier = container.notifier
         fused = LocationServices.getFusedLocationProviderClient(this)
         motion = MotionSensors(this, onPoint = { controller.onLocation(it) }, onReading = { controller.onFused(it) })
+        // The car's own readings, when an OBD adapter is in use, lead the speed fusion.
+        val obd = container.obd
+        motion.calibration = obd.calibration
+        obd.listener = { motion.obd(it) }
         ContextCompat.registerReceiver(
             this, powerReceiver,
             IntentFilter().apply {
@@ -257,6 +261,7 @@ class RecordingService : Service() {
     }
 
     override fun onDestroy() {
+        (application as HejjeApp).container.obd.listener = null
         stopUpdates()
         runCatching { unregisterReceiver(powerReceiver) }
         scope.cancel()

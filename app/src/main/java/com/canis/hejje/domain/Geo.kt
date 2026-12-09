@@ -30,9 +30,18 @@ object Geo {
         return ((Math.toDegrees(atan2(y, x)) + 360.0) % 360.0).toFloat()
     }
 
-    /** Metres east of [lon0] on a flat local projection (good for short distances). */
+    /** Metres east of [lon0] on a flat local projection (good for short distances, also across 180°). */
     fun x(lon: Double, lon0: Double, lat0: Double): Double =
-        (lon - lon0) * 111_320.0 * cos(Math.toRadians(lat0))
+        dLon(lon, lon0) * 111_320.0 * cos(Math.toRadians(lat0))
+
+    /** [lon] minus [lon0] in degrees the short way round (−180 to 180), so 179.9° to −179.9° is 0.2°. */
+    fun dLon(lon: Double, lon0: Double): Double {
+        val d = (lon - lon0) % 360.0
+        return if (d > 180.0) d - 360.0 else if (d < -180.0) d + 360.0 else d
+    }
+
+    /** A real position: finite, latitude −90 to 90, longitude −180 to 180. */
+    fun valid(lat: Double, lon: Double): Boolean = lat in -90.0..90.0 && lon in -180.0..180.0
 
     /** Metres north of [lat0] on a flat local projection. */
     fun y(lat: Double, lat0: Double): Double = (lat - lat0) * 110_540.0

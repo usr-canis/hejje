@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +83,12 @@ import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.SeriesChart
+import com.canis.hejje.ui.ObdFormat
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.canis.hejje.ui.components.SpeedChart
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
@@ -123,6 +131,10 @@ fun TripDetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val palette = LocalPalette.current
+    // How the route is coloured: fuel economy needs the trip's OBD fuel figures; otherwise speed or plain.
+    val hasFuel = state.obd?.fuel != null && state.routes.any { it.fuel != null }
+    val byFuel = hasFuel && state.settings.routeByFuel
+    val bySpeed = !byFuel && state.settings.routeBySpeed
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
 
@@ -147,7 +159,6 @@ fun TripDetailScreen(
     val labelShareAvg = stringResource(R.string.share_avg_speed)
     val labelTop = stringResource(R.string.stat_max_speed)
     val labelFluidity = stringResource(R.string.stat_smoothness)
-    val labelStops = stringResource(R.string.stat_stops)
 
     val gpx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
         if (uri != null) vm.exportGpx(uri) { ok -> undo.show(if (ok) msgGpxSaved else msgFailed) }
@@ -188,19 +199,69 @@ fun TripDetailScreen(
                 ) {
                     TripMap(
                         routes = state.routes, modifier = Modifier.fillMaxSize(),
-                        bySpeed = state.settings.routeBySpeed, markers = state.markers, highlight = highlight,
+                        bySpeed = bySpeed, byFuel = byFuel, markers = state.markers, highlight = highlight,
                         animate = true, description = stringResource(R.string.detail_map_description, title), focus = focus,
                     )
                 }
-                Surface(
-                    onClick = { haptics.tick(); vm.setRouteBySpeed(!state.settings.routeBySpeed) },
-                    shape = CircleShape, color = colors.surfaceContainerLow.copy(alpha = 0.94f),
-                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+                // The route's colour: speed, then fuel economy (trips with OBD fuel figures), then plain;
+                // a small legend beside the chip shows the colour scale.
+                Row(
+                    Modifier.align(Alignment.BottomStart).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        stringResource(if (state.settings.routeBySpeed) R.string.detail_colour_speed else R.string.detail_colour_plain),
-                        style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+                    Surface(
+                        onClick = {
+                            haptics.tick()
+                            when {
+                                byFuel -> vm.setRouteColour(bySpeed = false, byFuel = false)
+                                bySpeed && hasFuel -> vm.setRouteColour(bySpeed = true, byFuel = true)
+                                bySpeed -> vm.setRouteColour(bySpeed = false, byFuel = false)
+                                else -> vm.setRouteColour(bySpeed = true, byFuel = false)
+                            }
+                        },
+                        shape = CircleShape, color = colors.surfaceContainerLow.copy(alpha = 0.94f),
+                    ) {
+                        Text(
+                            stringResource(
+                                when { byFuel -> R.string.detail_colour_fuel; bySpeed -> R.string.detail_colour_speed; else -> R.string.detail_colour_plain },
+                            ),
+                            style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                    if (byFuel || bySpeed) {
+                        val scale = state.fuelScale
+                        val (from, to) = if (byFuel) ObdFormat.scaleEnds(scale.frugal, scale.thirsty, state.obd?.fuelUnit ?: "L", f.miles)
+                        // The speed scale is fixed at 0 to 120 km/h (75 mph).
+                        else "0" to f.speed(120f / 3.6f)
+                        val colours = if (byFuel) palette.fuelRamp else palette.speedRamp
+                        // A learned fuel scale says so: its ends are this car's, not the fixed ones.
+                        val yours = byFuel && scale.learned
+                        val legend = when {
+                            yours -> stringResource(R.string.detail_fuel_legend_yours, from, to)
+                            byFuel -> stringResource(R.string.detail_fuel_legend, from, to)
+                            else -> stringResource(R.string.detail_speed_legend, from, to)
+                        }
+                        Surface(shape = CircleShape, color = colors.surfaceContainerLow.copy(alpha = 0.94f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = legend },
+                            ) {
+                                if (yours) {
+                                    Text(
+                                        stringResource(R.string.detail_fuel_yours), style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurface, modifier = Modifier.padding(end = 6.dp),
+                                    )
+                                }
+                                Text(from, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                Box(
+                                    Modifier.padding(horizontal = 5.dp).width(32.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
+                                        .background(Brush.horizontalGradient(colours)),
+                                )
+                                Text(to, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
                 }
             }
             LazyColumn(
@@ -230,6 +291,9 @@ fun TripDetailScreen(
                         StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
                     }
                 }
+                // The car's figures, only with OBD on and for trips the adapter saw.
+                val obdStats = if (state.settings.obdEnabled) state.obd else null
+                if (obdStats != null) item(key = "obd") { ObdSections(obdStats, f) }
                 item(key = "tags") {
                     SectionTitle(stringResource(R.string.detail_tags))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,6 +320,12 @@ fun TripDetailScreen(
                             vm.setNote(note)
                         }
                     }
+                    // Leaving the trip (or scrolling the note away) before the pause above: save now.
+                    val typed by rememberUpdatedState(note)
+                    val saved by rememberUpdatedState(trip.note)
+                    DisposableEffect(trip.id) {
+                        onDispose { if (typed != saved) vm.setNote(typed) }
+                    }
                     OutlinedTextField(
                         value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         placeholder = { Text(stringResource(R.string.detail_note_hint)) }, minLines = 1, maxLines = 6,
@@ -273,6 +343,23 @@ fun TripDetailScreen(
                             if (selected in 0 until state.chart.size) f.time(state.chart.times[selected]) else stringResource(R.string.detail_chart_hint),
                             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
                         )
+                    }
+                    // Elevation under the speed: at least 20 m tall, so a flat road's GPS noise does not look like hills.
+                    val known = state.elevation.filter { !it.isNaN() }
+                    if (known.size >= 2) {
+                        item(key = "elevation") {
+                            val lo = known.min()
+                            val hi = known.max()
+                            val mid = (lo + hi) / 2f
+                            val span = maxOf(20f, hi - lo)
+                            val low = kotlin.math.floor((mid - span / 2f) / 10f) * 10f
+                            val high = kotlin.math.ceil((mid + span / 2f) / 10f) * 10f
+                            SectionTitle(stringResource(R.string.detail_elevation_over_time))
+                            SeriesChart(
+                                state.elevation, low, high, f.height(high), f.height(low),
+                                stringResource(R.string.detail_elevation_chart_description, f.height(lo), f.height(hi)),
+                            )
+                        }
                     }
                     if (state.timeline.size > 2) {
                         item(key = "timeline") {

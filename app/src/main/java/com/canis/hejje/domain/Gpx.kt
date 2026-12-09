@@ -36,8 +36,48 @@ object Gpx {
     private val ELE = Regex("<ele>\\s*([^<]+?)\\s*</ele>")
     private val TIME = Regex("<time>\\s*([^<]+?)\\s*</time>")
 
-    /** Reads all tracks. Points without a timestamp are skipped because a drive needs times. */
-    fun parse(text: String): List<Track> = TRK.findAll(text).map { trk ->
+    /**
+     * A track's points as trips, each a list of segments in time order: every segment sorted by
+     * time and cut where the points are more than [gapMs] apart, and the pieces grouped into one
+     * trip while each starts within [gapMs] of the one before (the same rule as recordings that
+     * continue a trip). So a file with several days in one segment becomes several trips.
+     */
+    fun trips(segments: List<List<RawPoint>>, gapMs: Long): List<List<List<RawPoint>>> {
+        val pieces = ArrayList<List<RawPoint>>()
+        for (seg in segments) {
+            var piece = ArrayList<RawPoint>()
+            for (p in seg.sortedBy { it.t }) {
+                if (piece.isNotEmpty() && p.t - piece.last().t > gapMs) {
+                    pieces += piece
+                    piece = ArrayList()
+                }
+                piece += p
+            }
+            if (piece.isNotEmpty()) pieces += piece
+        }
+        val trips = ArrayList<List<List<RawPoint>>>()
+        var trip = ArrayList<List<RawPoint>>()
+        var end = Long.MIN_VALUE
+        for (piece in pieces.sortedBy { it.first().t }) {
+            if (trip.isNotEmpty() && piece.first().t - end > gapMs) {
+                trips += trip
+                trip = ArrayList()
+            }
+            trip += piece
+            end = maxOf(end, piece.last().t)
+        }
+        if (trip.isNotEmpty()) trips += trip
+        return trips
+    }
+
+    private val COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
+    private val PREFIX = Regex("<(/?)[A-Za-z_][\\w.-]*:")
+
+    /**
+     * Reads all tracks. Points without a timestamp are skipped because a drive needs times. XML
+     * comments are left out, and namespace prefixes (`<gpx:trkpt>`) read like plain tags.
+     */
+    fun parse(text: String): List<Track> = TRK.findAll(text.replace(COMMENT, "").replace(PREFIX, "<$1")).map { trk ->
         val body = trk.value
         val name = NAME.find(body.substringBefore("<trkseg"))?.groupValues?.get(1)?.let(::unescape)?.trim()
         val segs = SEG.findAll(body).map { seg ->

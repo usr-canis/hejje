@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.canis.hejje.obd.FuelScale
 
 /** The one accent colour. Everything orange in the app comes from here (and res/values/colors.xml for the icon). */
 val Accent = Color(0xFFE8590C)
@@ -42,6 +43,24 @@ class Palette(
         val i = f.toInt().coerceAtMost(speedRamp.size - 2)
         return lerp(speedRamp[i], speedRamp[i + 1], f - i)
     }
+
+    /**
+     * Colour for fuel economy in distance per unit of fuel (km/L) on [scale]: green at its frugal
+     * end and better, through yellow and orange, to red at its thirsty end and worse; grey where it
+     * is not known.
+     */
+    fun fuelColor(kmPerUnit: Float, scale: FuelScale = FuelScale.FIXED): Color {
+        if (kmPerUnit.isNaN()) return if (isDark) Color(0xFF7D838B) else Color(0xFF9AA0A8)
+        val ramp = fuelRamp
+        val f = ((scale.frugal - kmPerUnit) / (scale.frugal - scale.thirsty)).coerceIn(0f, 1f) * (ramp.size - 1)
+        val i = f.toInt().coerceAtMost(ramp.size - 2)
+        return lerp(ramp[i], ramp[i + 1], f - i)
+    }
+
+    /** The fuel colours from frugal (green) to thirsty (red), for the legend. */
+    val fuelRamp: List<Color> get() =
+        if (isDark) listOf(Color(0xFF4CC47A), Color(0xFFE9C44A), Color(0xFFF08A3C), Color(0xFFEF5A5A))
+        else listOf(Color(0xFF2E9E5B), Color(0xFFD9A62B), Color(0xFFE2721F), Color(0xFFD03F3F))
 
     /** Shade of the accent for heatmaps and charts; [level] 0..1. */
     fun accentShade(level: Float): Color = lerp(accent.copy(alpha = if (isDark) 0.22f else 0.16f), accent, level.coerceIn(0f, 1f))

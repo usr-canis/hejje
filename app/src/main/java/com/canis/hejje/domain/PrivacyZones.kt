@@ -80,9 +80,9 @@ object PrivacyZones {
             // On a flat map around the zone's centre (metres, on the same sphere as [inside]),
             // solve |p0 + f (p1 - p0)| = r for f.
             val kx = METRES_PER_DEGREE * cos(Math.toRadians(z.lat))
-            val x0 = (route.lon[i] - z.lon) * kx
+            val x0 = Geo.dLon(route.lon[i], z.lon) * kx
             val y0 = (route.lat[i] - z.lat) * METRES_PER_DEGREE
-            val dx = (route.lon[i + 1] - route.lon[i]) * kx
+            val dx = Geo.dLon(route.lon[i + 1], route.lon[i]) * kx
             val dy = (route.lat[i + 1] - route.lat[i]) * METRES_PER_DEGREE
             val r = z.radiusM + MARGIN_M
             val a = dx * dx + dy * dy

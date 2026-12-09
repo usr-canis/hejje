@@ -10,9 +10,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         TripEntity::class, SegmentEntity::class, TagEntity::class, TripTagEntity::class,
-        ZoneEntity::class, PlaceEntity::class, RawPointEntity::class, LogEntity::class, StopAskEntity::class,
+        ZoneEntity::class, PlaceEntity::class, RawPointEntity::class, LogEntity::class, StopAskEntity::class, ObdPointEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class HejjeDb : RoomDatabase() {
@@ -22,6 +22,7 @@ abstract class HejjeDb : RoomDatabase() {
     abstract fun raw(): RawDao
     abstract fun log(): LogDao
     abstract fun stopAsks(): StopAskDao
+    abstract fun obd(): ObdDao
 
     companion object {
         val PRESET_TAGS = listOf("Work", "Commute", "Road trip", "Errand")
@@ -80,13 +81,27 @@ abstract class HejjeDb : RoomDatabase() {
             }
         }
 
+        /** OBD adapter: its readings during a recording, and fuel and coverage per trip. Additive only. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE trips ADD COLUMN fuel REAL")
+                db.execSQL("ALTER TABLE trips ADD COLUMN obdShare REAL")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `obd_points` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `session` TEXT NOT NULL, " +
+                        "`t` INTEGER NOT NULL, `speed` REAL, `rpm` REAL, `coolant` REAL, `load` REAL, `throttle` REAL, `maf` REAL, " +
+                        "`map` REAL, `iat` REAL, `fuelRate` REAL, `fuelLevel` REAL, `volts` REAL, `mil` INTEGER, `codes` TEXT)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_obd_points_session_t` ON `obd_points` (`session`, `t`)")
+            }
+        }
+
         fun create(context: Context, inMemory: Boolean = false): HejjeDb {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, HejjeDb::class.java).allowMainThreadQueries()
             } else {
                 Room.databaseBuilder(context, HejjeDb::class.java, "hejje.db")
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).addCallback(object : Callback() {
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) = insertPresetTags(db)
             }).build()
         }

@@ -14,12 +14,17 @@ val appVersionCode = appVersionName.split("-")[0].split(".").map { it.toIntOrNul
 
 val keystorePath: String? = System.getenv("HEJJE_KEYSTORE_FILE")
 
+// -PappVariant=obd builds "Hejje OBD" (com.canis.hejje.obd): a separate test app for a branch,
+// installed next to the Play app with its own data. GitHub pre-releases only, never Play.
+val obdApp = findProperty("appVariant") == "obd"
+
 android {
     namespace = "com.canis.hejje"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.canis.hejje"
+        applicationId = if (obdApp) "com.canis.hejje.obd" else "com.canis.hejje"
+        manifestPlaceholders["appLabel"] = if (obdApp) "Hejje OBD" else "@string/app_name"
         minSdk = 26
         targetSdk = 37
         versionCode = appVersionCode
@@ -146,4 +151,20 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.work.testing)
     debugImplementation(libs.compose.ui.test.manifest)
+}
+
+// Robolectric would download the Android system image itself on the first test, with no retry, which
+// failed CI runs whenever Maven Central blipped. Gradle fetches it instead (with retries, cached between
+// CI runs) and the tests run Robolectric offline against that copy.
+val robolectricAndroid: Configuration by configurations.creating { isTransitive = false }
+dependencies { robolectricAndroid(libs.robolectric.android) }
+val robolectricJars = layout.buildDirectory.dir("robolectric-jars")
+val syncRobolectricJars by tasks.registering(Sync::class) {
+    from(robolectricAndroid)
+    into(robolectricJars)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(syncRobolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJars.get().asFile.absolutePath)
 }

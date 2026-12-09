@@ -8,6 +8,7 @@ import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 /**
  * Crash-safe store for incoming GPS fixes.
@@ -23,6 +24,7 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
     private var out: DataOutputStream? = null
     private var file: FileOutputStream? = null
     private var sinceSync = 0
+    private val syncer = Executors.newSingleThreadExecutor { r -> Thread(r, "hejje-journal").apply { isDaemon = true } }
 
     init {
         dir.mkdirs()
@@ -42,7 +44,8 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
                 flush()
             }
             if (++sinceSync >= SYNC_EVERY) {
-                file?.fd?.sync()
+                // Forcing the journal to storage can take a while; fixes arrive on the main thread.
+                file?.let { f -> syncer.execute { runCatching { f.fd.sync() } } }
                 sinceSync = 0
             }
         } catch (_: Exception) {
@@ -65,10 +68,20 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
 
     val pendingCount: Int @Synchronized get() = pending.values.sumOf { it.size }
 
-    /** Writes the pending fixes to the database, then drops the journals that covered them. */
+    /**
+     * Journals of fixes whose database write failed, per session. Those fixes are back in [pending];
+     * the files stay until a later write succeeds, so a crash in between still recovers them.
+     */
+    private val unsaved = HashMap<String, ArrayList<File>>()
+
+    /**
+     * Writes the pending fixes to the database, then drops the journals that covered them. When a
+     * write fails, its fixes go back in front of the pending ones (and their journal is kept), so
+     * the next flush tries them again; the error is passed on to the caller.
+     */
     suspend fun flush() {
         val batches: Map<String, List<RawPoint>>
-        val journals = ArrayList<File>()
+        val journals = HashMap<String, File>()
         synchronized(this) {
             if (pending.isEmpty()) return
             batches = pending.mapValues { ArrayList(it.value) }
@@ -76,29 +89,49 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
             close()
             for (name in batches.keys) {
                 val target = File(dir, "$name-${System.nanoTime()}$FLUSHING")
-                if (journal(name).renameTo(target)) journals += target
+                if (journal(name).renameTo(target)) journals[name] = target
             }
         }
-        for ((name, points) in batches) dao.insert(points.map { toEntity(name, it) })
-        journals.forEach { it.delete() }
+        val written = HashSet<String>()
+        try {
+            for ((name, points) in batches) {
+                dao.insert(points.map { toEntity(name, it) })
+                written += name
+            }
+        } finally {
+            synchronized(this) {
+                for ((name, points) in batches) {
+                    if (name in written) {
+                        journals[name]?.delete()
+                        unsaved.remove(name)?.forEach { it.delete() }
+                    } else {
+                        pending.getOrPut(name) { ArrayList() }.addAll(0, points)
+                        journals[name]?.let { unsaved.getOrPut(name) { ArrayList() } += it }
+                    }
+                }
+            }
+        }
     }
 
     /** After a restart: move fixes left in journal files into the database. */
     suspend fun recover() {
-        synchronized(this) { close(); pending.clear(); session = null }
+        synchronized(this) { close(); pending.clear(); unsaved.clear(); session = null }
+        // Fixes already stored, by session: a file is skipped fix by fix, not by "older than the
+        // newest stored", since a later batch may have been stored while an earlier one failed.
+        val stored = HashMap<String, HashSet<Long>>()
         val suffixes = listOf(JOURNAL, FLUSHING, V2_JOURNAL, V2_FLUSHING, OLD_JOURNAL, OLD_FLUSHING)
         val files = dir.listFiles { f -> suffixes.any { f.name.endsWith(it) } } ?: return
         for (f in files.sortedBy { it.lastModified() }) {
             val flushing = f.name.endsWith(FLUSHING) || f.name.endsWith(V2_FLUSHING) || f.name.endsWith(OLD_FLUSHING)
             val name = if (flushing) f.name.substringBeforeLast('-') else f.name.removeSuffix(JOURNAL).removeSuffix(V2_JOURNAL).removeSuffix(OLD_JOURNAL)
-            val last = dao.lastTime(name) ?: Long.MIN_VALUE
+            val have = stored.getOrPut(name) { dao.times(name).toHashSet() }
             // Files from before 1.2.0 have no sensor values in each record; before 1.8.0 no fused values.
             val version = when {
                 f.name.endsWith(JOURNAL) || f.name.endsWith(FLUSHING) -> 3
                 f.name.endsWith(V2_JOURNAL) || f.name.endsWith(V2_FLUSHING) -> 2
                 else -> 1
             }
-            val points = read(f, version).filter { it.t > last }
+            val points = read(f, version).filter { have.add(it.t) }
             if (points.isNotEmpty()) dao.insert(points.map { toEntity(name, it) })
             f.delete()
         }

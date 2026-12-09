@@ -44,9 +44,17 @@
 **Parked car**
 - Shows where you left the car and how long ago.
 
+**Car data from an OBD adapter (optional)**
+- Plug a Bluetooth OBD-II adapter (ELM327, Classic or BLE) into the car and turn it on in Settings. Off by default; while off, nothing about it shows.
+- Hejje checks the adapter step by step before using it: connection, adapter, the car's protocol (found automatically), engine data, and a ten-second test.
+- When the car's Bluetooth connects, Hejje finds the saved adapter and connects; if it drops, the drive carries on with GPS and it reconnects.
+- The car's wheel speed leads the speed and distance (corrected against GPS), so stops and starts are seen at once and tunnels keep counting.
+- Live engine speed, coolant and fuel use; per trip: fuel used and economy (estimates), idling, RPM, warm-up, battery and the check-engine state.
+- Read-only: Hejje never clears fault codes or changes anything in the car.
+
 **Android Auto**
-- Your saved stops on the car screen, the next one on your route first. Tap one to navigate there.
-- A compass, driving time and trip distance drawn on the map.
+- A compass with the road you've driven, and your speed and driving time under it, updated live.
+- Trip distance, average speed, elevation and top speed beside it.
 
 **Replay video**
 - Turn any trip into a short vertical video, made on your phone: a close, 3D view of your route over real hills, fields, lakes and towns, with the real sky of that hour (night, sunrise, sunset) and the real weather.
@@ -65,7 +73,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/store/auto-cluster.png" alt="Android Auto: compass, driving time and trip distance" width="80%">
+  <img src="docs/store/auto-cluster.png" alt="Android Auto: compass, speed, driving time and trip figures" width="80%">
 </p>
 
 ## Private by design
@@ -94,5 +102,15 @@ Kotlin and Jetpack Compose. With JDK 21 and the Android SDK installed:
 ./gradlew assembleDebug        # debug APK
 ./gradlew testDebugUnitTest    # tests, including the screenshots in app/build/screens
 ```
+
+### One-time setup: Play Store upload
+
+The release workflow sends each release's bundle (`.aab`) to the Play Store's **internal testing** track. Test releases with a label (`1.3.0-auto`) stay on GitHub only. Until this is set up the upload step is skipped with a warning; the GitHub release still works.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a service account and download a JSON key for it.
+2. In [Play Console](https://play.google.com/console/) → **Users and permissions**, invite the service account's email and give it **Release to testing tracks** for Hejje Guruthu.
+3. In the GitHub repository → **Settings → Secrets and variables → Actions**, add a secret named `PLAY_SERVICE_ACCOUNT_JSON` with the whole JSON key as its value.
+
+The next release (for example "Run workflow" with `1.14.0`) then appears in internal testing.
 
 The wordmark ಹೆಜ್ಜೆ uses the Mallige font (GPL v2, see [`third_party/mallige`](third_party/mallige)).
