@@ -305,7 +305,7 @@ class ScreensTest {
         await("This week")
         rule.onNodeWithText("Insights").performClick()
         await("Driving calendar")
-        // The stretch entry sits below the calendar and the driving patterns.
+        // The stretch entry sits below the calendar and this period's idle time and bands.
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Pick two points", substring = true))
         await("Pick two points")
         rule.onNodeWithText("Pick two points", substring = true).performClick()

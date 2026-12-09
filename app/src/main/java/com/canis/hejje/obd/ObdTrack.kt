@@ -219,6 +219,28 @@ data class ObdStats(
         /** Warm: the coolant at which the engine counts as warmed up. */
         const val WARM_C = 70f
 
+        /** Upper limits of the RPM bands; the last band is everything above. */
+        val RPM_BANDS = intArrayOf(1000, 2000, 3000, 4000)
+
+        /**
+         * Time with OBD readings in each RPM band, by each window's mean RPM with the engine on (windows
+         * with an RPM above [rpmLimit] left out, as in [compute]); null when [segments] have no RPM data.
+         */
+        fun rpmBands(segments: List<Segment>, rpmLimit: Float = RpmLimit.UNSET): LongArray? {
+            val out = LongArray(RPM_BANDS.size + 1)
+            var any = false
+            for (s in segments) {
+                val t = s.data.obd?.takeIf { it.size == s.data.profile.size } ?: continue
+                for (i in 0 until t.size) {
+                    val r = t.rpm[i]
+                    if (r.isNaN() || r < ObdFuel.ENGINE_ON_RPM || !(t.rpmMax[i].isNaN() || t.rpmMax[i] <= rpmLimit) || t.covered[i] <= 0) continue
+                    out[RPM_BANDS.indexOfFirst { r < it }.let { if (it < 0) RPM_BANDS.size else it }] += t.covered[i].toLong()
+                    any = true
+                }
+            }
+            return if (any) out else null
+        }
+
         /**
          * The figures of [segments]. A window that holds an RPM reading above [rpmLimit] (stored by an
          * older version) has no RPM: its peak is an adapter error and its mean includes it.

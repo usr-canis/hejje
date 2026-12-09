@@ -42,7 +42,6 @@ import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
-import com.canis.hejje.domain.Patterns
 import com.canis.hejje.domain.InsightsData
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.Totals
@@ -63,7 +62,14 @@ import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.TripCard
+import com.canis.hejje.domain.StatsCalculator
+import com.canis.hejje.obd.ObdStats
+import com.canis.hejje.obd.RpmLimit
+import com.canis.hejje.ui.components.BandBars
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -77,34 +83,52 @@ data class InsightsState(
     val trips: List<TripWithTags> = emptyList(),
     val settings: SettingsData = SettingsData(),
     val today: LocalDate = LocalDate.now(),
-    val patterns: PatternsData? = null,
+    /** Idle time and time by speed and by RPM, for this week, this month and all time. */
+    val usage: List<Usage> = emptyList(),
 )
 
-/** Regular routes, traffic, when the driving happens and the last six months. */
-data class PatternsData(val routes: List<Patterns.Route>, val traffic: Patterns.Traffic, val habits: Patterns.Habits, val months: Patterns.Months)
-
-/** "Indiranagar, Bengaluru" becomes "Indiranagar". */
-internal fun shortPlace(name: String?): String? = name?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }
+/** Standing still with the engine on, moving time per speed band, and (with the OBD adapter) time per RPM band. */
+data class Usage(val idleMs: Long, val bandsMs: LongArray, val rpmBandsMs: LongArray?)
 
 class InsightsViewModel(container: AppContainer) : ViewModel() {
-    val state: StateFlow<InsightsState> = combine(container.trips.trips, container.settings.data, container.db.zones().observe()) { trips, settings, zones ->
+    /** RPM bands of each trip that has OBD data, worked out from its stored segments once. */
+    private val rpm = MutableStateFlow<Map<Long, LongArray>>(emptyMap())
+
+    init {
+        viewModelScope.launch(Dispatchers.Default) {
+            combine(container.trips.trips, container.settings.data) { trips, settings -> trips to settings.maxRpm }.collect { (trips, maxRpm) ->
+                val done = rpm.value
+                val add = HashMap<Long, LongArray>()
+                for (t in trips) {
+                    if (t.trip.id in done || (t.trip.obdShare ?: 0.0) <= 0.0) continue
+                    ObdStats.rpmBands(container.trips.segments(t.trip.id), RpmLimit.of(maxRpm))?.let { add[t.trip.id] = it }
+                }
+                if (add.isNotEmpty()) rpm.value = done + add
+            }
+        }
+    }
+
+    val state: StateFlow<InsightsState> = combine(container.trips.trips, container.settings.data, container.db.zones().observe(), rpm) { trips, settings, zones, rpmBands ->
         val places = zones.map { it.toPlace() }
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val summaries = trips.map { t ->
             TripSummary(t.trip.id, t.trip.startTime, t.trip.endTime, t.trip.distanceM, t.trip.movingMs, t.trip.maxSpeed,
                 Places.placeAt(t.trip.endLat, t.trip.endLon, places)?.name ?: t.trip.endPlace, t.tags.map { it.name },
-                t.trip.circuity, t.trip.twistiness,
-                idleMs = t.trip.idleMs, bandsMs = t.trip.bands.split(',').mapNotNull { it.trim().toLongOrNull() }, nightShare = t.trip.nightShare,
-                startLat = t.trip.startLat, startLon = t.trip.startLon, endLat = t.trip.endLat, endLon = t.trip.endLon,
-                startPlace = Places.placeAt(t.trip.startLat, t.trip.startLon, places)?.name ?: t.trip.startPlace)
+                t.trip.circuity, t.trip.twistiness)
+        }
+        val monday = Insights.weekStart(today)
+        fun usage(from: LocalDate?): Usage {
+            val list = if (from == null) trips else trips.filter { Insights.dayOf(it.trip.startTime, zone) >= from }
+            val bands = LongArray(StatsCalculator.BANDS_KMH.size + 1)
+            list.forEach { t -> t.trip.bands.split(',').forEachIndexed { i, v -> if (i < bands.size) bands[i] += v.trim().toLongOrNull() ?: 0L } }
+            val rpms = list.mapNotNull { rpmBands[it.trip.id] }
+            val rpmSum = if (rpms.isEmpty()) null else LongArray(ObdStats.RPM_BANDS.size + 1) { i -> rpms.sumOf { it[i] } }
+            return Usage(list.sumOf { it.trip.idleMs }, bands, rpmSum)
         }
         InsightsState(
             false, if (trips.isEmpty()) null else Insights.compute(summaries, today, zone), trips, settings, today,
-            if (trips.isEmpty()) null else PatternsData(
-                Patterns.routes(summaries, today, zone), Patterns.traffic(summaries, today, zone),
-                Patterns.habits(summaries, today, zone), Patterns.months(summaries, today, zone),
-            ),
+            listOf(usage(monday), usage(today.withDayOfMonth(1)), usage(null)),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 }
@@ -167,11 +191,20 @@ fun InsightsScreen(onTrip: (Long) -> Unit, onStretch: () -> Unit = {}) {
                     }
                 }
             }
-            state.patterns?.let { p ->
-                if (p.routes.isNotEmpty()) item(key = "routes") { RoutesSection(p.routes, f, onTrip, Modifier.padding(horizontal = ScreenPadding)) }
-                item(key = "traffic") { TrafficSection(p.traffic, f, Modifier.padding(horizontal = ScreenPadding)) }
-                if (p.habits.trips > 0) item(key = "habits") { HabitsSection(p.habits, f, Modifier.padding(horizontal = ScreenPadding)) }
-                item(key = "months") { MonthsSection(p.months, f, Modifier.padding(horizontal = ScreenPadding)) }
+            state.usage.getOrNull(period)?.let { u ->
+                item(key = "usage") {
+                    Column(Modifier.padding(horizontal = ScreenPadding)) {
+                        // Follows the This week / This month / All time choice at the top.
+                        SectionTitle(stringResource(listOf(R.string.this_week, R.string.this_month, R.string.all_time)[period]))
+                        StatRow { StatTile(stringResource(R.string.stat_idle), f.duration(u.idleMs), Modifier.weight(1f)) }
+                        SectionTitle(stringResource(R.string.detail_speed_bands))
+                        BandBars(u.bandsMs.toList(), f)
+                        if (u.rpmBandsMs != null && u.rpmBandsMs.sum() > 0) {
+                            SectionTitle(stringResource(R.string.insights_rpm_bands))
+                            BandBars(u.rpmBandsMs.toList(), f, label = { rpmBand(it) })
+                        }
+                    }
+                }
             }
             item(key = "stretch") {
                 Column(Modifier.padding(horizontal = ScreenPadding)) {
@@ -283,6 +316,16 @@ private fun TotalsCard(t: Totals, previous: Totals?, f: Formatter, modifier: Mod
                 Modifier.weight(1f), MaterialTheme.typography.titleMedium,
             )
         }
+    }
+}
+
+/** RPM band label such as "1,000–2,000 rpm". */
+private fun rpmBand(i: Int): String {
+    val l = ObdStats.RPM_BANDS
+    return when (i) {
+        0 -> "0–%,d rpm".format(l[0])
+        l.size -> "%,d+ rpm".format(l.last())
+        else -> "%,d–%,d rpm".format(l[i - 1], l[i])
     }
 }
 

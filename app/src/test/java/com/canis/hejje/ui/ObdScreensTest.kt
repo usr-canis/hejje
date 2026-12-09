@@ -125,6 +125,15 @@ class ObdScreensTest {
         shot("obd-detail-2")
     }
 
+    @Test fun insights_showIdleTimeAndTimeBySpeedAndRpm() {
+        await("This week")
+        rule.onNodeWithText("Insights").performClick()
+        await("Driving calendar")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("4,000+ rpm"))
+        await("4,000+ rpm")
+        shot("obd-insights")
+    }
+
     @Test fun settings_showsTheAdapter() {
         await("This week")
         rule.onNodeWithText("Settings").performClick()

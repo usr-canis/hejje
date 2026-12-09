@@ -17,16 +17,6 @@ data class TripSummary(
     val tags: List<String> = emptyList(),
     val circuity: Double? = null,
     val twistiness: Double? = null,
-    /** Standing still while driving (not parked). */
-    val idleMs: Long = 0,
-    /** Moving time per speed band (StatsCalculator.BANDS_KMH), slowest first. */
-    val bandsMs: List<Long> = emptyList(),
-    val nightShare: Float = 0f,
-    val startLat: Double = 0.0,
-    val startLon: Double = 0.0,
-    val endLat: Double = 0.0,
-    val endLon: Double = 0.0,
-    val startPlace: String? = null,
 )
 
 data class Totals(val trips: Int = 0, val distanceM: Double = 0.0, val movingMs: Long = 0, val durationMs: Long = 0)

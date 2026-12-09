@@ -119,9 +119,9 @@ fun SpeedChart(
     }
 }
 
-/** Time spent in each speed band, as rounded bars in accent shades. */
+/** Time spent in each speed band (or other bands, with their own [label]), as rounded bars in accent shades. */
 @Composable
-fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Modifier) {
+fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Modifier, label: (Int) -> String = { "${formatter.band(it)} ${formatter.speedUnit}" }) {
     val palette = LocalPalette.current
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
     val total = bandsMs.sum().coerceAtLeast(1)
@@ -129,7 +129,7 @@ fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Mod
         bandsMs.forEachIndexed { i, ms ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${formatter.band(i)} ${formatter.speedUnit}", Modifier.width(112.dp),
+                    label(i), Modifier.width(112.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 )
                 val share = ms.toFloat() / total
