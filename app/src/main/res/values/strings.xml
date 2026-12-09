@@ -315,6 +315,31 @@
     <string name="insights_longest_streak">Longest streak</string>
     <string name="insights_places">Most frequent places</string>
     <string name="insights_tags">By tag</string>
+    <string name="insights_routes">Your regular routes</string>
+    <string name="insights_route_somewhere">Somewhere</string>
+    <string name="insights_route_usually">usually %s</string>
+    <string name="insights_route_range">Quickest %1$s · slowest %2$s</string>
+    <string name="insights_route_leave">Leave around %1$s: about %2$s. Around %3$s: about %4$s.</string>
+    <string name="insights_traffic">Traffic</string>
+    <string name="insights_still">Standing still this month</string>
+    <string name="insights_still_share">Of your time on the road</string>
+    <string name="insights_slow">Slower than %1$s %2$s this month</string>
+    <string name="insights_vs_last_month">Standing still vs last month</string>
+    <string name="insights_about_same">About the same</string>
+    <string name="insights_hours">On your regular routes, setting off at %1$s takes about %2$d%% longer than at %3$s.</string>
+    <string name="insights_when">When you drive</string>
+    <string name="insights_night">At night</string>
+    <string name="insights_rush">In rush hours</string>
+    <string name="insights_typical">Typical trip</string>
+    <string name="insights_short_hops">Trips under %s</string>
+    <string name="insights_of_trips">%1$d of %2$d trips</string>
+    <string name="insights_lookback">Routes, the busiest hours and these shares use the last 4 months. Rush hours: weekdays 8–10 and 17–20.</string>
+    <string name="insights_months">Last 6 months</string>
+    <string name="insights_m_distance">Distance</string>
+    <string name="insights_m_trips">Trips</string>
+    <string name="insights_m_road">Time on the road</string>
+    <string name="insights_m_still">Standing still</string>
+    <string name="insights_change">%s%% vs same days last month</string>
 
     <!-- Settings -->
     <string name="settings_recording">Recording</string>

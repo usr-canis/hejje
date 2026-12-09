@@ -264,6 +264,9 @@ class ScreensTest {
     @Test fun stretch_comparesEveryDriveBetweenTwoPoints() {
         await("This week")
         rule.onNodeWithText("Insights").performClick()
+        await("Driving calendar")
+        // The stretch entry sits below the calendar and the driving patterns.
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Pick two points", substring = true))
         await("Pick two points")
         rule.onNodeWithText("Pick two points", substring = true).performClick()
         await("Tap where the stretch starts")

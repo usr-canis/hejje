@@ -42,6 +42,7 @@ import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
+import com.canis.hejje.domain.Patterns
 import com.canis.hejje.domain.InsightsData
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.Totals
@@ -76,7 +77,14 @@ data class InsightsState(
     val trips: List<TripWithTags> = emptyList(),
     val settings: SettingsData = SettingsData(),
     val today: LocalDate = LocalDate.now(),
+    val patterns: PatternsData? = null,
 )
+
+/** Regular routes, traffic, when the driving happens and the last six months. */
+data class PatternsData(val routes: List<Patterns.Route>, val traffic: Patterns.Traffic, val habits: Patterns.Habits, val months: Patterns.Months)
+
+/** "Indiranagar, Bengaluru" becomes "Indiranagar". */
+internal fun shortPlace(name: String?): String? = name?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }
 
 class InsightsViewModel(container: AppContainer) : ViewModel() {
     val state: StateFlow<InsightsState> = combine(container.trips.trips, container.settings.data, container.db.zones().observe()) { trips, settings, zones ->
@@ -86,9 +94,18 @@ class InsightsViewModel(container: AppContainer) : ViewModel() {
         val summaries = trips.map { t ->
             TripSummary(t.trip.id, t.trip.startTime, t.trip.endTime, t.trip.distanceM, t.trip.movingMs, t.trip.maxSpeed,
                 Places.placeAt(t.trip.endLat, t.trip.endLon, places)?.name ?: t.trip.endPlace, t.tags.map { it.name },
-                t.trip.circuity, t.trip.twistiness)
+                t.trip.circuity, t.trip.twistiness,
+                idleMs = t.trip.idleMs, bandsMs = t.trip.bands.split(',').mapNotNull { it.trim().toLongOrNull() }, nightShare = t.trip.nightShare,
+                startLat = t.trip.startLat, startLon = t.trip.startLon, endLat = t.trip.endLat, endLon = t.trip.endLon,
+                startPlace = Places.placeAt(t.trip.startLat, t.trip.startLon, places)?.name ?: t.trip.startPlace)
         }
-        InsightsState(false, if (trips.isEmpty()) null else Insights.compute(summaries, today, zone), trips, settings, today)
+        InsightsState(
+            false, if (trips.isEmpty()) null else Insights.compute(summaries, today, zone), trips, settings, today,
+            if (trips.isEmpty()) null else PatternsData(
+                Patterns.routes(summaries, today, zone), Patterns.traffic(summaries, today, zone),
+                Patterns.habits(summaries, today, zone), Patterns.months(summaries, today, zone),
+            ),
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 }
 
@@ -149,6 +166,12 @@ fun InsightsScreen(onTrip: (Long) -> Unit, onStretch: () -> Unit = {}) {
                         dayTrips.forEach { t -> TripCard(t, f, Modifier.padding(top = 10.dp)) { onTrip(t.trip.id) } }
                     }
                 }
+            }
+            state.patterns?.let { p ->
+                if (p.routes.isNotEmpty()) item(key = "routes") { RoutesSection(p.routes, f, onTrip, Modifier.padding(horizontal = ScreenPadding)) }
+                item(key = "traffic") { TrafficSection(p.traffic, f, Modifier.padding(horizontal = ScreenPadding)) }
+                if (p.habits.trips > 0) item(key = "habits") { HabitsSection(p.habits, f, Modifier.padding(horizontal = ScreenPadding)) }
+                item(key = "months") { MonthsSection(p.months, f, Modifier.padding(horizontal = ScreenPadding)) }
             }
             item(key = "stretch") {
                 Column(Modifier.padding(horizontal = ScreenPadding)) {
