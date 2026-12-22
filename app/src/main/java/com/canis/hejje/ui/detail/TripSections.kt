@@ -98,10 +98,8 @@ internal fun TimeSection(s: TripStats, f: Formatter, timeline: @Composable () ->
 
 /** The speed chart, then time spent in each speed band. */
 @Composable
-internal fun SpeedSection(s: TripStats, f: Formatter, figures: @Composable () -> Unit = {}, chart: @Composable () -> Unit = {}) {
+internal fun SpeedSection(s: TripStats, f: Formatter, chart: @Composable () -> Unit = {}) {
     InfoTitle(stringResource(R.string.detail_speed), stringResource(R.string.cruising_note))
-    figures()
-    Spacer(Modifier.height(8.dp))
     chart()
     Text(stringResource(R.string.detail_speed_bands), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
     BandBars(s.bandsMs.toList(), f, label = { "${f.band(it, s.kind)} ${f.speedUnit}" })

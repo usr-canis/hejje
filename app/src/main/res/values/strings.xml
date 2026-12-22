@@ -516,7 +516,6 @@
     <string name="map_shrink">Shrink map</string>
     <string name="sheet_more">Show more of the trip</string>
     <string name="sheet_less">Show more of the map</string>
-    <string name="detail_tags_note">Tags and note</string>
     <string name="way_earlier">Earlier</string>
     <string name="way_later">Later</string>
     <string name="sky_sunrise">Sunrise %1$s</string>

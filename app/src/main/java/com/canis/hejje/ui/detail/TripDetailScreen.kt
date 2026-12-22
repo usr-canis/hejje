@@ -452,6 +452,12 @@ fun TripDetailScreen(
                         StatTile(stringResource(R.string.stat_total_time), f.duration(countUp(trip.totalMs.toFloat()).toLong()), Modifier.weight(1f), small)
                         StatTile(stringResource(R.string.stat_moving), f.duration(countUp(trip.movingMs.toFloat()).toLong()), Modifier.weight(1f), small)
                     }
+                    StatRow {
+                        val small = MaterialTheme.typography.titleMedium
+                        StatTile(labelAvg, f.speed(countUp(trip.avgMovingSpeed)), Modifier.weight(1f), small)
+                        StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f), small)
+                        StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f), small)
+                    }
                     // Started by motion: the first part isn't in the figures above, and the page says so.
                     state.startGap?.let { gap ->
                         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
@@ -466,6 +472,42 @@ fun TripDetailScreen(
                 }
                 // The car's figures, only with OBD on and for trips the adapter saw.
                 val obdStats = if (state.settings.obdEnabled && !trip.passenger) state.obd else null
+                item(key = "tags") {
+                    FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.allTags.forEach { tag ->
+                            val on = item.tags.any { it.id == tag.id }
+                            FilterChip(
+                                selected = on, onClick = { haptics.tick(); vm.setTag(tag.name, !on) }, label = { Text(tag.name) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onPrimaryContainer,
+                                ),
+                            )
+                        }
+                        FilterChip(
+                            selected = false, onClick = { newTag = true }, label = { Text(stringResource(R.string.detail_new_tag)) },
+                            leadingIcon = { Icon(HejjeIcons.Plus, null, Modifier.size(16.dp)) },
+                        )
+                    }
+                }
+                item(key = "note") {
+                    var note by rememberSaveable(trip.id) { mutableStateOf(trip.note) }
+                    LaunchedEffect(note) {
+                        if (note != trip.note) {
+                            delay(600)
+                            vm.setNote(note)
+                        }
+                    }
+                    // Leaving the trip (or scrolling the note away) before the pause above: save now.
+                    val typed by rememberUpdatedState(note)
+                    val saved by rememberUpdatedState(trip.note)
+                    DisposableEffect(trip.id) {
+                        onDispose { if (typed != saved) vm.setNote(typed) }
+                    }
+                    OutlinedTextField(
+                        value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        placeholder = { Text(stringResource(R.string.detail_note_hint)) }, minLines = 1, maxLines = 6,
+                    )
+                }
                 val stats = state.stats
                 if (stats != null) {
                     val chart = state.chart
@@ -490,14 +532,7 @@ fun TripDetailScreen(
                         }
                     }
                     item(key = "speed") {
-                        SpeedSection(stats, f, figures = {
-                            StatRow {
-                            val small = MaterialTheme.typography.titleMedium
-                            StatTile(labelAvg, f.speed(countUp(trip.avgMovingSpeed)), Modifier.weight(1f), small)
-                            StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f), small)
-                            StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f), small)
-                        }
-                        }) {
+                        SpeedSection(stats, f) {
                             SpeedChart(
                                 chart.speeds, selected, onSelect = pick, formatter = f,
                                 description = stringResource(R.string.detail_chart_description, f.speed(trip.avgMovingSpeed), f.speed(trip.maxSpeed)),
@@ -574,44 +609,6 @@ fun TripDetailScreen(
                             }
                         }
                     }
-                }
-                // Yours to add, so after everything the trip says itself.
-                item(key = "tags") {
-                    SectionTitle(stringResource(R.string.detail_tags_note))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.allTags.forEach { tag ->
-                            val on = item.tags.any { it.id == tag.id }
-                            FilterChip(
-                                selected = on, onClick = { haptics.tick(); vm.setTag(tag.name, !on) }, label = { Text(tag.name) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onPrimaryContainer,
-                                ),
-                            )
-                        }
-                        FilterChip(
-                            selected = false, onClick = { newTag = true }, label = { Text(stringResource(R.string.detail_new_tag)) },
-                            leadingIcon = { Icon(HejjeIcons.Plus, null, Modifier.size(16.dp)) },
-                        )
-                    }
-                }
-                item(key = "note") {
-                    var note by rememberSaveable(trip.id) { mutableStateOf(trip.note) }
-                    LaunchedEffect(note) {
-                        if (note != trip.note) {
-                            delay(600)
-                            vm.setNote(note)
-                        }
-                    }
-                    // Leaving the trip (or scrolling the note away) before the pause above: save now.
-                    val typed by rememberUpdatedState(note)
-                    val saved by rememberUpdatedState(trip.note)
-                    DisposableEffect(trip.id) {
-                        onDispose { if (typed != saved) vm.setNote(typed) }
-                    }
-                    OutlinedTextField(
-                        value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                        placeholder = { Text(stringResource(R.string.detail_note_hint)) }, minLines = 1, maxLines = 6,
-                    )
                 }
             }
             }
