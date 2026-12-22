@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: release
@@ -24,6 +25,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.name }}
+      tag: ${{ steps.version.outputs.tag }}
+      is_prerelease: ${{ steps.version.outputs.prerelease != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,23 +62,80 @@ jobs:
             echo "::error::Signing is not set up yet. Follow 'One-time setup: signing key' in the README."; exit 1
           fi
 
-      - uses: actions/setup-java@v4
+      - name: Ensure tool cache exists
+        run: mkdir -p "${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}"
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
+      - name: Cache Android SDK (Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: actions/cache@v4
+        with:
+          path: ~/android-sdk
+          key: ${{ runner.os }}-android-sdk-37-17093898
+      - name: Ensure Android SDK is installed
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
+            echo "Using existing ANDROID_HOME=$ANDROID_HOME"
+            exit 0
+          fi
+          if [ -d "/usr/local/lib/android/sdk" ]; then
+            SDK="/usr/local/lib/android/sdk"
+          else
+            SDK="$HOME/android-sdk"
+            mkdir -p "$SDK/cmdline-tools"
+            if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+              curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip -o /tmp/cmdline-tools.zip
+              rm -rf /tmp/cmdline-tools-unpack && mkdir -p /tmp/cmdline-tools-unpack
+              if command -v unzip >/dev/null 2>&1; then
+                unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-unpack
+              else
+                python3 -c "import zipfile; zipfile.ZipFile('/tmp/cmdline-tools.zip').extractall('/tmp/cmdline-tools-unpack')"
+              fi
+              rm -rf "$SDK/cmdline-tools/latest"
+              mv /tmp/cmdline-tools-unpack/cmdline-tools "$SDK/cmdline-tools/latest"
+              chmod +x "$SDK/cmdline-tools/latest/bin/"*
+              rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools-unpack
+            fi
+            if [ ! -d "$SDK/platforms/android-37" ] || [ ! -d "$SDK/platform-tools" ]; then
+              (yes || true) | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null
+              "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platform-tools" "platforms;android-37"
+            fi
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: ${{ github.server_url != 'https://github.com' }}
 
       - name: Unit tests and lint
         run: ./gradlew testDebugUnitTest lintDebug
 
       # A failing test's full error, to download from the run's page (kept a week).
       - name: Keep the test results when a test fails
-        if: failure()
+        if: failure() && github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
         with:
           name: test-results
           path: app/build/test-results/testDebugUnitTest/
           retention-days: 7
+      - name: Keep the test results when a test fails (Forgejo)
+        if: failure() && github.server_url != 'https://github.com'
+        run: |
+          echo "::warning::Test failed on Forgejo. Check the unit test output above."
+          ls -la app/build/test-results/testDebugUnitTest/ 2>/dev/null || true
 
       - name: Build the signed release APK and Play bundle
         env:
@@ -105,14 +167,26 @@ jobs:
           # Play limits "What's new" to 500 characters.
           mkdir -p play-notes && head -c 500 notes.md > play-notes/whatsnew-en-US
 
-      - name: Publish the GitHub Release
+      - name: Publish the Release (APK + AAB)
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.name }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PRE: ${{ steps.version.outputs.prerelease }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
-          gh release create "${{ steps.version.outputs.tag }}" "hejje-${{ steps.version.outputs.name }}.apk" "hejje-${{ steps.version.outputs.name }}.aab" \
-            --title "Hejje Guruthu ${{ steps.version.outputs.name }}" \
-            --notes-file notes.md \
-            --target "${{ github.sha }}" ${{ steps.version.outputs.prerelease }}
+          HOST="$(echo "$SERVER_URL" | sed -E 's#^https?://([^/]+).*#\1#')"
+          REGISTRY="$( [ "$HOST" = "github.com" ] && echo "ghcr.io" || echo "$HOST" )"
+          OWNER="$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
+          {
+            echo ""
+            echo "### Homelab server Docker image"
+            echo "- Pull: \`docker pull ${REGISTRY}/${OWNER}/hejje-server:${VERSION}\`"
+            echo "- Offline file: \`hejje-server-${VERSION}.tar.gz\` (attached below)"
+          } >> notes.md
+          IS_PRE="$([ -n "$PRE" ] && echo true || echo false)"
+          bash .github/scripts/publish-release.sh "$TAG" "Hejje Guruthu ${VERSION}" notes.md "$IS_PRE" "hejje-${VERSION}.apk" "hejje-${VERSION}.aab"
 
       # Sends the bundle to the Play Store's internal testing track. Labelled test releases
       # (1.2.0-auto) stay on GitHub only. Skipped, not failed, until the Play key is set up:
@@ -147,8 +221,22 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.name }}
           TAG: ${{ steps.version.outputs.tag }}
+          SERVER_URL: ${{ github.server_url }}
         run: |
-          printf '[Download Hejje Guruthu %s APK](https://github.com/%s/releases/download/%s/hejje-%s.apk)\n\n' \
-            "$VERSION" "$GITHUB_REPOSITORY" "$TAG" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
-          printf '[Play Store bundle (.aab)](https://github.com/%s/releases/download/%s/hejje-%s.aab)\n' \
-            "$GITHUB_REPOSITORY" "$TAG" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          printf '[Download Hejje Guruthu %s APK](%s/%s/releases/download/%s/hejje-%s.apk)\n\n' \
+            "$VERSION" "$SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          printf '[Play Store bundle (.aab)](%s/%s/releases/download/%s/hejje-%s.aab)\n' \
+            "$SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  server-image:
+    needs: release
+    uses: ./.github/workflows/docker-server.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release.outputs.version }}
+      prerelease: ${{ needs.release.outputs.is_prerelease == 'true' }}
+      push: true
+      release_tag: ${{ needs.release.outputs.tag }}
+    permissions:
+      contents: write
+      packages: write

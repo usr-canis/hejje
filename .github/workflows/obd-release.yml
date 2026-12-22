@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: obd-release
@@ -24,6 +25,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.name }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,11 +58,63 @@ jobs:
             echo "::error::Signing is not set up yet. Follow 'One-time setup: signing key' in the README."; exit 1
           fi
 
-      - uses: actions/setup-java@v4
+      - name: Ensure tool cache exists
+        run: mkdir -p "${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}"
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
+      - name: Cache Android SDK (Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: actions/cache@v4
+        with:
+          path: ~/android-sdk
+          key: ${{ runner.os }}-android-sdk-37-17093898
+      - name: Ensure Android SDK is installed
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
+            echo "Using existing ANDROID_HOME=$ANDROID_HOME"
+            exit 0
+          fi
+          if [ -d "/usr/local/lib/android/sdk" ]; then
+            SDK="/usr/local/lib/android/sdk"
+          else
+            SDK="$HOME/android-sdk"
+            mkdir -p "$SDK/cmdline-tools"
+            if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+              curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip -o /tmp/cmdline-tools.zip
+              rm -rf /tmp/cmdline-tools-unpack && mkdir -p /tmp/cmdline-tools-unpack
+              if command -v unzip >/dev/null 2>&1; then
+                unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-unpack
+              else
+                python3 -c "import zipfile; zipfile.ZipFile('/tmp/cmdline-tools.zip').extractall('/tmp/cmdline-tools-unpack')"
+              fi
+              rm -rf "$SDK/cmdline-tools/latest"
+              mv /tmp/cmdline-tools-unpack/cmdline-tools "$SDK/cmdline-tools/latest"
+              chmod +x "$SDK/cmdline-tools/latest/bin/"*
+              rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools-unpack
+            fi
+            if [ ! -d "$SDK/platforms/android-37" ] || [ ! -d "$SDK/platform-tools" ]; then
+              (yes || true) | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null
+              "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platform-tools" "platforms;android-37"
+            fi
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: ${{ github.server_url != 'https://github.com' }}
 
       - name: Unit tests and lint
         run: ./gradlew testDebugUnitTest lintDebug
@@ -94,19 +150,43 @@ jobs:
           } > notes.md
           cat notes.md
 
-      - name: Publish the GitHub pre-release
+      - name: Publish the pre-release (OBD APK)
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.name }}
+          TAG: ${{ steps.version.outputs.tag }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
-          gh release create "${{ steps.version.outputs.tag }}" "hejje-obd-${{ steps.version.outputs.name }}.apk" \
-            --title "Hejje OBD ${{ steps.version.outputs.name }}" \
-            --notes-file notes.md \
-            --target "${{ github.sha }}" --prerelease
+          HOST="$(echo "$SERVER_URL" | sed -E 's#^https?://([^/]+).*#\1#')"
+          REGISTRY="$( [ "$HOST" = "github.com" ] && echo "ghcr.io" || echo "$HOST" )"
+          OWNER="$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
+          {
+            echo ""
+            echo "### Homelab server Docker image"
+            echo "- Pull: \`docker pull ${REGISTRY}/${OWNER}/hejje-server:${VERSION}\`"
+            echo "- Offline file: \`hejje-server-${VERSION}.tar.gz\` (attached below)"
+          } >> notes.md
+          bash .github/scripts/publish-release.sh "$TAG" "Hejje OBD ${VERSION}" notes.md true "hejje-obd-${VERSION}.apk"
 
       - name: Show the direct APK download
         env:
           VERSION: ${{ steps.version.outputs.name }}
           TAG: ${{ steps.version.outputs.tag }}
+          SERVER_URL: ${{ github.server_url }}
         run: |
-          printf '[Download Hejje OBD %s APK](https://github.com/%s/releases/download/%s/hejje-obd-%s.apk)\n' \
-            "$VERSION" "$GITHUB_REPOSITORY" "$TAG" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          printf '[Download Hejje OBD %s APK](%s/%s/releases/download/%s/hejje-obd-%s.apk)\n' \
+            "$VERSION" "$SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  server-image:
+    needs: release
+    uses: ./.github/workflows/docker-server.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release.outputs.version }}
+      prerelease: true
+      push: true
+      release_tag: ${{ needs.release.outputs.tag }}
+    permissions:
+      contents: write
+      packages: write

@@ -1,6 +1,6 @@
 name: CI
 
-# Every push and pull request: build, run the unit tests and lint.
+# Every push and pull request: build the Android APK + run tests & lint, AND test & build the server Docker image together.
 on:
   workflow_dispatch:
   push:
@@ -12,32 +12,103 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
+  packages: write
 
 jobs:
   build:
+    name: Android app (APK, tests, lint)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Ensure tool cache exists
+        run: mkdir -p "${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}"
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
+      - name: Cache Android SDK (Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: actions/cache@v4
+        with:
+          path: ~/android-sdk
+          key: ${{ runner.os }}-android-sdk-37-17093898
+      - name: Ensure Android SDK is installed
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
+            echo "Using existing ANDROID_HOME=$ANDROID_HOME"
+            exit 0
+          fi
+          if [ -d "/usr/local/lib/android/sdk" ]; then
+            SDK="/usr/local/lib/android/sdk"
+          else
+            SDK="$HOME/android-sdk"
+            mkdir -p "$SDK/cmdline-tools"
+            if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+              curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip -o /tmp/cmdline-tools.zip
+              rm -rf /tmp/cmdline-tools-unpack && mkdir -p /tmp/cmdline-tools-unpack
+              if command -v unzip >/dev/null 2>&1; then
+                unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-unpack
+              else
+                python3 -c "import zipfile; zipfile.ZipFile('/tmp/cmdline-tools.zip').extractall('/tmp/cmdline-tools-unpack')"
+              fi
+              rm -rf "$SDK/cmdline-tools/latest"
+              mv /tmp/cmdline-tools-unpack/cmdline-tools "$SDK/cmdline-tools/latest"
+              chmod +x "$SDK/cmdline-tools/latest/bin/"*
+              rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools-unpack
+            fi
+            if [ ! -d "$SDK/platforms/android-37" ] || [ ! -d "$SDK/platform-tools" ]; then
+              (yes || true) | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null
+              "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platform-tools" "platforms;android-37"
+            fi
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: ${{ github.server_url != 'https://github.com' }}
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
       - name: Upload installable APK
+        if: github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
         with:
           name: hejje-debug-${{ github.run_number }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Upload installable APK (Forgejo)
+        if: github.server_url != 'https://github.com'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          TAG="ci-${GITHUB_RUN_NUMBER}"
+          HOST="$(echo "$SERVER_URL" | sed -E 's#^https?://([^/]+).*#\1#')"
+          REGISTRY="$( [ "$HOST" = "github.com" ] && echo "ghcr.io" || echo "$HOST" )"
+          OWNER="$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
+          cp app/build/outputs/apk/debug/app-debug.apk "hejje-debug-${GITHUB_RUN_NUMBER}.apk"
+          printf 'CI build #%s from `%s`.\n\n- **Android APK:** `hejje-debug-%s.apk`\n- **Server Docker image:** `docker pull %s/%s/hejje-server:%s`\n' \
+            "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA::7}" "${GITHUB_RUN_NUMBER}" "$REGISTRY" "$OWNER" "$TAG" > "$RUNNER_TEMP/ci-notes.md"
+          bash .github/scripts/publish-release.sh "$TAG" "CI Build #${GITHUB_RUN_NUMBER}" "$RUNNER_TEMP/ci-notes.md" true "hejje-debug-${GITHUB_RUN_NUMBER}.apk"
+          printf 'Download APK: %s/%s/releases/download/%s/hejje-debug-%s.apk\n' "$SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_RUN_NUMBER" >> "$GITHUB_STEP_SUMMARY"
       - name: Unit tests and lint
         run: ./gradlew testDebugUnitTest lintDebug --stacktrace
       - name: Upload reports if something failed
-        if: failure()
+        if: failure() && github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
         with:
           name: reports
@@ -45,3 +116,85 @@ jobs:
             app/build/reports
             app/build/test-results
           retention-days: 7
+      - name: Upload reports if something failed (Forgejo)
+        if: failure() && github.server_url != 'https://github.com'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ci-${GITHUB_RUN_NUMBER}"
+          if [ -d app/build/reports ] || [ -d app/build/test-results ]; then
+            tar -czf "ci-reports-${GITHUB_RUN_NUMBER}.tar.gz" app/build/reports app/build/test-results 2>/dev/null || true
+            if [ -f "ci-reports-${GITHUB_RUN_NUMBER}.tar.gz" ]; then
+              printf 'CI reports from `%s` (run #%s).\n' "${GITHUB_SHA::7}" "${GITHUB_RUN_NUMBER}" > "$RUNNER_TEMP/ci-notes.md"
+              bash .github/scripts/publish-release.sh "$TAG" "CI Build #${GITHUB_RUN_NUMBER}" "$RUNNER_TEMP/ci-notes.md" true "ci-reports-${GITHUB_RUN_NUMBER}.tar.gz" || true
+            fi
+          fi
+
+  server:
+    name: Homelab server (tests & Docker image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run server unit tests
+        run: python3 -m unittest discover -s server -p 'test_*.py' -v
+      - name: Build and push Docker image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_TOKEN: ${{ secrets.PACKAGE_TOKEN }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REGISTERY_TOKEN: ${{ secrets.REGISTERY_TOKEN }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+        run: |
+          if ! command -v docker >/dev/null 2>&1; then
+            echo "::warning::Docker CLI is not installed on this runner; skipping image build."
+            exit 0
+          fi
+          if ! docker info >/tmp/docker-info.log 2>&1; then
+            echo "::error::Docker daemon is not reachable (DOCKER_HOST=${DOCKER_HOST:-<default socket>}). Output:"
+            cat /tmp/docker-info.log || true
+            rm -f /tmp/docker-info.log
+            exit 1
+          fi
+          rm -f /tmp/docker-info.log
+          HOST="$(echo "$SERVER_URL" | sed -E 's#^https?://([^/]+).*#\1#')"
+          REGISTRY="$( [ "$HOST" = "github.com" ] && echo "ghcr.io" || echo "$HOST" )"
+          OWNER="$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
+          TAG="ci-${GITHUB_RUN_NUMBER}"
+          IMAGE="${REGISTRY}/${OWNER}/hejje-server"
+          docker build \
+            --label "org.opencontainers.image.title=Hejje Homelab Server" \
+            --label "org.opencontainers.image.description=Self-hosted multi-device sync server and web dashboard for Hejje Guruthu" \
+            --label "org.opencontainers.image.version=${TAG}" \
+            --label "org.opencontainers.image.source=${SERVER_URL}/${GITHUB_REPOSITORY}" \
+            -t "${IMAGE}:${TAG}" \
+            ./server
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "Pull request build: skipping container registry push."
+            exit 0
+          fi
+          if [ "$SERVER_URL" = "https://github.com" ]; then
+            AUTH_TOKEN="$GH_TOKEN"
+          else
+            AUTH_TOKEN="${PACKAGE_TOKEN:-${REGISTRY_TOKEN:-${REGISTERY_TOKEN:-$GH_TOKEN}}}"
+          fi
+          if [ -z "$AUTH_TOKEN" ]; then
+            echo "::error::No registry token available (set PACKAGE_TOKEN or REGISTRY_TOKEN secret)."
+            exit 1
+          fi
+          echo "::add-mask::${AUTH_TOKEN}"
+          echo "$AUTH_TOKEN" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${TAG}"
+          if [ "$BRANCH" = "main" ]; then
+            docker tag "${IMAGE}:${TAG}" "${IMAGE}:latest"
+            docker push "${IMAGE}:latest"
+          fi
+          if [ "$SERVER_URL" != "https://github.com" ]; then
+            printf 'CI build #%s from `%s`.\n\n- **Android APK:** `hejje-debug-%s.apk`\n- **Server Docker image:** `docker pull %s:%s`\n' \
+              "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA::7}" "${GITHUB_RUN_NUMBER}" "$IMAGE" "$TAG" > "$RUNNER_TEMP/ci-server-notes.md"
+            bash .github/scripts/publish-release.sh "$TAG" "CI Build #${GITHUB_RUN_NUMBER}" "$RUNNER_TEMP/ci-server-notes.md" true
+          fi
