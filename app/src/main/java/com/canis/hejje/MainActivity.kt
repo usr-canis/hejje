@@ -1,5 +1,7 @@
 package com.canis.hejje
 
+import com.canis.hejje.ui.map.MapEngine
+import kotlinx.coroutines.delay
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -21,6 +23,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+private const val MAP_WARM_UP_MS = 1_000L
+
 class MainActivity : ComponentActivity() {
     private var openTripId by mutableStateOf<Long?>(null)
     private var openReplay by mutableStateOf(false)
@@ -33,6 +37,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         setContent { HejjeRoot(container, openTripId, openReplay, pip, onTripOpened = { openTripId = null; openReplay = false }) }
+        // Once the first screen has settled, so it is not slowed down itself.
+        lifecycleScope.launch {
+            delay(MAP_WARM_UP_MS)
+            MapEngine.warmUp(this@MainActivity, container)
+        }
         // While a replay video is being made, leaving the app shrinks it to a small floating window,
         // so the video keeps being drawn (Android 12 and later do this by themselves).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lifecycleScope.launch {

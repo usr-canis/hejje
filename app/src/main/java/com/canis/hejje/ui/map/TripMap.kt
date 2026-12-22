@@ -66,6 +66,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.maplibre.android.LibraryLoader
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -165,6 +166,18 @@ object MapEngine {
         HttpRequestUtil.setOkHttpClient(container.http.newBuilder().cache(null).build())
         setCacheSize(context, container.settings.current.tileCacheMb)
         ready = true
+    }
+
+    /**
+     * Loads the map engine before the first map needs it: its library is large, and loading it as the
+     * first trip opened made that one page stutter. Harmless when a map got there first.
+     */
+    suspend fun warmUp(context: Context, container: AppContainer) {
+        if (ready) return
+        runCatching {
+            withContext(Dispatchers.IO) { LibraryLoader.load() }
+            init(context, container)
+        }
     }
 
     fun setCacheSize(context: Context, megabytes: Int) {
