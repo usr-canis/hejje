@@ -58,4 +58,27 @@ class DestinationsTest {
         assertNull(Destinations.pick(Destinations.Wanted(12.2958, 76.6394, null), places, trips, home)) // Mysuru
         assertNull(Destinations.pick(Destinations.Wanted(null, null, "Goa"), places, trips, home))
     }
+
+    @Test fun from_listsOnlyPlacesDrivenToFromHere_mostDrivenFirst() {
+        val mall = 12.9900 to 77.7000
+        val all = trips + listOf(
+            trip(4, home, mall, 10, "HSR Layout, Bengaluru", "Mall"),
+            trip(5, home, office.first + 0.0008 to office.second, 5, "HSR Layout, Bengaluru", "Koramangala, Bengaluru"),
+            trip(6, home, home, 11), // round trip
+        )
+        val r = Destinations.from(home, places, all)
+        // Office twice; then the mall (day 10) before Nandi Hills (day 3). Trip 2 starts at the office: not from here.
+        assertEquals(listOf("Office", "Mall", "Nandi Hills, Chikkaballapur"), r.map { it.name })
+        assertEquals(listOf(2, 1, 1), r.map { it.trips })
+        assertEquals(5L, r[0].last.id) // the last time it was driven
+        assertEquals(listOf("Home"), Destinations.from(office, places, all).map { it.name })
+        assertTrue(Destinations.from(12.3 to 76.6, places, all).isEmpty())
+    }
+
+    @Test fun from_joinsEndsWithTheSameNameNearby() {
+        val a = 12.99 to 77.70
+        val b = 12.995 to 77.70 // 550 m away
+        assertEquals(1, Destinations.from(home, emptyList(), listOf(trip(1, home, a, 1, null, "Mall"), trip(2, home, b, 2, null, "Mall"))).size)
+        assertEquals(2, Destinations.from(home, emptyList(), listOf(trip(1, home, a, 1, null, "Mall"), trip(2, home, b, 2, null, "Park"))).size)
+    }
 }

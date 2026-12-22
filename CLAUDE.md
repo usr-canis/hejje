@@ -1,0 +1,32 @@
+# Hejje: how to work on it
+
+Android app (Kotlin, Jetpack Compose) that records drives, with a map and guidance on Android Auto.
+
+## Starting a drive
+- Drives start on the vehicle's Bluetooth or by hand. Nothing else: no activity detection, no geofences.
+
+## Look
+- One spacing scale: 8, 16, 24 dp inside a card; 28 dp above every section and card on a page. No one-off gaps.
+- Every left and right edge on a page sits on `ScreenPadding`: text, chips, icons (the icon, not its touch area), the map credit.
+- Reuse the shared pieces (`SectionTitle`, `InfoTitle`, `StatTile`) before making new ones.
+
+## Android Auto
+- Nothing is shown twice. The navigation notification appears only while another app is on the car screen, and pops up once per turn.
+- A place is one tap from starting guidance. No buttons that are only for show; at most four in the strip.
+- Text on the cards at least 16 dp, the speed at least 40 dp, in strong contrast by day and night.
+- No RPM on the car screen.
+- One dock at the bottom centre holds speed, road and area, and the drive, in fixed zones (`CarMapOverlay`). It is always there, also while guiding; nothing floats elsewhere. The arrow stays above it, the map credit in the corner under it.
+- Android Auto passes on taps, scrolls, flings and pinches only. There is no two-finger tilt.
+- Movement is continuous: the arrow, the camera and the end of the drive line move together, never in jumps.
+
+## Drawing drives on roads
+- A line changes road only where the roads connect. Never a straight cut across a junction.
+- A road above or below another is a different road; it is reached only by its ramp.
+- Weak GPS means trust the road being driven. Good GPS clearly away from any road means off-road: draw the real path.
+- What the GPS recorded is always kept, so matching can be undone. Bump `RoadSnap.VER` when matching changes.
+
+## Before saying it is done
+- Every matching or guidance fix gets a test that fails without it.
+- Run `./gradlew :app:testDebugUnitTest :app:lintDebug`. Look at the pictures in `app/build/screens` after a change to a screen.
+- Say what was not tried on a real phone or car.
+- Update README, PRIVACY and `docs/play-store.md` when what they describe changes.

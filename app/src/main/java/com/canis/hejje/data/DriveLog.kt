@@ -13,8 +13,7 @@ enum class LogKind {
     RECOVERED, STALE_CLOSED, START_REFUSED, TRIP_SAVED, TRIP_MERGED, TRIP_SHORT, NO_GPS,
     LOCATION_OFF, SENSORS, OBD_CONNECTED, OBD_LOST, OBD_NOT_FOUND, OBD_LEFT_OUT,
     STILL_ENDED, NEVER_MOVED, MOVED_AGAIN,
-    VEHICLE_FOUND, VEHICLE_UNSET, MOTION_DETECTED, MOTION_CONFIRMED, MOTION_DISCARDED, WALK_ENDED,
-    CATCH_UP, START_RETRY_ASKED,
+    VEHICLE_FOUND, VEHICLE_UNSET, CATCH_UP, START_RETRY_ASKED,
 }
 
 /**
@@ -52,9 +51,6 @@ class DriveLog(
         const val SOURCE_CHECK = "check"
         /** You tapped "Start recording" after Android refused to start it by itself. */
         const val SOURCE_RETRY = "retry"
-        const val MOTION_VEHICLE = "vehicle"
-        const val MOTION_BICYCLE = "bicycle"
-        const val MOTION_PARKING = "parking"
         const val MANUAL = "manual"
         const val AUTO = "auto"
     }

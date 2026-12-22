@@ -108,10 +108,9 @@ class CarMapTest {
         idle()
         val t = screen.onGetTemplate() as NavigationTemplate
         val actions = t.actionStrip!!.actions
-        assertEquals(4, actions.size)
+        assertEquals(3, actions.size)
         assertEquals("Style", actions[0].title.toString())
-        assertEquals("Drive again", actions[1].title.toString())
-        assertEquals("3D", actions[3].title.toString())
+        assertEquals("Places", actions[1].title.toString())
         val map = t.mapActionStrip!!.actions
         assertEquals(Action.TYPE_PAN, map[0].type)
         assertEquals(3, map.size) // pan, zoom in, zoom out; "back to the vehicle" only after panning
@@ -119,18 +118,22 @@ class CarMapTest {
         assertNull((CarMapScreen(car(CarAppApiLevels.LEVEL_1)).onGetTemplate() as NavigationTemplate).mapActionStrip)
     }
 
-    @Test fun driveAgain_listsRecentTrips_andGuidanceGivesTurnsAndOffRoute() {
+    @Test fun places_areThoseDrivenToFromHere_andGuidanceGivesTurnsAndOffRoute() {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         val sim = DriveSim(t = System.currentTimeMillis() - 3_600_000L)
         sim.drive(60, 14f).drive(8, 8f, turnPerSec = 11.0).drive(80, 14f).drive(5, 0f, accel = 2f)
         val seg = sim.segment()
         val id = runBlocking { app.container.trips.insertTrip("follow", listOf(seg), "", "Home", "Office", emptyList()) }
 
-        val pick = DriveAgainScreen(car())
-        idle()
-        val list = pick.onGetTemplate() as ListTemplate
-        assertEquals("Recent trips", list.sectionedLists.last().header.toString())
-        assertEquals("Home → Office", (list.sectionedLists.last().itemList.items[0] as androidx.car.app.model.Row).title.toString())
+        val from = seg.data.route.let { it.lat[0] to it.lon[0] }
+        val pick = PlacesScreen(car(), { from })
+        repeat(5) { idle() }
+        val list = (pick.onGetTemplate() as ListTemplate).singleList!!
+        assertEquals(listOf("Office"), list.items.map { (it as androidx.car.app.model.Row).title.toString() })
+        // From somewhere else: nothing to offer.
+        val away = PlacesScreen(car(), { from.first + 0.1 to from.second })
+        repeat(5) { idle() }
+        assertTrue((away.onGetTemplate() as ListTemplate).singleList!!.items.isEmpty())
 
         val scope = MainScope()
         val g = CarGuidance(car(), app.container, scope)
@@ -157,7 +160,7 @@ class CarMapTest {
         scope.cancel()
     }
 
-    @Test fun navigateTo_followsADrivenTrip_postsTheNotification_andTestDrives() {
+    @Test fun navigateTo_followsADrivenTrip_notifiesOnlyBehindAnotherApp_andTestDrives() {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         app.container.notifier.createChannels()
         val sim = DriveSim(t = System.currentTimeMillis() - 3_600_000L)
@@ -172,12 +175,20 @@ class CarMapTest {
         assertTrue(screen.guidance.active)
         val t = screen.onGetTemplate() as NavigationTemplate
         assertEquals("End", t.actionStrip!!.actions[0].title.toString())
-        // Test drive: the trip drives itself, and the turn shows in an ongoing navigation notification.
+        // Test drive: the trip drives itself.
         screen.simulate()
         repeat(40) { idle(); Thread.sleep(30) }
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
         val nm = app.getSystemService(android.app.NotificationManager::class.java)
-        val n = shadowOf(nm).allNotifications.single { it.channelId == "navigation" }
+        fun shown() = shadowOf(nm).allNotifications.filter { it.channelId == "navigation" }
+        // Hejje is on the car screen: the turn card is enough.
+        assertTrue(shown().isEmpty())
+        // Another app is on the car screen: the turn shows as an ongoing notification...
+        screen.guidance.onScreen = false
+        val n = shown().single()
+        // ...and goes when Hejje is back.
+        screen.guidance.onScreen = true
+        assertTrue(shown().isEmpty())
         assertEquals(android.app.Notification.CATEGORY_NAVIGATION, n.category)
         assertTrue(n.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
         assertTrue(screen.guidance.progress != null)
@@ -197,22 +208,11 @@ class CarMapTest {
         assertEquals("No trip to Goa yet", m.title.toString())
     }
 
-    @Test fun mode3d_tiltsAndTurns_andResetViewFollowsAgain() {
-        val m = CarMap(car())
-        m.tilt = 40.0
-        var saved = -1.0
-        m.onTilt = { saved = it }
-        m.adjust3d = true
-        m.scroll(0f, -40f) // drag: tilts
-        assertTrue("tilt changed: ${m.tilt}", m.tilt != 40.0)
-        assertEquals(m.tilt, saved, 0.001)
-        assertFalse(m.browsing)
-        m.scroll(60f, 0f) // sideways: turns the map, so it stops following the heading
-        assertTrue(m.browsing)
-        m.adjust3d = false
-        m.recenter()
-        assertFalse(m.browsing)
-        assertTrue(m.tilt in 0.0..60.0)
+    @Test fun viewButton_goesRoundTiltedFlatNorth() {
+        assertEquals(CarView.TILTED, CarView.of(false, 50f))
+        assertEquals(CarView.FLAT, CarView.of(false, 0f))
+        assertEquals(CarView.NORTH, CarView.of(true, 0f))
+        assertEquals(listOf(CarView.FLAT, CarView.NORTH, CarView.TILTED), CarView.entries.map { it.next() })
     }
 
     @Test fun zoom_staysWhereTheDriverLeavesIt_andIsKept() {
@@ -267,57 +267,60 @@ class CarMapTest {
             Triple("wide", Rect(0, 0, 1920, 720), 2f),
             Triple("standard", Rect(0, 0, 1280, 720), 1.5f),
             Triple("small", Rect(0, 0, 800, 480), 1f),
+            // Guiding: the car's own turn card takes the left.
+            Triple("guiding", Rect(0, 0, 800, 480), 1f),
         )
         val cases = listOf(
-            "day" to OverlayState(CarSkin.HEJJE.colors(false), "42", "km/h", "12.4 km · 24 min", null, false, "Hosur Road", "HSR Layout"),
-            "neon-obd" to OverlayState(CarSkin.NEON.colors(true), "68", "km/h", "48.2 km · 1 h 05 min", "2,100 rpm", false,
-                "Outer Ring Road", "Marathahalli"),
-            "atlas-warn" to OverlayState(CarSkin.ATLAS.colors(false), "0", "km/h", "3.1 km · 9 min", "850 rpm", true,
+            "day" to OverlayState(CarSkin.HEJJE.colors(false), "42", "km/h", "12.4 km · 24 min", false, "Hosur Road", "HSR Layout"),
+            "neon" to OverlayState(CarSkin.NEON.colors(true), "68", "km/h", "48.2 km · 1 h 05 min", false,
+                "Outer Ring Road", "Marathahalli", alt = "▲ 902 m"),
+            "atlas-warn" to OverlayState(CarSkin.ATLAS.colors(false), "0", "km/h", "3.1 km · 9 min", true,
                 "Sarjapur Main Road", "Bellandur"),
-            "parked" to OverlayState(CarSkin.HEJJE.colors(true), null, "km/h", "Not recording", null, false, null, "Koramangala",
+            "parked" to OverlayState(CarSkin.HEJJE.colors(true), null, "km/h", "Not recording", false, null, "Koramangala",
                 puckFresh = false),
-            "long-names" to OverlayState(CarSkin.NEON.colors(true), "54", "km/h", "212.8 km · 3 h 41 min", null, false,
+            "long-names" to OverlayState(CarSkin.NEON.colors(true), "54", "km/h", "212.8 km · 3 h 41 min", false,
                 "Bengaluru–Mysuru Access-Controlled Expressway", "Kumbalgodu Industrial Area"),
-            "elevation-3d" to OverlayState(CarSkin.SUNSET.colors(false), "36", "km/h", "18.0 km · 41 min", null, false, "Kanakapura Road", "Thalaghattapura",
-                alt = "▲ 912 m", hint = "Drag to tilt and turn the map"),
+            "elevation" to OverlayState(CarSkin.SUNSET.colors(false), "36", "km/h", "18.0 km · 41 min", false, "Kanakapura Road", "Thalaghattapura",
+                alt = "▲ 912 m"),
         )
-        val boxes = HashMap<String, android.util.Size>()
+        val boxes = HashMap<String, RectF>()
         for ((size, full, d) in sizes) for ((name, base) in cases) {
             val w = full.width(); val h = full.height()
             // The host keeps the top-right buttons and the map buttons on the right.
-            val free = Rect((12 * d).toInt(), (64 * d).toInt(), w - (76 * d).toInt(), h - (8 * d).toInt())
+            val free = Rect((if (size == "guiding") 330 else (12 * d).toInt()), (64 * d).toInt(), w - (76 * d).toInt(), h - (8 * d).toInt())
             val o = CarMapOverlay(app).apply { density = d; visible = free; record = mutableListOf() }
-            o.state = base.copy(puck = PointF(w * .53f, h * .68f), puckAngle = 8f)
+            o.state = base.copy(puck = framing(free, d, false).let { (a, b) -> PointF(free.exactCenterX(), ((free.top + a + free.bottom - b) / 2).toFloat()) }, puckAngle = 0f)
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(bitmap)
             ground(c, w, h, base.colors)
             o.drawOn(c, w, h)
             File(dir, "auto-map-$size-$name.png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            if (size == "standard" && name == "neon-obd") {
+            if (size == "standard" && name == "neon") {
                 // The overlay alone, to lay over a real map render for the README.
                 val clear = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                CarMapOverlay(app).apply { density = d; visible = free; state = base.copy(puck = PointF(w * .5f, h * .62f), puckAngle = 0f, road = "17th Cross Road", area = "HSR Layout") }
+                CarMapOverlay(app).apply { density = d; visible = free; state = o.state!!.copy( road = "17th Cross Road", area = "HSR Layout") }
                     .drawOn(Canvas(clear), w, h)
                 File(dir, "auto-map-overlay.png").outputStream().use { clear.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
             val drawn = o.record!!
-            val box = drawn.single { it.what == "box" }.rect
-            // One fixed shape: the same box whatever it shows.
-            val bs = android.util.Size(box.width().toInt(), box.height().toInt())
-            assertEquals("$size $name: fixed box", boxes.getOrPut(size) { bs }, bs)
-            val inside = RectF(free)
-            drawn.singleOrNull { it.what == "hint" }?.let { hint ->
-                assertTrue("$size $name: hint inside", inside.contains(hint.rect))
-                assertFalse("$size $name: hint clear of the box", RectF.intersects(hint.rect, box))
+            val box = drawn.single { it.what == "dock" }.rect
+            // One fixed place: the same dock whatever it shows, centred at the bottom.
+            assertEquals("$size $name: fixed dock", boxes.getOrPut(size) { RectF(box) }, box)
+            assertEquals(RectF(free).centerX(), box.centerX(), 1f)
+            assertTrue("$size $name: dock inside the free area", RectF(free).contains(box))
+            val texts = drawn.filter { it.text }
+            texts.forEach { assertTrue("$size $name: '${it.what}' inside the dock", box.contains(it.rect)) }
+            for (i in texts.indices) for (j in i + 1 until texts.size) {
+                assertFalse("$size $name: '${texts[i].what}' over '${texts[j].what}'", RectF.intersects(texts[i].rect, texts[j].rect))
             }
-            assertTrue("$size $name: box inside the free area", inside.contains(box))
-            drawn.filter { it.text && it.what != base.hint }.forEach { assertTrue("$size $name: '${it.what}' inside the box", RectF(box).apply { inset(-1f, -1f) }.contains(it.rect)) }
-            drawn.singleOrNull { it.what == "pill" }?.let { pill ->
-                assertTrue("$size $name: pill inside", inside.contains(pill.rect))
-                assertFalse("$size $name: pill clear of the box", RectF.intersects(pill.rect, box))
+            // Readable at a glance: the speed at least 40 dp, everything else at least 16 dp.
+            texts.forEach { assertTrue("$size $name: ${it.what}", it.size >= (if (it.what == (base.speed ?: "–")) 40f else 16f) * d) }
+            // The arrow is above the dock, whichever way is up.
+            for (north in listOf(true, false)) {
+                val (above, below) = framing(free, d, north)
+                val y = (free.top + above + free.bottom - below) / 2
+                assertTrue("$size: arrow clear of the dock", y + 25 * d <= box.top && y > free.top)
             }
-            // Readable at a glance: the speed at least 30 dp.
-            drawn.filter { it.text && it.what == (base.speed ?: "–") }.forEach { assertTrue(it.size >= 30f * d) }
         }
     }
 }

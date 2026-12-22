@@ -181,7 +181,7 @@ fun TripMap(
         if (inspection) null else try {
             MapEngine.init(context, container)
             val options = MapLibreMapOptions.createFromAttributes(context)
-                .logoEnabled(false).compassEnabled(false).attributionGravity(Gravity.BOTTOM or Gravity.END)
+                .logoEnabled(false).compassEnabled(false).attributionGravity(Gravity.BOTTOM or Gravity.END).attributionMargins(MapStyle.creditMargins(context))
                 .attributionTintColor(if (palette.isDark) 0xFFA39E99.toInt() else 0xFF68625D.toInt())
                 .foregroundLoadColor(MapStyle.backgroundColor(palette.isDark).toColorInt())
                 .textureMode(true)

@@ -18,9 +18,7 @@ import com.canis.hejje.work.Work
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
@@ -95,15 +93,6 @@ class AppContainer(val app: Application) {
         }
         com.canis.hejje.widget.HejjeWidget.refresh(app)
         return undo
-    }
-
-    /** Keeps "Start by motion" (activity detection, the parking-spot circle) in step with the settings. */
-    fun followMotion() {
-        scope.launch {
-            settings.data.map { Triple(it.motionStart, it.parkedLat, it.parkedLon) }.distinctUntilChanged().collect {
-                com.canis.hejje.recording.MotionDetection.sync(app, settings.current)
-            }
-        }
     }
 
     fun scheduleWork() {

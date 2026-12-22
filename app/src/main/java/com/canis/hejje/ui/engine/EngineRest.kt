@@ -102,8 +102,7 @@ private fun night() = MaterialTheme.colorScheme.surface.luminance() < .5f
 private fun faded(saturation: Float) = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) })
 
 /**
- * The engine at rest, met only after scrolling past everything else: a quiet gap, then the engine
- * asleep. Once most of it is on screen it opens its eyes to [mood] (still, never moving), and its
+ * The engine at rest, met only after scrolling past everything else, asleep. Once most of it is on screen it opens its eyes to [mood] (still, never moving), and its
  * [lines] and then [below] fade in.
  */
 @Composable
@@ -118,8 +117,8 @@ fun EngineRest(
     val night = night()
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth()) {
-        // Past the end of the stats: room to breathe before meeting it.
-        Spacer(Modifier.height(120.dp))
+        // The same gap as between any two sections (SectionTitle).
+        Spacer(Modifier.height(28.dp))
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(colors.surfaceContainerLow)
                 .padding(horizontal = 24.dp, vertical = 24.dp),
@@ -141,7 +140,7 @@ fun EngineRest(
             }
             Text(
                 stringResource(R.string.engine_title), style = MaterialTheme.typography.titleMedium, color = colors.onSurface,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 16.dp),
             )
             if (mood != null) {
                 Text(
@@ -154,7 +153,7 @@ fun EngineRest(
                 textAlign = TextAlign.Justify, hyphens = androidx.compose.ui.text.style.Hyphens.Auto,
                 lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
             )
-            Column(Modifier.fillMaxWidth().padding(top = 20.dp).alpha(words), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 24.dp).alpha(words), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The first line is the drive in a sentence; the rest are its details, a step quieter.
                 lines.forEachIndexed { i, line ->
                     Text(
@@ -167,7 +166,7 @@ fun EngineRest(
                 Box(Modifier.padding(top = 24.dp).fillMaxWidth().height(1.dp).background(colors.outlineVariant.copy(alpha = .5f)))
                 Text(
                     stringResource(belowTitle), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).alpha(rest),
+                    modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp).alpha(rest),
                 )
                 Box(Modifier.fillMaxWidth().alpha(rest)) { below() }
             }
@@ -252,11 +251,11 @@ fun MoodGraph(trip: EngineTrip, f: Formatter, onMoment: (EngineRun?) -> Unit) {
         if (p == null) {
             Text(
                 stringResource(R.string.engine_tap_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh)
+                Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh)
                     .clickable { picked = null; onMoment(null) }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

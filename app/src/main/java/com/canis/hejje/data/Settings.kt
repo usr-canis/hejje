@@ -25,8 +25,6 @@ data class SettingsData(
     val carAddress: String? = null,
     val carName: String? = null,
     val autoRecord: Boolean = true,
-    /** Start drives when Android detects you are in a vehicle or on a bicycle, or leave the parking spot (needs "Physical activity"). */
-    val motionStart: Boolean = false,
     val mergeGapMin: Int = 90,
     val minTripM: Int = 0,
     val miles: Boolean = false,
@@ -211,7 +209,6 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val carAddress = stringPreferencesKey("carAddress")
         val carName = stringPreferencesKey("carName")
         val autoRecord = booleanPreferencesKey("autoRecord")
-        val motionStart = booleanPreferencesKey("motionStart")
         val mergeGapMin = intPreferencesKey("mergeGapMin")
         val minTripM = intPreferencesKey("minTripM")
         val miles = booleanPreferencesKey("miles")
@@ -277,7 +274,6 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         return SettingsData(
             carAddress = p[K.carAddress], carName = p[K.carName],
             autoRecord = p[K.autoRecord] ?: d.autoRecord,
-            motionStart = p[K.motionStart] ?: d.motionStart,
             mergeGapMin = p[K.mergeGapMin] ?: d.mergeGapMin,
             minTripM = p[K.minTripM] ?: d.minTripM,
             miles = p[K.miles] ?: d.miles,
@@ -318,7 +314,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
 
     private fun write(p: androidx.datastore.preferences.core.MutablePreferences, s: SettingsData) {
         fun <T> set(key: Preferences.Key<T>, value: T?) { if (value == null) p.remove(key) else p[key] = value }
-        set(K.carAddress, s.carAddress); set(K.carName, s.carName); set(K.autoRecord, s.autoRecord); set(K.motionStart, s.motionStart)
+        set(K.carAddress, s.carAddress); set(K.carName, s.carName); set(K.autoRecord, s.autoRecord)
         set(K.mergeGapMin, s.mergeGapMin); set(K.minTripM, s.minTripM); set(K.miles, s.miles)
         set(K.gpsMode, s.gpsMode); set(K.brakeSensitivity, s.brakeSensitivity); set(K.placeLookup, s.placeLookup)
         set(K.tileCacheMb, s.tileCacheMb); set(K.summaryTiming, s.summaryTiming); set(K.widgetLastTrip, s.widgetLastTrip)

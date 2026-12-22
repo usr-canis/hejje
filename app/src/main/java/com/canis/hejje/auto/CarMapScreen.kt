@@ -35,7 +35,6 @@ import com.canis.hejje.obd.ObdLive
 import com.canis.hejje.obd.ObdStatus
 import com.canis.hejje.recording.LiveState
 import com.canis.hejje.recording.TraceState
-import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.formatter
 import com.canis.hejje.ui.trips.elapsed
 import com.google.android.gms.location.LocationCallback
@@ -53,7 +52,7 @@ import kotlinx.coroutines.withContext
 /**
  * The Android Auto screen: Hejje's own map over the whole car screen. It follows the vehicle
  * (heading-up, or north-up), draws the drive so far and the user's places, and keeps a small box
- * at the bottom right with the speed, the drive and RPM or elevation. The buttons switch the map's
+ * at the bottom with the speed, the drive and the elevation. The buttons switch the map's
  * style and how it turns; the map buttons pan, zoom and return to the vehicle.
  */
 internal class CarMapScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback {
@@ -62,7 +61,6 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
     private var now = Snapshot()
     private var lastFix: Location? = null
     private var zoomSave: Job? = null
-    private var tiltSave: Job? = null
     internal val guidance = CarGuidance(carContext, container, lifecycleScope)
     private val roadLine = LiveRoadLine()
     private var roadJob: Job? = null
@@ -105,10 +103,6 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             invalidate()
         }
         map.tilt = container.settings.current.carTilt.toDouble()
-        map.onTilt = { t ->
-            tiltSave?.cancel()
-            tiltSave = lifecycleScope.launch { delay(800); container.settings.update { it.copy(carTilt = t.toFloat()) } }
-        }
         map.onChanged = { refreshOverlay() }
         map.zoom = container.settings.current.carZoom.toDouble()
         // Kept for next time, a moment after the driver stops zooming.
@@ -120,13 +114,13 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             combine(container.controller.live, container.controller.trace.state, container.settings.data, container.obd.live, ::Snapshot)
                 .collect { s ->
                     val styleChanged = s.settings.carSkin != now.settings.carSkin || s.settings.car3d != now.settings.car3d
-                    val turnChanged = s.settings.carNorthUp != now.settings.carNorthUp
+                    val turnChanged = s.settings.carNorthUp != now.settings.carNorthUp || s.settings.carTilt != now.settings.carTilt
                     val traceChanged = s.trace !== now.trace
                     val roadsChanged = s.settings.followRoads != now.settings.followRoads
                     now = s
                     if (roadsChanged) roadLine.reset()
                     if (styleChanged) applyStyle()
-                    if (turnChanged) { map.northUp = s.settings.carNorthUp; invalidate() }
+                    if (turnChanged) { map.tilt = s.settings.carTilt.toDouble(); map.northUp = s.settings.carNorthUp; invalidate() }
                     if (traceChanged) pushRoute()
                     refreshOverlay()
                 }
@@ -137,9 +131,17 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             }.collect(map::setPlaces)
         }
         lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = startLocation()
-            override fun onStop(owner: LifecycleOwner) = stopLocation()
+            override fun onStart(owner: LifecycleOwner) {
+                guidance.onScreen = true
+                startLocation()
+            }
+            override fun onStop(owner: LifecycleOwner) {
+                guidance.onScreen = false
+                // Guidance goes on (voice, notification) while another app is on the car screen.
+                if (!guidance.active) stopLocation()
+            }
             override fun onDestroy(owner: LifecycleOwner) {
+                stopLocation()
                 if (guidance.active) runCatching { nav().navigationEnded() }
                 guidance.release()
                 map.detach()
@@ -149,7 +151,6 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
     }
 
     override fun onGetTemplate(): Template {
-        val northUp = now.settings.carNorthUp
         val strip = ActionStrip.Builder()
         if (guidance.active) {
             strip.addAction(Action.Builder().setTitle(carContext.getString(R.string.car_end)).setOnClickListener { endGuidance() }.build())
@@ -163,16 +164,14 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             strip.addAction(Action.Builder().setTitle(carContext.getString(R.string.car_style)).setOnClickListener {
                 screenManager.push(CarSkinScreen(carContext))
             }.build())
-            strip.addAction(Action.Builder().setTitle(carContext.getString(R.string.car_drive_again)).setOnClickListener {
-                screenManager.pushForResult(DriveAgainScreen(carContext)) { r -> (r as? FollowChoice)?.let(::startGuidance) }
+            strip.addAction(Action.Builder().setTitle(carContext.getString(R.string.car_places)).setOnClickListener {
+                screenManager.pushForResult(PlacesScreen(carContext, ::here)) { r -> (r as? FollowChoice)?.let(::startGuidance) }
             }.build())
         }
-        strip.addAction(Action.Builder().setIcon(icon(if (northUp) R.drawable.ic_car_heading else R.drawable.ic_car_north)).setOnClickListener {
-            lifecycleScope.launch { container.settings.update { it.copy(carNorthUp = !northUp) } }
-        }.build())
-        strip.addAction(Action.Builder().setTitle(carContext.getString(if (map.adjust3d) R.string.car_3d_done else R.string.car_3d)).setOnClickListener {
-            map.adjust3d = !map.adjust3d
-            refreshOverlay(); invalidate()
+        // One button for the view, showing what a tap gives: tilted, flat, north up.
+        val view = CarView.of(now.settings.carNorthUp, now.settings.carTilt).next()
+        strip.addAction(Action.Builder().setIcon(icon(view.icon)).setOnClickListener {
+            lifecycleScope.launch { container.settings.update { it.copy(carNorthUp = view.northUp, carTilt = view.tilt ?: it.carTilt) } }
         }.build())
         val builder = NavigationTemplate.Builder().setActionStrip(strip.build())
         if (guidance.active) {
@@ -183,10 +182,9 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             val mapStrip = ActionStrip.Builder().addAction(Action.PAN)
                 .addAction(Action.Builder().setIcon(icon(R.drawable.ic_car_zoom_in)).setOnClickListener { map.zoomBy(1.0) }.build())
                 .addAction(Action.Builder().setIcon(icon(R.drawable.ic_car_zoom_out)).setOnClickListener { map.zoomBy(-1.0) }.build())
-            if (map.browsing || map.adjust3d) {
-                // Reset view: back to following the vehicle, with the saved zoom and tilt.
+            if (map.browsing) {
+                // Back to following the vehicle.
                 mapStrip.addAction(Action.Builder().setIcon(icon(R.drawable.ic_car_recenter)).setOnClickListener {
-                    map.adjust3d = false
                     map.recenter(); refreshOverlay(); invalidate()
                 }.build())
             }
@@ -243,14 +241,16 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             val trips = container.trips.all().filter { !it.passenger && it.distanceM >= MIN_FOLLOW_M }.map {
                 Destinations.Candidate(it.id, it.startTime, it.startLat, it.startLon, it.endLat, it.endLon, it.startPlace, it.endPlace)
             }
-            val here = lastFix?.let { it.latitude to it.longitude }
-                ?: now.settings.parkedLat?.let { lat -> now.settings.parkedLon?.let { lat to it } }
-            val choice = Destinations.pick(wanted, places, trips, here) ?: return@launch showNoTrip(wanted.query)
+            val choice = Destinations.pick(wanted, places, trips, here()) ?: return@launch showNoTrip(wanted.query)
             screenManager.popToRoot()
             endGuidance()
             startGuidance(FollowChoice(choice.tripId, choice.reversed))
         }
     }
+
+    /** Where the vehicle is, or was parked while there is no position yet. */
+    private fun here(): Pair<Double, Double>? = lastFix?.let { it.latitude to it.longitude }
+        ?: now.settings.parkedLat?.let { lat -> now.settings.parkedLon?.let { lat to it } }
 
     private fun showNoTrip(name: String?) {
         screenManager.popToRoot()
@@ -263,6 +263,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
         simJob?.cancel()
         guidance.stop()
         arrivedAt = 0L
+        if (!guidance.onScreen) stopLocation()
         invalidate()
     }
 
@@ -376,7 +377,6 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             ?: fix?.takeIf { time - it.time <= FIX_FRESH_MS && it.hasSpeed() }?.speed
         val obdLive = live != null && now.obd.status == ObdStatus.LIVE
         val sample = now.obd.sample.takeIf { obdLive }
-        val rpm = sample?.rpm?.takeIf { it.isFinite() && now.obd.reports.rpm }?.let(ObdFormat::rpm)
         val hot = sample?.coolant?.let { it.isFinite() && it >= HOT_C } == true
         val (pt, angle) = map.puck() ?: (null to 0f)
         o.state = OverlayState(
@@ -384,13 +384,10 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             speed = speed?.let(f::speedValue),
             speedUnit = f.speedUnit,
             line = if (live != null) "${f.distance(live.distanceM)} · ${elapsed(time - live.startedAt)}" else carContext.getString(R.string.car_not_recording),
-            rpm = rpm,
             alt = fix?.takeIf { it.hasAltitude() && time - it.time <= FIX_FRESH_MS }?.let { "▲ ${f.height(it.altitude.toFloat())}" },
-            hint = if (map.adjust3d) carContext.getString(R.string.car_3d_hint) else null,
             warn = (obdLive && now.obd.mil) || hot,
-            // While guiding, the car's own directions name the road.
-            road = map.road.takeUnless { guidance.active },
-            area = map.area.takeUnless { guidance.active },
+            road = map.road,
+            area = map.area,
             puck = pt,
             puckAngle = angle,
             puckFresh = fix != null && time - fix.time <= FIX_FRESH_MS,
@@ -437,6 +434,19 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
 }
 
 private const val FIX_FRESH_MS = 10_000L
+
+/** The three ways to look at the car map; one button goes round them. */
+internal enum class CarView(val northUp: Boolean, /** Null: whatever it was. */ val tilt: Float?, val icon: Int) {
+    TILTED(false, 50f, R.drawable.ic_car_heading),
+    FLAT(false, 0f, R.drawable.ic_car_flat),
+    NORTH(true, null, R.drawable.ic_car_north);
+
+    fun next() = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        fun of(northUp: Boolean, tilt: Float) = if (northUp) NORTH else if (tilt < 10f) FLAT else TILTED
+    }
+}
 
 /**
  * The speed the phone shows (GPS and motion sensors combined), or null while there is none to

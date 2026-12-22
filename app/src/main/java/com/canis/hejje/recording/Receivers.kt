@@ -91,7 +91,6 @@ class BootReceiver : BroadcastReceiver() {
         c.scheduleWork()
         // What was connected before the restart no longer holds: a device connected now starts its drive.
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) c.controller.catchUp(afterBoot = true)
-        MotionDetection.sync(context, c.settings.current)
     }
 }
 

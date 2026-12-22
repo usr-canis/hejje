@@ -274,7 +274,7 @@ fun TripDetailScreen(
                 // The route's colour: speed, then fuel economy (trips with OBD fuel figures), then plain;
                 // a small legend beside the chip shows the colour scale.
                 Row(
-                    Modifier.align(Alignment.BottomStart).padding(12.dp),
+                    Modifier.align(Alignment.BottomStart).padding(horizontal = ScreenPadding, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -531,7 +531,7 @@ fun TripDetailScreen(
         }
 
         // Floating buttons over the map.
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = ScreenPadding, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back), onBack)
             Row {
                 OverlayButton(HejjeIcons.Share, shareTitle) {

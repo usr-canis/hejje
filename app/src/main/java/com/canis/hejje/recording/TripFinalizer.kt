@@ -12,7 +12,6 @@ import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SegmentData
-import com.canis.hejje.domain.StartGap
 import com.canis.hejje.obd.ObdRows
 import com.canis.hejje.obd.ObdTrack
 import com.canis.hejje.domain.ProcessorConfig
@@ -53,8 +52,6 @@ class TripFinalizer(
      */
     suspend fun finalize(
         session: String, start: Long, end: Long, vehicleId: Long? = null, passenger: Boolean = false,
-        /** Started by motion: it began after setting off, and what was missed is said so. */
-        motion: Boolean = false,
     ): Long? = withContext(Dispatchers.Default) {
         val raw = rawDao.points(session).map(RawBuffer::toRaw)
         val s = settings.current
@@ -72,7 +69,7 @@ class TripFinalizer(
             }
             return@withContext null
         }
-        val segment = withObd(processed, session, s, vehicle.id).let { if (motion) withStartGap(it, s) else it }
+        val segment = withObd(processed, session, s, vehicle.id)
         val tripId = trips.addRecording(segment, s.mergeGapMs, s.minTripM, vehicle.id, passenger)
         val distance = segment.data.profile.dist.sum().toDouble().roundToLong().toString()
         when {
@@ -105,17 +102,6 @@ class TripFinalizer(
         }
         HejjeWidget.refresh(context)
         tripId
-    }
-
-    /** A drive started by motion: where it probably began (the parking spot, Home), or that this is not known. */
-    private suspend fun withStartGap(segment: Segment, s: com.canis.hejje.data.SettingsData): Segment {
-        val r = segment.data.route
-        if (r.size == 0) return segment
-        val homes = zones?.all()?.map { it.toPlace() }.orEmpty().filter { it.icon == "home" }
-        val parked = if (s.parkedLat != null && s.parkedLon != null) s.parkedLat to s.parkedLon else null
-        val gap = StartGap.probable(r.lat[0], r.lon[0], parked, homes) ?: return segment
-        val d = segment.data
-        return Segment(segment.start, segment.end, SegmentData(d.route, d.profile, d.events, d.baro, d.obd, d.lean, gap))
     }
 
     /** The segment with the car's readings from this recording added, when there are any. */

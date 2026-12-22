@@ -23,8 +23,6 @@ internal data class OverlayState(
     val speedUnit: String = "km/h",
     /** "12.4 km · 24 min" while recording, or what is happening instead. */
     val line: String = "",
-    /** "2,100 rpm" when the adapter reports it. */
-    val rpm: String? = null,
     /** An engine warning (check-engine lamp, overheating): the box gets an orange edge. */
     val warn: Boolean = false,
     val road: String? = null,
@@ -35,17 +33,20 @@ internal data class OverlayState(
     /** False when the position is old: the arrow turns grey. */
     val puckFresh: Boolean = true,
     val attribution: String = "© OpenStreetMap",
-    /** "▲ 912 m": shown in the RPM's place when there is no RPM. */
+    /** "▲ 912 m", the elevation. */
     val alt: String? = null,
-    /** A short hint at the top while the driver adjusts the 3D view. */
-    val hint: String? = null,
 )
 
 /**
- * Drawn on top of the car map: the vehicle's arrow, the road and area the car is on (a pill at the
- * bottom), and the small box at the bottom right with the speed, the drive so far and RPM or
- * elevation: secondary information, kept small and still. Everything stays inside the area the car
- * leaves free ([visible]).
+ * Drawn on top of the car map: the vehicle's arrow and one dock along the bottom, centred under it.
+ * The dock has fixed zones that never move, whatever they show:
+ *
+ *     speed │ road            │     distance · time
+ *           │ area            │           elevation
+ *
+ * Where the car leaves little width (its own turn card is beside the map), the drive goes on a row
+ * of its own below. The map credit sits in the corner under the dock. Everything stays inside the
+ * area the car leaves free ([visible]).
  */
 internal class CarMapOverlay(context: Context) : View(context) {
     var state: OverlayState? = null
@@ -55,15 +56,13 @@ internal class CarMapOverlay(context: Context) : View(context) {
     /** Density of the car screen (dpi / 160). */
     var density = context.resources.displayMetrics.density
 
-    /** Set by tests: the box and the pill as drawn. */
+    /** Set by tests: the dock and its texts as drawn. */
     var record: MutableList<Drawn>? = null
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     private val path = Path()
-    private val box = RectF()
-    private val pill = RectF()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -77,123 +76,84 @@ internal class CarMapOverlay(context: Context) : View(context) {
         if (area.width() <= 0f || area.height() <= 0f) return
         val d = density
         val ink = if (s.colors.dark) Color.WHITE else INK
-        val muted = if (s.colors.dark) 0xFFB4BBC4.toInt() else 0xFF5D6670.toInt()
-        val card = if (s.colors.dark) 0xF01B2027.toInt() else 0xF7FFFFFF.toInt()
+        val muted = if (s.colors.dark) 0xFFD3D8DE.toInt() else 0xFF454D56.toInt()
+        val card = if (s.colors.dark) 0xFF1B2027.toInt() else Color.WHITE
         s.puck?.let { puck(canvas, it, s, d) }
 
-        // The box: always the same size. The speed, the drive so far and RPM (or elevation).
-        val margin = 12f * d
-        val pad = 12f * d
-        val fit = minOf(1f, (area.width() - margin * 2) / (BOX_W * d), (area.height() - margin * 2) / (BOX_H * d))
-        val k = d * fit
-        val boxW = BOX_W * k
-        val boxH = BOX_H * k
-        val speedSize = 32f * k
-        val unitSize = 14f * k
-        val lineSize = 13.5f * k
-        box.set(area.right - margin - boxW, area.bottom - margin - boxH, area.right - margin, area.bottom - margin)
-        shadow(canvas, box, 14f * d, d)
+        val box = dock(area, d)
+        val wide = isWide(area, d)
+        val k = box.height() / (if (wide) ROW_H else ROW_H + LINE_H)
+        val pad = PAD * k
+        val round = 16f * k
+        shadow(canvas, box, round, d)
         fill.style = Paint.Style.FILL; fill.color = card
-        canvas.drawRoundRect(box, 14f * d, 14f * d, fill)
+        canvas.drawRoundRect(box, round, round, fill)
         if (s.warn) {
             fill.style = Paint.Style.STROKE; fill.strokeWidth = 2.5f * d; fill.color = WARN
-            canvas.drawRoundRect(box, 14f * d, 14f * d, fill)
+            canvas.drawRoundRect(box, round, round, fill)
         }
-        record?.let { it += Drawn("box", RectF(box), false) }
-        val x = box.left + pad * fit
-        val maxText = box.right - pad * fit - x
-        val textH = speedSize * .78f + 2 * lineSize * 1.5f
-        var y = box.centerY() - textH / 2f + speedSize * .78f
-        val speedText = s.speed ?: "–"
-        text.typeface = bold; text.textSize = speedSize; text.color = ink
-        canvas.drawText(speedText, x, y, text)
-        val speedW = text.measureText(speedText)
-        record?.let { it += Drawn(speedText, textBounds(text, speedText, x, y), true, speedSize) }
-        text.typeface = Typeface.DEFAULT; text.textSize = unitSize; text.color = muted
-        canvas.drawText(" " + s.speedUnit, x + speedW, y, text)
-        text.textSize = lineSize
-        for (l in listOf(s.line, s.rpm ?: s.alt ?: "")) {
-            y += lineSize * 1.5f
-            if (l.isEmpty()) continue
-            val shown = TextUtils.ellipsize(l, text, maxText, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(shown, x, y, text)
-            record?.let { it += Drawn(shown, textBounds(text, shown, x, y), true, lineSize) }
+        record?.let { it += Drawn("dock", RectF(box), false) }
+        val cy = box.top + ROW_H * k / 2f
+        // Two lines, on the same baselines in every zone; one line alone sits in the middle.
+        val first = cy - 6f * k
+        val second = cy + 19f * k
+        val alone = cy + ROAD * k * .36f
+
+        fun put(t: String, x: Float, y: Float, room: Float, size: Float, strong: Boolean, right: Boolean = false): Float {
+            if (t.isEmpty() || room <= 0f) return 0f
+            text.typeface = if (strong) bold else Typeface.DEFAULT
+            text.textSize = size * k; text.color = if (strong) ink else muted
+            val shown = TextUtils.ellipsize(t, text, room, TextUtils.TruncateAt.END).toString()
+            val w = text.measureText(shown)
+            val at = if (right) x - w else x
+            canvas.drawText(shown, at, y, text)
+            record?.let { it += Drawn(shown, textBounds(text, shown, at, y), true, size * k) }
+            return w
+        }
+        fun rule(x0: Float, y0: Float, x1: Float, y1: Float) {
+            fill.style = Paint.Style.STROKE; fill.strokeWidth = d; fill.color = if (s.colors.dark) 0x33FFFFFF else 0x26000000
+            canvas.drawLine(x0, y0, x1, y1, fill)
         }
 
-        // While adjusting the 3D view: what dragging does, at the top.
-        s.hint?.let { hintText ->
-            val size = 15f * d
-            text.typeface = bold; text.textSize = size
-            val shown = TextUtils.ellipsize(hintText, text, area.width() - margin * 4, TextUtils.TruncateAt.END).toString()
-            val hw = text.measureText(shown) + 32f * d
-            val hh = 36f * d
-            pill.set(area.centerX() - hw / 2f, area.top + margin, area.centerX() + hw / 2f, area.top + margin + hh)
-            shadow(canvas, pill, hh / 2f, d)
-            fill.style = Paint.Style.FILL; fill.color = card
-            canvas.drawRoundRect(pill, hh / 2f, hh / 2f, fill)
-            text.color = ink
-            canvas.drawText(shown, pill.left + 16f * d, pill.centerY() + size * .36f, text)
-            record?.let { it += Drawn("hint", RectF(pill), false) }
+        // Speed.
+        val speedEnd = box.left + SPEED_W * k
+        val speedY = cy + SPEED * k * .36f
+        val speedW = put(s.speed ?: "–", box.left + pad, speedY, speedEnd - box.left - pad, SPEED, true)
+        put(s.speedUnit, box.left + pad + speedW + 5f * k, speedY, speedEnd - box.left - pad - speedW - 5f * k, LINE, false)
+        rule(speedEnd, box.top + pad, speedEnd, box.top + ROW_H * k - pad)
+
+        // The drive.
+        val more = s.alt.orEmpty()
+        val driveStart = if (wide) box.right - DRIVE_W * k else box.right
+        if (wide) {
+            rule(driveStart, box.top + pad, driveStart, box.bottom - pad)
+            val room = DRIVE_W * k - pad * 2
+            put(s.line, box.right - pad, if (more.isEmpty()) alone else first, room, LINE, false, right = true)
+            put(more, box.right - pad, second, room, LINE, false, right = true)
+        } else {
+            val top = box.top + ROW_H * k
+            rule(box.left + pad, top, box.right - pad, top)
+            val y = top + LINE_H * k / 2f + LINE * k * .36f
+            val w = put(more, box.right - pad, y, box.width() / 2f - pad, LINE, false, right = true)
+            put(s.line, box.left + pad, y, box.width() - pad * 3 - w, LINE, false)
         }
 
-        // The road and area, centred in the space left of the box (above it when too narrow).
+        // The road and the area.
+        val x = speedEnd + pad
+        val room = driveStart - pad - x
         val road = s.road
         val place = s.area
-        if (road != null || place != null) {
-            val roadSize = 17f * d
-            val areaSize = 15f * d
-            val h2 = 40f * d
-            val left = area.left + margin
-            val right = box.left - margin
-            val room = right - left
-            val above = room < 170f * d
-            val maxW = if (above) area.width() - margin * 2 else room
-            text.typeface = bold; text.textSize = roadSize
-            var roadText = road.orEmpty()
-            var areaText = place?.let { if (road != null) "  ·  $it" else it }.orEmpty()
-            val sidePad = 16f * d
-            // Shorten the area first, then the road, so the road name stays.
-            text.typeface = Typeface.DEFAULT; text.textSize = areaSize
-            val areaFull = text.measureText(areaText)
-            text.typeface = bold; text.textSize = roadSize
-            val roadFull = text.measureText(roadText)
-            val avail = maxW - sidePad * 2
-            if (roadFull + areaFull > avail) {
-                text.typeface = Typeface.DEFAULT; text.textSize = areaSize
-                areaText = if (avail - roadFull > 60f * d) TextUtils.ellipsize(areaText, text, avail - roadFull, TextUtils.TruncateAt.END).toString() else ""
-                text.typeface = bold; text.textSize = roadSize
-                roadText = TextUtils.ellipsize(roadText, text, avail, TextUtils.TruncateAt.END).toString()
-                if (roadText.isEmpty() && road == null) roadText = ""
-            }
-            text.typeface = bold; text.textSize = roadSize
-            val rw = text.measureText(roadText)
-            text.typeface = Typeface.DEFAULT; text.textSize = areaSize
-            val aw = text.measureText(areaText)
-            val pw = rw + aw + sidePad * 2
-            if (rw + aw > 0f) {
-                if (above) {
-                    pill.set(box.right - pw, box.top - margin * .6f - h2, box.right, box.top - margin * .6f)
-                    if (pill.left < area.left + margin) pill.offset(area.left + margin - pill.left, 0f)
-                } else {
-                    val cx = (left + right) / 2f
-                    pill.set(cx - pw / 2f, box.bottom - h2, cx + pw / 2f, box.bottom)
-                }
-                shadow(canvas, pill, h2 / 2f, d)
-                fill.style = Paint.Style.FILL; fill.color = card
-                canvas.drawRoundRect(pill, h2 / 2f, h2 / 2f, fill)
-                record?.let { it += Drawn("pill", RectF(pill), false) }
-                val base = pill.centerY() + roadSize * .36f
-                text.typeface = bold; text.textSize = roadSize; text.color = ink
-                canvas.drawText(roadText, pill.left + sidePad, base, text)
-                text.typeface = Typeface.DEFAULT; text.textSize = areaSize; text.color = muted
-                canvas.drawText(areaText, pill.left + sidePad + rw, base, text)
-            }
+        if (road != null && place != null) {
+            put(road, x, first, room, ROAD, true)
+            put(place, x, second, room, LINE, false)
+        } else {
+            put(road ?: place.orEmpty(), x, alone, room, ROAD, true)
         }
 
-        // Map credits, small in the top-left corner.
+        // Map credit, small in the corner under the dock.
         text.typeface = Typeface.DEFAULT; text.textSize = 10f * d; text.color = muted
         text.setShadowLayer(2f * d, 0f, 0f, if (s.colors.dark) Color.BLACK else Color.WHITE)
-        canvas.drawText(s.attribution, area.left + 8f * d, area.top + 16f * d, text)
+        canvas.drawText(s.attribution, box.right - text.measureText(s.attribution), area.bottom - 6f * d, text)
         text.clearShadowLayer()
     }
 
@@ -225,12 +185,39 @@ internal class CarMapOverlay(context: Context) : View(context) {
         canvas.drawRoundRect(r.left, r.top + 2f * d, r.right, r.bottom + 3f * d, radius, radius, fill)
     }
 
-    private companion object {
-        const val INK = 0xFF1E2226.toInt()
-        const val WARN = 0xFFE8772E.toInt()
-        /** The box's fixed size, dp. */
-        const val BOX_W = 164f
-        const val BOX_H = 96f
+    companion object {
+        private const val INK = 0xFF1E2226.toInt()
+        private const val WARN = 0xFFE8772E.toInt()
+        // All in dp.
+        private const val MARGIN = 16f
+        /** Under the dock, for the map credit. */
+        private const val CREDIT_H = 20f
+        private const val PAD = 16f
+        private const val ROW_H = 76f
+        private const val LINE_H = 40f
+        private const val SPEED_W = 148f
+        private const val DRIVE_W = 204f
+        private const val MAX_W = 680f
+        /** From this width the drive fits beside the road. */
+        private const val WIDE_W = 540f
+        private const val NARROW_MAX_W = 480f
+        private const val MIN_W = 300f
+        private const val SPEED = 42f
+        private const val ROAD = 20f
+        private const val LINE = 17f
+
+        private fun isWide(area: RectF, d: Float) = area.width() / d - MARGIN * 2 >= WIDE_W
+
+        /** Where the dock is in the free [area]: always centred at its bottom, its size set by the area alone. */
+        fun dock(area: RectF, d: Float): RectF {
+            val wide = isWide(area, d)
+            val room = area.width() / d - MARGIN * 2
+            val h = if (wide) ROW_H else ROW_H + LINE_H
+            val fit = minOf(1f, room / MIN_W, (area.height() / d - CREDIT_H - MARGIN) / h).coerceAtLeast(.1f)
+            val w = minOf(room, if (wide) MAX_W else NARROW_MAX_W)
+            val bottom = area.bottom - CREDIT_H * d
+            return RectF(area.centerX() - w * d / 2f, bottom - h * fit * d, area.centerX() + w * d / 2f, bottom)
+        }
     }
 }
 

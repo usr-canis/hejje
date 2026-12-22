@@ -73,9 +73,16 @@ internal class CarGuidance(private val context: Context, private val container: 
     val route: GuideRoute? get() = guide?.route
     /** The turn the navigation notification last showed. */
     private var notified: Maneuver? = null
+    private var notifiedOff = false
     /** Called on the main thread when anything shown changed. */
     var onChanged: (() -> Unit)? = null
     var voice = true
+    /** Hejje is what the car shows: its own turn card says it all, so no notification on top. */
+    var onScreen = true
+        set(value) {
+            field = value
+            if (value) cancelNotification() else progress?.let(::notifyTurn)
+        }
     private var load: Job? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -122,7 +129,7 @@ internal class CarGuidance(private val context: Context, private val container: 
     fun stop() {
         load?.cancel()
         notified = null
-        runCatching { NotificationManagerCompat.from(context).cancel(Notifier.ID_NAV) }
+        cancelNotification()
         guide = null
         progress = null
         line = emptyList()
@@ -142,13 +149,20 @@ internal class CarGuidance(private val context: Context, private val container: 
         val p = g.update(lat, lon)
         progress = p
         prompter.next(p, speed)?.let { say(it) }
-        notifyTurn(p)
+        if (!onScreen) notifyTurn(p)
         onChanged?.invoke()
     }
 
+    private fun cancelNotification() {
+        notified = null
+        notifiedOff = false
+        runCatching { NotificationManagerCompat.from(context).cancel(Notifier.ID_NAV) }
+    }
+
     /**
-     * The ongoing navigation notification: the next turn and its distance, shown by the car (as a
-     * heads-up when the turn changes) and on the phone.
+     * The ongoing navigation notification, only while another app is on the car screen: the next
+     * turn and its distance. It pops up once per turn (and once on leaving the trip); after that it
+     * only counts down quietly.
      */
     private fun notifyTurn(p: Progress) {
         val title: String
@@ -167,14 +181,15 @@ internal class CarGuidance(private val context: Context, private val container: 
                 turn = m.turn
             }
         }
-        val changed = p.next != notified || p.offRoute || p.arrived
+        val changed = p.next != notified || p.offRoute != notifiedOff
         notified = p.next
+        notifiedOff = p.offRoute
         val open = runCatching {
             CarPendingIntent.getCarApp(context, 0, Intent(Intent.ACTION_VIEW).setComponent(ComponentName(context, HejjeCarService::class.java)), 0)
         }.getOrNull()
         val icon = turn?.let { bitmap(iconRes(it)) }
         val car = CarAppExtender.Builder().setContentTitle(title).setContentText(text)
-            .setSmallIcon(R.drawable.ic_stat_hejje).setImportance(NotificationManagerCompat.IMPORTANCE_HIGH)
+            .setSmallIcon(R.drawable.ic_stat_hejje).setImportance(if (changed) NotificationManagerCompat.IMPORTANCE_HIGH else NotificationManagerCompat.IMPORTANCE_LOW)
         icon?.let(car::setLargeIcon)
         open?.let(car::setContentIntent)
         val n = NotificationCompat.Builder(context, Notifier.CH_NAV)

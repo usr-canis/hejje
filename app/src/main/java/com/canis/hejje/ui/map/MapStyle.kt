@@ -8,6 +8,12 @@ package com.canis.hejje.ui.map
  * Tiles: OpenFreeMap (https://openfreemap.org), OpenMapTiles schema, data (c) OpenStreetMap contributors.
  */
 object MapStyle {
+    /** The map credit's ⓘ (left, top, right, bottom px): its edge on the page's 20 dp margin, level with the chip at the bottom left. */
+    fun creditMargins(context: android.content.Context): IntArray {
+        val dp = context.resources.displayMetrics.density
+        return intArrayOf(0, 0, (19 * dp).toInt(), (20 * dp).toInt())
+    }
+
     private class Colors(
         val background: String, val water: String, val green: String, val building: String,
         val roadMinor: String, val roadMajor: String, val motorway: String, val rail: String,

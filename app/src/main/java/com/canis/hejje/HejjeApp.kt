@@ -16,7 +16,7 @@ class HejjeApp : Application() {
         container.controller.recover()
         // A vehicle's device that connected while the app was not running.
         container.controller.catchUp()
-        container.followMotion()
+        com.canis.hejje.recording.OldMotionStart.clear(this)
         container.scope.launch { container.log.prune() }
         container.scope.launch { container.upgradeStats() }
         container.scheduleWork()

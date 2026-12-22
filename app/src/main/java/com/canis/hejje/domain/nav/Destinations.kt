@@ -20,12 +20,20 @@ object Destinations {
         val id: Long, val startTime: Long,
         val startLat: Double, val startLon: Double, val endLat: Double, val endLon: Double,
         val startPlace: String?, val endPlace: String?,
+        val distanceM: Double = 0.0, val movingMs: Long = 0,
     )
+
+    /** A place driven to from here: how often, and the last trip that went there. */
+    class Reachable(val name: String?, val trips: Int, val last: Candidate)
 
     data class Choice(val tripId: Long, val reversed: Boolean, val name: String?)
 
     /** How close a trip's end must be to the destination. */
     private const val NEAR_M = 300.0
+    /** A trip this close to a saved place went there, however small the place is drawn. */
+    private const val SAVED_M = 150.0
+    /** Ends with the same name this close are one place. */
+    private const val SAME_NAME_M = 1_000.0
 
     /** Reads `geo:lat,lon`, `geo:0,0?q=Home`, `geo:0,0?q=12.9,77.6(Office)` and the like. */
     fun parse(uri: String?): Wanted? {
@@ -82,6 +90,32 @@ object Destinations {
                 .thenByDescending { it.trip.startTime },
         )!!
         return Choice(best.trip.id, best.reversed, name)
+    }
+
+    /**
+     * The places driven to from around [here], the most driven first (then the most recent). Trips
+     * that ended close together went to the same place; a saved place gives its name. Only trips as
+     * they were driven: a one-way street makes the way back unsure.
+     */
+    fun from(here: Pair<Double, Double>, places: List<Place>, trips: List<Candidate>): List<Reachable> {
+        class Group(val place: Place?, val first: Candidate) { val trips = ArrayList<Candidate>() }
+        val groups = ArrayList<Group>()
+        val (lat, lon) = here
+        for (t in trips.sortedByDescending { it.startTime }) {
+            if (Geo.distance(t.startLat, t.startLon, lat, lon) > NEAR_M) continue
+            if (Geo.distance(t.endLat, t.endLon, lat, lon) <= NEAR_M) continue // a round trip: already there
+            val place = places.map { it to Geo.distance(t.endLat, t.endLon, it.lat, it.lon) }
+                .filter { (p, d) -> d <= maxOf(SAVED_M, p.radiusM) }.minByOrNull { it.second }?.first
+            val group = groups.firstOrNull { g ->
+                if (place != null || g.place != null) return@firstOrNull place == g.place
+                val d = Geo.distance(t.endLat, t.endLon, g.first.endLat, g.first.endLon)
+                // Parked a little further along, but the same name: the same place.
+                d <= NEAR_M || (t.endPlace != null && t.endPlace == g.first.endPlace && d <= SAME_NAME_M)
+            } ?: Group(place, t).also { groups += it }
+            group.trips += t
+        }
+        return groups.map { g -> Reachable(g.place?.name ?: g.trips.firstNotNullOfOrNull { it.endPlace }, g.trips.size, g.first) }
+            .sortedWith(compareByDescending<Reachable> { it.trips }.thenByDescending { it.last.startTime })
     }
 
     private data class Target(val lat: Double, val lon: Double, val radius: Double, val name: String?)

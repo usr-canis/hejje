@@ -65,12 +65,9 @@ internal class CarMap(private val context: Context) {
         set(value) { field = value.coerceIn(MIN_ZOOM, MAX_ZOOM) }
     /** Called when the driver changes [zoom], to keep it for next time. */
     var onZoom: ((Double) -> Unit)? = null
-    /** The tilt while following heading-up, degrees: only the driver changes it (3D view). */
+    /** The tilt while following heading-up, degrees. */
     var tilt = TILT
         set(value) { field = value.coerceIn(0.0, MAX_TILT) }
-    var onTilt: ((Double) -> Unit)? = null
-    /** Dragging adjusts the 3D view (up and down tilts, sideways turns) instead of moving the map. */
-    var adjust3d = false
 
     /** The road and area under the vehicle, as last read from the map (each confirmed twice). */
     var road: String? = null
@@ -199,36 +196,9 @@ internal class CarMap(private val context: Context) {
     }
 
     fun scroll(dx: Float, dy: Float) {
-        if (adjust3d) { view3d(map, dx, dy); return }
         val m = map ?: return
         browsing = true
         m.scrollBy(-dx, -dy)
-    }
-
-    /**
-     * Tilts (drag up and down) and turns (drag sideways) the map. Tilting while following keeps
-     * following at the new tilt (kept for next time); turning, or tilting north-up, frees the view
-     * until [recenter].
-     */
-    private fun view3d(m: MapLibreMap?, dx: Float, dy: Float) {
-        val d = overlay?.density ?: 1f
-        val dTilt = dy / d * TILT_PER_DP
-        val dTurn = -dx / d * TURN_PER_DP
-        val turning = kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f
-        if (!browsing && !northUp && !turning) {
-            tilt += dTilt
-            onTilt?.invoke(tilt)
-            follow(animate = false)
-            return
-        }
-        browsing = true
-        val c = m?.cameraPosition ?: run { onChanged?.invoke(); return }
-        val pos = CameraPosition.Builder(c)
-            .tilt((c.tilt + if (turning) 0.0 else dTilt).coerceIn(0.0, MAX_TILT))
-            .bearing(c.bearing + if (turning) dTurn else 0.0)
-            .build()
-        m.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
-        onChanged?.invoke()
     }
 
     fun scale(focusX: Float, focusY: Float, factor: Float) {
@@ -249,14 +219,13 @@ internal class CarMap(private val context: Context) {
         val f = fix ?: return
         if (browsing) { onChanged?.invoke(); return }
         val v = visible ?: Rect(0, 0, size.x, size.y)
-        // Heading-up: the vehicle about two thirds down the free area, so more of the road ahead shows.
-        val ahead = if (northUp) 0.0 else v.height() * 0.32
+        val (above, below) = framing(v, overlay?.density ?: 1f, northUp)
         val pos = CameraPosition.Builder()
             .target(LatLng(f.lat, f.lon))
             .zoom(zoom)
             .bearing(if (northUp) 0.0 else lastHeading.toDouble())
             .tilt(if (northUp) 0.0 else tilt)
-            .padding(v.left.toDouble(), v.top + ahead, (size.x - v.right).toDouble(), (size.y - v.bottom).toDouble())
+            .padding(v.left.toDouble(), v.top + above, (size.x - v.right).toDouble(), size.y - v.bottom + below)
             .build()
         val update = CameraUpdateFactory.newCameraPosition(pos)
         if (animate) m.easeCamera(update, EASE_MS, false) else m.moveCamera(update)
@@ -310,15 +279,24 @@ internal class CarMap(private val context: Context) {
     private companion object {
         const val TILT = 50.0
         const val MAX_TILT = 60.0
-        /** Degrees of tilt and turn per dp dragged in the 3D view. */
-        const val TILT_PER_DP = 0.25
-        const val TURN_PER_DP = 0.35
         const val DEFAULT_ZOOM = 16.5
         const val MIN_ZOOM = 4.0
         const val MAX_ZOOM = 19.5
         const val EASE_MS = 950
         const val AREA_EVERY_MS = 5_000L
     }
+}
+
+/**
+ * Space to leave above and below the vehicle in the free area [v], px, so that it sits about two
+ * thirds down (more of the road ahead shows), or in the middle with north up, and always clear of
+ * the dock.
+ */
+internal fun framing(v: Rect, d: Float, northUp: Boolean): Pair<Double, Double> {
+    val dockTop = CarMapOverlay.dock(RectF(v), d).top
+    val y = minOf(if (northUp) (v.top + dockTop) / 2f else v.top + v.height() * .66f, dockTop - 40f * d)
+    val shift = 2.0 * y - v.top - v.bottom
+    return if (shift >= 0) shift to 0.0 else 0.0 to -shift
 }
 
 /** A named area the map knows (suburb, village, town, city) at its centre point. */

@@ -39,16 +39,6 @@ is being recorded, and only for the purposes above. A notification is shown when
 in progress. You can turn automatic recording off in Settings, or remove the permission in Android
 settings at any time.
 
-## Start by motion (optional, off unless you turn it on)
-
-If you turn on "Start by motion", the app asks for Android's **Physical activity** permission. Android
-then tells the app when the phone seems to be in a vehicle, on a bicycle or on foot, and the app
-starts or ends a drive accordingly. The app also asks Android to tell it when the phone leaves a
-small area (about 150 m) around where your vehicle was last parked. These signals are used on your
-phone only, to start and end recordings; they are not stored apart from the drive itself and a
-line in the activity log, and they never leave your phone. Drives started this way say on the trip
-page that their first part was not recorded. Turning the setting off stops both.
-
 ## What leaves your phone
 
 The app uses the internet for these things only:

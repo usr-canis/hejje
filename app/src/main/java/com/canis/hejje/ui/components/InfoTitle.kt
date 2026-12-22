@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -38,7 +39,8 @@ fun InfoTitle(text: String, note: String?, modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f).padding(vertical = 14.dp).semantics { heading() },
             )
             if (note != null) {
-                IconButton(onClick = { open = !open }) {
+                // The icon itself, not its touch area, ends on the page margin.
+                IconButton(onClick = { open = !open }, modifier = Modifier.offset(x = 15.dp)) {
                     Icon(HejjeIcons.Info, stringResource(R.string.info_about, text), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

@@ -99,12 +99,11 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
 /**
  * Every 15 minutes: a vehicle's device connected without Android telling us (the app was asleep or
- * killed) starts its drive, and the motion detection is set up again (Play services can drop it).
+ * killed) starts its drive.
  */
 class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val c = applicationContext.container
-        runCatching { com.canis.hejje.recording.MotionDetection.sync(applicationContext, c.settings.current) }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { c.controller.catchUp() }
         // The Bluetooth check calls back within a few seconds.
         kotlinx.coroutines.delay(5_000)

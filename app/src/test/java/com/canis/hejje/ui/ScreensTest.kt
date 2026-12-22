@@ -657,10 +657,9 @@ class OnboardingTest {
             // The background-location notice Play reviews, shot so its wording can be checked.
             if (rule.onAllNodesWithText("Allow it all the time").fetchSemanticsNodes().isNotEmpty()) shot("onboarding-background")
             if (rule.onAllNodesWithText("Add your vehicle").fetchSemanticsNodes().isNotEmpty()) shot("onboarding-vehicle")
-            if (rule.onAllNodesWithText("Start by motion").fetchSemanticsNodes().isNotEmpty()) shot("onboarding-motion")
             rule.mainClock.advanceTimeBy(600)
             rule.waitForIdle()
-            val skip = listOf("Skip for now", "Not now", "Choose later", "Continue", "Open the app").firstOrNull { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+            val skip = listOf("Skip for now", "Choose later", "Continue", "Open the app").firstOrNull { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
             rule.onAllNodesWithText(skip ?: break).onFirst().performClick()
             rule.mainClock.advanceTimeBy(600)
             rule.waitForIdle()

@@ -1,15 +1,11 @@
 package com.canis.hejje.ui.onboarding
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.canis.hejje.domain.VehicleKind
-import com.canis.hejje.recording.MotionDetection
 import com.canis.hejje.recording.PhoneMaker
 import com.canis.hejje.ui.components.icon
 import com.canis.hejje.ui.components.labelRes
@@ -105,15 +101,10 @@ fun OnboardingScreen() {
 
     // "Open" on the phone maker's auto-start page can't be checked afterwards: once opened, it counts as done.
     var makerOpened by rememberSaveable { mutableStateOf(false) }
-    var motionAsked by rememberSaveable { mutableStateOf(false) }
     var noBluetooth by rememberSaveable { mutableStateOf(false) }
-    val motionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        motionAsked = true
-        if (granted) scope.launch { container.settings.update { it.copy(motionStart = true) } }
-    }
     val linker = rememberCarLinker { refresh++ }
 
-    // Welcome, location, vehicle, start by motion (optional), running in the background.
+    // Welcome, location, vehicle, running in the background.
     val steps = remember {
         listOf(
             Step(null, listOf(Phase(R.string.onboarding_welcome_title, R.string.onboarding_welcome_body, R.string.onboarding_start, null))),
@@ -129,7 +120,6 @@ fun OnboardingScreen() {
                 ),
             ),
             Step(HejjeIcons.Bluetooth, listOf(Phase(R.string.onboarding_car_title, R.string.onboarding_car_body, R.string.action_allow, HealthId.BLUETOOTH_PERMISSION))),
-            Step(HejjeIcons.Navigate, listOf(Phase(R.string.onboarding_motion_title, R.string.onboarding_motion_body, R.string.onboarding_motion_action, null))),
             Step(
                 HejjeIcons.Ok,
                 listOfNotNull(
@@ -155,10 +145,8 @@ fun OnboardingScreen() {
     val step = steps[index.coerceIn(0, steps.size - 1)]
     val phase = remember(resume, refresh, index) { step.current() }
     val isCarStep = phase.fix == HealthId.BLUETOOTH_PERMISSION
-    val isMotionStep = phase.title == R.string.onboarding_motion_title
-    val motionOn = s.motionStart && MotionDetection.hasPermission(context)
     val hasBluetooth = remember(resume, refresh) { CarBluetooth.hasPermission(context) }
-    val stepDone = remember(resume, refresh, index) { !isCarStep && phase.title != R.string.onboarding_motion_title && step.complete() }
+    val stepDone = remember(resume, refresh, index) { !isCarStep && step.complete() }
     val last = index >= steps.size - 1
 
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 20.dp)) {
@@ -216,10 +204,6 @@ fun OnboardingScreen() {
                         DeviceRow(noBluetooth && first.devices.isEmpty(), stringResource(R.string.onboarding_no_bluetooth), palette.accent) { choose(null) }
                     }
                 }
-                if (ph.title == R.string.onboarding_motion_title && s.motionStart) {
-                    Spacer(Modifier.height(16.dp))
-                    Text(stringResource(R.string.onboarding_motion_on), style = MaterialTheme.typography.bodyMedium, color = palette.accentText, textAlign = TextAlign.Center)
-                }
             }
         }
         // Small progress dots.
@@ -230,17 +214,11 @@ fun OnboardingScreen() {
                 }
             }
         }
-        val proceed = (phase.fix == null && !isMotionStep) || stepDone || (isCarStep && hasBluetooth) || (isMotionStep && (motionOn || motionAsked))
+        val proceed = phase.fix == null || stepDone || (isCarStep && hasBluetooth)
         Button(
             onClick = {
                 when {
                     proceed -> next()
-                    isMotionStep -> if (!MotionDetection.hasPermission(context)) {
-                        motionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                    } else {
-                        scope.launch { container.settings.update { it.copy(motionStart = true) } }
-                        motionAsked = true
-                    }
                     else -> phase.fix?.let(fix)
                 }
             },
@@ -250,7 +228,6 @@ fun OnboardingScreen() {
             Text(
                 stringResource(
                     when {
-                        isMotionStep -> if (proceed) R.string.action_continue else phase.action
                         phase.fix == null -> phase.action
                         isCarStep && hasBluetooth -> if (Garage.addresses(s.vehicles).isNotEmpty() || noBluetooth) R.string.action_continue else R.string.onboarding_car_later
                         stepDone -> if (last) R.string.onboarding_finish else R.string.action_continue
@@ -262,7 +239,7 @@ fun OnboardingScreen() {
         }
         if (!proceed) {
             TextButton(onClick = { next() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(if (isMotionStep) R.string.onboarding_not_now else R.string.onboarding_skip), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.onboarding_skip), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             Spacer(Modifier.height(48.dp))
