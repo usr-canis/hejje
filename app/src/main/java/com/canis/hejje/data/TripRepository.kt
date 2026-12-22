@@ -340,5 +340,6 @@ class TripRepository(
         db.raw().deleteAll()
         db.log().deleteAll()
         db.stopAsks().deleteAll()
+        db.sightings().deleteAll()
     }
 }

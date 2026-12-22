@@ -56,6 +56,7 @@ import com.canis.hejje.domain.Season
 import com.canis.hejje.domain.Simplifier
 import com.canis.hejje.obd.FuelScale
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.AnimalIcons
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.DarkPalette
 import com.canis.hejje.ui.theme.LightPalette
@@ -236,6 +237,12 @@ fun TripMap(
     centre: MapCentre? = null,
     /** The route is on the map: what stood in for it can go. */
     onDrawn: () -> Unit = {},
+    /** Animals along the drive; [onWild] is told the id of the one tapped. */
+    wild: List<WildMark> = emptyList(),
+    onWild: (String) -> Unit = {},
+    /** A mark that is dragged; [onPin] is told where the finger is. */
+    pin: WildMark? = null,
+    onPin: ((Double, Double) -> Unit)? = null,
 ) {
     val own = remember { MapCentre() }
     val back = centre ?: own
@@ -264,7 +271,7 @@ fun TripMap(
     if (mapView == null) {
         LaunchedEffect(palette.isDark) { lookCallback?.invoke(MapLook(topDark = palette.isDark)) }
         LaunchedEffect(Unit) { onDrawn() }
-        RouteCanvas(routes, modifier, bySpeed, markers, byFuel, dashed, frame?.cover ?: 0.dp)
+        RouteCanvas(routes, modifier, bySpeed, markers, byFuel, dashed, frame?.cover ?: 0.dp, wild + listOfNotNull(pin))
         return
     }
 
@@ -272,6 +279,7 @@ fun TripMap(
     var style by remember { mutableStateOf<Style?>(null) }
     val flags = rememberFlags(palette)
     val centerCallback by rememberUpdatedState(onCenterChanged)
+    val wildTap by rememberUpdatedState(onWild)
     // Moving this map is how a place is picked: nothing to go back to.
     val picking = onCenterChanged != null
     // The lines as drawn: cut by day and night, and shaded, when the map has the drive's light.
@@ -309,6 +317,13 @@ fun TripMap(
             m.uiSettings.isTiltGesturesEnabled = false
             m.setMaxZoomPreference(18.0)
             m.addOnCameraMoveStartedListener { if (it == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE && !picking) back.moved = true }
+            m.addOnMapClickListener { p ->
+                val at = m.projection.toScreenLocation(p)
+                val reach = 14 * density.density
+                val id = runCatching { m.queryRenderedFeatures(android.graphics.RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach), "wild").firstOrNull()?.getStringProperty("id") }.getOrNull()
+                if (id != null) wildTap(id)
+                id != null
+            }
             m.addOnCameraIdleListener { m.cameraPosition.target?.let { centerCallback?.invoke(it.latitude, it.longitude) } }
             map = m
         }
@@ -319,6 +334,10 @@ fun TripMap(
             mapView.onDestroy()
         }
     }
+
+    val pinNow by rememberUpdatedState(pin)
+    val pinMoved by rememberUpdatedState(onPin)
+    if (onPin != null) PinDrag(mapView, map, density.density, { pinNow }) { la, lo -> back.moved = true; pinMoved?.invoke(la, lo) }
 
     val land = remember(lightKey) { light?.samples?.let { s -> s[s.size / 2] }?.let { Season.of(it.lat, it.time) } }
     // (Re)load the style when the map is ready, the theme flips or the light is another drive's.
@@ -475,6 +494,12 @@ fun TripMap(
         m.addOnCameraIdleListener(idle)
         settled()
         onDispose { m.removeOnCameraMoveListener(move); m.removeOnCameraIdleListener(idle) }
+    }
+    // After the lines are drawn: the marks stay on top of them.
+    LaunchedEffect(style, wild, pin, part, light, lines) {
+        val s = style ?: return@LaunchedEffect
+        val shown = if (light == null) wild else wild.filter { light.within(part.coerceIn(0, light.parts.size), it.time, it.time) }
+        runCatching { WildLayers.sync(s, shown, pin, palette.isDark, density.density) }
     }
     LaunchedEffect(style, highlight) {
         val s = style ?: return@LaunchedEffect
@@ -817,11 +842,13 @@ internal fun RouteSketch(routes: List<MapRoute>, markers: List<MapMarker>, frame
 @Composable
 fun RouteCanvas(
     routes: List<MapRoute>, modifier: Modifier = Modifier, bySpeed: Boolean = true, markers: List<MapMarker> = emptyList(), byFuel: Boolean = false,
-    dashed: List<MapRoute> = emptyList(), cover: Dp = 0.dp,
+    dashed: List<MapRoute> = emptyList(), cover: Dp = 0.dp, wild: List<WildMark> = emptyList(),
 ) {
     val palette = LocalPalette.current
     val flags = rememberFlags(palette)
     val flagImages = remember(flags) { flags.first.asImageBitmap() to flags.second.asImageBitmap() }
+    val density = LocalDensity.current.density
+    val animals = remember(wild, palette.isDark) { wild.map { AnimalIcons.mark(it.animal, it.mine, palette.isDark, density).asImageBitmap() } }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(palette.mapBackground)
@@ -858,6 +885,7 @@ fun RouteCanvas(
                     drawLine(palette.accent.copy(alpha = 0.7f), at(r.lat[i - 1], r.lon[i - 1]), at(r.lat[i], r.lon[i]), 3.dp.toPx(), StrokeCap.Butt, dash)
                 }
             }
+            wild.forEachIndexed { i, m -> at(m.lat, m.lon).let { drawImage(animals[i], Offset(it.x - if (m.mine) animals[i].width / 2f else animals[i].width + 10.dp.toPx(), it.y - animals[i].height / 2)) } }
             val round = roundTrip(routes, markers)
             for (m in markers) {
                 val p = at(m.lat, m.lon)

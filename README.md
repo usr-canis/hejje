@@ -66,7 +66,9 @@
 - Read-only: Hejje never clears fault codes or changes anything in the car.
 
 ### Extras
-- **The map as it was:** a trip's map shows the light and weather of the drive: street lights at night, dawn, rain and mist where they were. A road driven in the dark and again by day gets an Earlier / Later switch. The trip page is a sheet over it: pull it up to read, down to fill the screen with the map.
+- **The map as it was:** a trip's map shows the light and weather of the drive: street lights at night, dawn, rain and mist where they were. A drive through day and night gets a slider that steps through each day and night of it. The trip page is a sheet over it: pull it up to read, down to fill the screen with the map.
+- **Compared to usual:** once you've made a similar drive before, a trip says how it went against the others: longer or shorter, how much of that was standing still, the normal range, the best time to leave and the other routes you take.
+- **Wildlife:** where a drive went through forest, scrub, grassland or wetland, it lists the animals people recorded near there at that time of year, and names the tiger reserves of Karnataka, Kerala and Tamil Nadu. Rare animals are shown for the whole forest, never at an exact point. You can add what you saw yourself; that stays on your phone and in your backups.
 - **Replay video:** a short vertical video of any trip or part of one, made on the phone: a 3D view over real terrain with the real sky and weather of that hour, road and town names along the way.
 - **Stop reminders:** name a stop after you park; later drives tell you when it's coming up.
 - **Parked car:** where you left each vehicle and how long ago.
@@ -90,7 +92,7 @@
 
 - No account, no ads, no analytics. Trips are stored only on your phone.
 - **Private places:** add Home, Work and more. Routes near them are always hidden on shared pictures, videos, PDFs and GPX files, and can be hidden in the app too.
-- What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names, and the text of a map search.
+- What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), areas about 22 km wide sent to iNaturalist and GBIF for the wildlife of a trip, and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names, and the text of a map search.
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand)
@@ -128,4 +130,6 @@ The next release then appears in internal testing.
 
 ## Credits
 
-The wordmark ಹೆಜ್ಜೆ uses the Mallige font (GPL v2, see [`third_party/mallige`](third_party/mallige)). Maps from [OpenFreeMap](https://openfreemap.org), data © OpenStreetMap contributors. Map labels use glyphs made from [Roboto](https://github.com/googlefonts/roboto-2) (Apache 2.0, licence in `app/src/main/assets/glyphs`).
+Hejje is free software under the [GNU GPL v3 or later](LICENSE), with [a permission for Google Play services](LICENSE-EXCEPTION.md). It will always be free: no ads, no paid features.
+
+Wildlife records by [iNaturalist](https://www.inaturalist.org) contributors and the publishers in [GBIF](https://www.gbif.org), under CC0, CC BY and CC BY-NC. The wordmark ಹೆಜ್ಜೆ uses the Mallige font (GPL v2, see [`third_party/mallige`](third_party/mallige)). Maps from [OpenFreeMap](https://openfreemap.org), data © OpenStreetMap contributors. Map labels use glyphs made from [Roboto](https://github.com/googlefonts/roboto-2) (Apache 2.0, licence in `app/src/main/assets/glyphs`).

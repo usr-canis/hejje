@@ -231,3 +231,24 @@ interface RoadSegmentDao {
     @Query("DELETE FROM road_segments WHERE id = :id")
     suspend fun delete(id: Long)
 }
+
+@Dao
+interface SightingDao {
+    @Query("SELECT * FROM sightings ORDER BY time")
+    fun observe(): Flow<List<SightingEntity>>
+
+    @Query("SELECT * FROM sightings ORDER BY createdAt")
+    suspend fun all(): List<SightingEntity>
+
+    @Query("SELECT * FROM sightings WHERE id = :id")
+    suspend fun byId(id: Long): SightingEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(sighting: SightingEntity): Long
+
+    @Query("DELETE FROM sightings WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM sightings")
+    suspend fun deleteAll()
+}

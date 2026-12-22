@@ -1,7 +1,9 @@
 package com.canis.hejje.data
 
 import com.canis.hejje.domain.BackupRoadSegment
+import com.canis.hejje.domain.BackupSighting
 import com.canis.hejje.data.db.RoadSegmentEntity
+import com.canis.hejje.data.db.SightingEntity
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
@@ -44,6 +46,13 @@ class BackupManager(
 ) {
     private class Known(val uuid: String, val start: Long, val end: Long)
 
+    private suspend fun sightings() = db.sightings().all().map { BackupSighting(it.kind, it.name, it.count, it.lat, it.lon, it.time, it.createdAt) }
+
+    private suspend fun addSightings(list: List<BackupSighting>) {
+        val have = db.sightings().all().map { it.createdAt }.toSet()
+        list.filter { it.createdAt !in have }.forEach { db.sightings().upsert(SightingEntity(0, it.kind, it.name, it.count, it.lat, it.lon, it.time, it.createdAt)) }
+    }
+
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun writeBackup(out: OutputStream) = withContext(Dispatchers.IO) {
         val file = BackupFile(
@@ -53,6 +62,7 @@ class BackupManager(
             tags = trips.allTags().map { it.name },
             zones = db.zones().all().map { BackupZone(it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose) },
             roadSegments = db.roadSegments().all().sortedBy { it.createdAt }.map { BackupRoadSegment(it.name, it.aLat, it.aLon, it.bLat, it.bLon) },
+            sightings = sightings(),
             trips = trips.all().map { t ->
                 BackupTrip(
                     t.uuid, t.note, t.startPlace, t.endPlace, trips.tagNames(t.id),
@@ -76,6 +86,7 @@ class BackupManager(
             tags = trips.allTags().map { it.name },
             zones = db.zones().all().map { BackupZone(it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose) },
             roadSegments = db.roadSegments().all().sortedBy { it.createdAt }.map { BackupRoadSegment(it.name, it.aLat, it.aLon, it.bLat, it.bLon) },
+            sightings = sightings(),
         )
         val out = LinkedHashMap<String, ByteArray>()
         out[META_FILE] = gz { HejjeJson.encodeToStream(BackupFile.serializer(), meta, it) }
@@ -127,8 +138,9 @@ class BackupManager(
         trips.byUuid(uuid)?.let { trips.delete(it.id) }
     }
 
-    /** Adds places, saved segments and tags from another phone (only ones not here yet). */
-    suspend fun addMeta(zones: List<BackupZone>, roads: List<BackupRoadSegment>, tags: List<String>) {
+    /** Adds places, saved segments, sightings and tags from another phone (only ones not here yet). */
+    suspend fun addMeta(zones: List<BackupZone>, roads: List<BackupRoadSegment>, tags: List<String>, sightings: List<BackupSighting> = emptyList()) {
+        addSightings(sightings)
         tags.forEach { trips.createTag(it) }
         val haveRoads = db.roadSegments().all().map { roadKey(it.aLat, it.aLon, it.bLat, it.bLon) }.toSet()
         roads.filter { roadKey(it.aLat, it.aLon, it.bLat, it.bLon) !in haveRoads }
@@ -138,8 +150,9 @@ class BackupManager(
             .forEach { db.zones().upsert(ZoneEntity(0, it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose)) }
     }
 
-    /** Deletes places and saved segments by their keys ([zoneKey], [roadKey]). */
-    suspend fun deleteMeta(zoneKeys: Set<String>, roadKeys: Set<String>) {
+    /** Deletes places, saved segments and sightings by their keys ([zoneKey], [roadKey], when they were added). */
+    suspend fun deleteMeta(zoneKeys: Set<String>, roadKeys: Set<String>, sightingKeys: Set<String> = emptySet()) {
+        db.sightings().all().filter { it.createdAt.toString() in sightingKeys }.forEach { db.sightings().delete(it.id) }
         db.zones().all().filter { zoneKey(it.lat, it.lon, it.radiusM) in zoneKeys }.forEach { db.zones().delete(it.id) }
         db.roadSegments().all().filter { roadKey(it.aLat, it.aLon, it.bLat, it.bLon) in roadKeys }.forEach { db.roadSegments().delete(it.id) }
     }
@@ -192,6 +205,7 @@ class BackupManager(
         val roads = db.roadSegments().all()
         file.roadSegments.filter { r -> roads.none { it.aLat == r.aLat && it.aLon == r.aLon && it.bLat == r.bLat && it.bLon == r.bLon } }
             .forEach { db.roadSegments().upsert(RoadSegmentEntity(name = it.name, aLat = it.aLat, aLon = it.aLon, bLat = it.bLat, bLon = it.bLon, createdAt = System.currentTimeMillis())) }
+        addSightings(file.sightings)
         val zones = db.zones().all()
         file.zones.filter { z -> zones.none { it.lat == z.lat && it.lon == z.lon && it.radiusM == z.radiusM } }
             .forEach { db.zones().upsert(ZoneEntity(0, it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose)) }

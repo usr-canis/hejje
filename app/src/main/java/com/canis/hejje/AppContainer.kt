@@ -50,6 +50,10 @@ class AppContainer(val app: Application) {
     /** What the land looked like around a trip; the phone may clear it. */
     val landTiles = com.canis.hejje.data.LandTiles(http.newBuilder().cache(null).build(), File(app.cacheDir, "land"))
 
+    /** Animals others recorded, kept once looked up; and the tiger reserves' borders. */
+    val wildlife = com.canis.hejje.data.WildlifeRecords(http.newBuilder().cache(null).build(), File(app.filesDir, "wildlife"))
+    val reserves by lazy { com.canis.hejje.domain.Reserves.load { app.assets.open(com.canis.hejje.domain.Reserves.FILE).bufferedReader().use { it.readText() } } }
+
     /** The weather trips had, once looked up; the phone may clear it. */
     val weatherDir = File(app.cacheDir, "weather")
 

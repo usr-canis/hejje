@@ -138,6 +138,12 @@ object LandCover {
         }
     }
 
+    /** The dot of the whole world's picture at zoom [z] that a place falls on. */
+    fun dot(lat: Double, lon: Double, z: Int): Pair<Int, Int> {
+        val n = TILE shl z
+        return floor(x(lon) * n).toInt().coerceIn(0, n - 1) to floor(y(lat) * n).toInt().coerceIn(0, n - 1)
+    }
+
     private fun x(lon: Double) = (lon + 180) / 360
     private fun y(lat: Double) = (1 - DriveLight.merc(lat) / PI) / 2
 

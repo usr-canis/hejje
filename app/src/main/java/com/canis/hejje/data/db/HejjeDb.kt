@@ -10,9 +10,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         TripEntity::class, SegmentEntity::class, TagEntity::class, TripTagEntity::class,
-        ZoneEntity::class, PlaceEntity::class, RawPointEntity::class, LogEntity::class, StopAskEntity::class, ObdPointEntity::class, RoadSegmentEntity::class,
+        ZoneEntity::class, PlaceEntity::class, RawPointEntity::class, LogEntity::class, StopAskEntity::class, ObdPointEntity::class, RoadSegmentEntity::class, SightingEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class HejjeDb : RoomDatabase() {
@@ -24,6 +24,7 @@ abstract class HejjeDb : RoomDatabase() {
     abstract fun stopAsks(): StopAskDao
     abstract fun obd(): ObdDao
     abstract fun roadSegments(): RoadSegmentDao
+    abstract fun sightings(): SightingDao
 
     companion object {
         val PRESET_TAGS = listOf("Work", "Commute", "Road trip", "Errand")
@@ -114,13 +115,23 @@ abstract class HejjeDb : RoomDatabase() {
             }
         }
 
+        /** 1.41.0: animals the user saw. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS sightings (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, kind TEXT NOT NULL, name TEXT, count INTEGER NOT NULL, " +
+                        "lat REAL NOT NULL, lon REAL NOT NULL, time INTEGER NOT NULL, createdAt INTEGER NOT NULL)",
+                )
+            }
+        }
+
         fun create(context: Context, inMemory: Boolean = false): HejjeDb {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, HejjeDb::class.java).allowMainThreadQueries()
             } else {
                 Room.databaseBuilder(context, HejjeDb::class.java, "hejje.db")
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).addCallback(object : Callback() {
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) = insertPresetTags(db)
             }).build()
         }

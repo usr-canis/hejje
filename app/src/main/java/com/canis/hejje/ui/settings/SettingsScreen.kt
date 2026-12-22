@@ -149,6 +149,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                 Header(R.string.settings_maps)
                 SwitchRow(stringResource(R.string.settings_map_weather), stringResource(R.string.settings_map_weather_summary), s.mapWeather) { v -> set { it.copy(mapWeather = v) } }
                 SwitchRow(stringResource(R.string.settings_map_land), stringResource(R.string.settings_map_land_summary), s.mapLand) { v -> set { it.copy(mapLand = v) } }
+                SwitchRow(stringResource(R.string.settings_map_wildlife), stringResource(R.string.settings_map_wildlife_summary), s.mapWildlife) { v -> set { it.copy(mapWildlife = v) } }
                 SwitchRow(stringResource(R.string.settings_follow_roads), stringResource(R.string.settings_follow_roads_summary), s.followRoads) { v ->
                     set { it.copy(followRoads = v) }
                     com.canis.hejje.work.RoadWorker.enqueue(context, delaySec = 2)
@@ -280,6 +281,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                     haptics.confirm()
                     scope.launch {
                         container.trips.deleteEverything()
+                        container.wildlife.clear()
                         container.settings.update { it.copy(parkedLat = null, parkedLon = null, parkedAt = 0) }
                         HejjeWidget.refresh(context)
                         undo.show(msgDeleted)

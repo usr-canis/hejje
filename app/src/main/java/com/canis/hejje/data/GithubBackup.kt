@@ -117,8 +117,9 @@ data class PendingDeletes(
     val trips: Map<String, String> = emptyMap(),
     val zones: Map<String, String> = emptyMap(),
     val roads: Map<String, String> = emptyMap(),
+    val sightings: Map<String, String> = emptyMap(),
 ) {
-    val count: Int get() = trips.size + zones.size + roads.size
+    val count: Int get() = trips.size + zones.size + roads.size + sightings.size
 }
 
 /**
@@ -130,6 +131,7 @@ data class SyncBase(
     val files: Map<String, String> = emptyMap(),
     val zones: Set<String> = emptySet(),
     val roads: Set<String> = emptySet(),
+    val sightings: Set<String> = emptySet(),
 )
 
 /** The few GitHub REST calls the backup needs. */
@@ -365,6 +367,8 @@ class GithubBackup(
     private fun zoneKeys(m: BackupFile) = m.zones.associate { BackupManager.zoneKey(it.lat, it.lon, it.radiusM) to it.name }
     private fun roadKeys(m: BackupFile) = m.roadSegments.associate { BackupManager.roadKey(it.aLat, it.aLon, it.bLat, it.bLon) to it.name }
 
+    private fun sightingKeys(m: BackupFile) = m.sightings.associate { it.createdAt.toString() to (it.name ?: it.kind.lowercase().replace('_', ' ')) }
+
     private suspend fun runNow(push: Boolean, pull: Boolean): Synced {
         val repo = _config.value.repo
         val api = api() ?: throw GithubError(401, "No token")
@@ -408,6 +412,7 @@ class GithubBackup(
             val localMeta = local[metaPath]?.let { backup.decodeMeta(it) }
             var goneZones = emptyMap<String, String>()
             var goneRoads = emptyMap<String, String>()
+            var goneSightings = emptyMap<String, String>()
             if (rm != null && localMeta != null) {
                 val lz = zoneKeys(localMeta)
                 val lr = roadKeys(localMeta)
@@ -416,8 +421,12 @@ class GithubBackup(
                 val newZones = rm.zones.filter { BackupManager.zoneKey(it.lat, it.lon, it.radiusM).let { k -> k !in lz && k !in base.zones } }
                 val newRoads = rm.roadSegments.filter { BackupManager.roadKey(it.aLat, it.aLon, it.bLat, it.bLon).let { k -> k !in lr && k !in base.roads } }
                 val newTags = rm.tags - localMeta.tags.toSet()
-                if (newZones.isNotEmpty() || newRoads.isNotEmpty() || newTags.isNotEmpty()) {
-                    backup.addMeta(newZones, newRoads, newTags)
+                val ls = sightingKeys(localMeta)
+                val rs = sightingKeys(rm)
+                val newSightings = rm.sightings.filter { s -> s.createdAt.toString().let { it !in ls && it !in base.sightings } }
+                goneSightings = ls.filterKeys { it in base.sightings && it !in rs }
+                if (newZones.isNotEmpty() || newRoads.isNotEmpty() || newTags.isNotEmpty() || newSightings.isNotEmpty()) {
+                    backup.addMeta(newZones, newRoads, newTags, newSightings)
                     changedHere = true
                 }
                 goneZones = lz.filterKeys { it in base.zones && it !in rz }
@@ -428,7 +437,7 @@ class GithubBackup(
                 val uuid = path.removePrefix(tripsDir).removeSuffix(".json.gz")
                 uuid to (backup.tripTitle(uuid) ?: "")
             }
-            pending = PendingDeletes(names, goneZones, goneRoads)
+            pending = PendingDeletes(names, goneZones, goneRoads, goneSightings)
             if (changedHere) {
                 local = backup.files().mapKeys { DIR + it.key }
                 localSha = local.mapValues { blobSha(it.value) }
@@ -468,6 +477,7 @@ class GithubBackup(
                     meta = meta.copy(
                         zones = meta.zones + rm.zones.filter { BackupManager.zoneKey(it.lat, it.lon, it.radiusM).let { k -> k !in lz && k !in base.zones } },
                         roadSegments = meta.roadSegments + rm.roadSegments.filter { BackupManager.roadKey(it.aLat, it.aLon, it.bLat, it.bLon).let { k -> k !in lr && k !in base.roads } },
+                        sightings = sightingKeys(meta).let { ls -> meta.sightings + rm.sightings.filter { s -> s.createdAt.toString().let { it !in ls && it !in base.sightings } } },
                         tags = (meta.tags + rm.tags).distinct(),
                     )
                 }
@@ -554,7 +564,8 @@ class GithubBackup(
         }
         val zones = merge(base.zones, mineMeta?.let { zoneKeys(it).keys } ?: emptySet(), theirs?.let { zoneKeys(it).keys })
         val roads = merge(base.roads, mineMeta?.let { roadKeys(it).keys } ?: emptySet(), theirs?.let { roadKeys(it).keys })
-        writeBase(SyncBase(files, zones, roads))
+        val sightings = merge(base.sightings, mineMeta?.let { sightingKeys(it).keys } ?: emptySet(), theirs?.let { sightingKeys(it).keys })
+        writeBase(SyncBase(files, zones, roads, sightings))
         if (pull) {
             val before = _pending.value
             writePending(pending)
@@ -568,11 +579,11 @@ class GithubBackup(
         withContext(Dispatchers.IO) {
             val p = _pending.value
             p.trips.keys.forEach { backup.deleteTripByUuid(it) }
-            backup.deleteMeta(p.zones.keys, p.roads.keys)
+            backup.deleteMeta(p.zones.keys, p.roads.keys, p.sightings.keys)
             // Gone on both sides now: out of the base too.
             val b = readBase()
             val tripsDir = DIR + BackupManager.TRIPS_DIR
-            writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys))
+            writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys, sightings = b.sightings - p.sightings.keys))
             writePending(PendingDeletes())
         }
     }
@@ -584,7 +595,7 @@ class GithubBackup(
             val b = readBase()
             val tripsDir = DIR + BackupManager.TRIPS_DIR
             // Out of the base, they count as new here and are sent again.
-            writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys))
+            writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys, sightings = b.sightings - p.sightings.keys))
             writePending(PendingDeletes())
         }
         schedule()

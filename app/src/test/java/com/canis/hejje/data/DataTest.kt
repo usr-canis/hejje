@@ -151,6 +151,7 @@ class DataTest {
         trips.setNote(id, "to the hills")
         db.zones().upsert(ZoneEntity(0, "Home", 12.97, 77.59, 300.0))
         settings.update { it.copy(miles = true, mergeGapMin = 45) }
+        db.sightings().upsert(com.canis.hejje.data.db.SightingEntity(0, "GAUR", "Old bull", 3, 11.6, 76.6, 5, 77))
         val before = trips.all()
 
         val bytes = ByteArrayOutputStream().also { backup.writeBackup(it) }.toByteArray()
@@ -167,6 +168,7 @@ class DataTest {
         val restored = after.first { it.note == "to the hills" }
         assertEquals(listOf("Weekend"), trips.tagNames(restored.id))
         assertEquals(1, db.zones().all().size)
+        assertEquals(listOf("Old bull" to 3), db.sightings().all().map { it.name to it.count })
         assertTrue(settings.current.miles)
         assertEquals(45, settings.current.mergeGapMin)
     }

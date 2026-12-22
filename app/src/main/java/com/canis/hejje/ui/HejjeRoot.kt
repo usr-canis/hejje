@@ -213,6 +213,7 @@ object Routes {
     fun part(tripId: Long) = "part/$tripId"
     fun segment(id: Long) = "segment/$id"
     fun found(points: DoubleArray, name: String) = "found?pts=${points.joinToString(",")}&name=${android.net.Uri.encode(name)}"
+    fun sighting(tripId: Long, id: Long) = "sighting/$tripId?id=$id"
     fun similar(tripId: Long) = "similar/$tripId"
     fun replay(tripId: Long) = "replay/$tripId"
     val TOP = setOf(TRIPS, INSIGHTS, SETTINGS)
@@ -373,7 +374,16 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                                 id, onBack = { nav.popBackStack() },
                                 onSegment = { nav.navigate(Routes.part(id)) }, onReplay = { nav.navigate(Routes.replay(id)) },
                                 onSimilar = { nav.navigate(Routes.similar(id)) }, onSaved = { nav.navigate(Routes.segment(it)) },
+                                onSighting = { nav.navigate(Routes.sighting(id, it)) },
                             )
+                        }
+                    }
+                    composable(
+                        "sighting/{trip}?id={id}",
+                        arguments = listOf(navArgument("trip") { type = NavType.LongType }, navArgument("id") { type = NavType.LongType; defaultValue = 0L }),
+                    ) { back ->
+                        ScreenBackground {
+                            com.canis.hejje.ui.detail.SightingScreen(back.arguments?.getLong("trip") ?: -1L, back.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
                         }
                     }
                     composable("similar/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->

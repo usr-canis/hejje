@@ -41,6 +41,7 @@ object HejjeIcons {
         moveTo(4f, 17f); horizontalLineTo(8f); moveTo(12f, 17f); horizontalLineTo(20f); circle(10f, 17f, 2f)
     }
     val Back = icon("Back") { moveTo(19f, 12f); horizontalLineTo(5f); moveTo(11f, 6f); lineTo(5f, 12f); lineTo(11f, 18f) }
+    val Minus = icon("Minus") { moveTo(5f, 12f); horizontalLineTo(19f) }
     val ChevronRight = icon("ChevronRight") { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) }
     val More = icon("More", { circle(12f, 5f, 1.4f) }, { circle(12f, 12f, 1.4f) }, { circle(12f, 19f, 1.4f) }) { }
     val Expand = icon("Expand") {

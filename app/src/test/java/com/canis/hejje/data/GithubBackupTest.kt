@@ -365,6 +365,28 @@ class GithubBackupTest {
         assertEquals("this phone", local("a")!!.note)
     }
 
+    @Test fun sightings_comeFromAnotherPhone_andTheirDeletionIsConfirmed() = runBlocking {
+        val fake = FakeGithub()
+        val gh = github(fake)
+        gh.save("me/backup", wifiOnly = true, token = "t")
+        app.container.db.sightings().upsert(com.canis.hejje.data.db.SightingEntity(0, "ELEPHANT", null, 2, 11.6, 76.6, 5, 100))
+        trip("a", 6)
+        gh.sync()
+        val meta = backup.decodeMeta(fake.bytes("hejje/meta.json.gz"))
+        val tiger = com.canis.hejje.domain.BackupSighting("TIGER", "Prince", 1, 11.7, 76.6, 7, 200)
+        fake.change(mapOf("hejje/meta.json.gz" to backup.encodeMeta(meta.copy(sightings = meta.sightings + tiger))))
+        gh.pull()
+        assertEquals(listOf("ELEPHANT", "TIGER"), app.container.db.sightings().all().map { it.kind })
+        gh.sync()
+        val now = backup.decodeMeta(fake.bytes("hejje/meta.json.gz"))
+        assertEquals(2, now.sightings.size)
+        fake.change(mapOf("hejje/meta.json.gz" to backup.encodeMeta(now.copy(sightings = now.sightings.filter { it.kind != "TIGER" }))))
+        assertEquals(1, gh.pull().pending)
+        assertEquals(2, app.container.db.sightings().all().size)
+        gh.confirmDeletes()
+        assertEquals(listOf("ELEPHANT"), app.container.db.sightings().all().map { it.kind })
+    }
+
     @Test fun places_comeFromAnotherPhone_andTheirDeletionIsConfirmed() = runBlocking {
         val fake = FakeGithub()
         val gh = github(fake)

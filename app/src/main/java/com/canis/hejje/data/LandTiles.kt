@@ -38,6 +38,28 @@ class LandTiles(private val http: OkHttpClient, private val dir: File, private v
         }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
     }
 
+    /**
+     * What grows at each place of a drive in the year of [time], by lat and lon: null for places of which
+     * nothing is known, and for those within a dot (600 m) of a town. Null when it cannot be had.
+     */
+    suspend fun kinds(places: List<Pair<Double, Double>>, time: Long): ((Double, Double) -> LandCover.Kind?)? = withContext(Dispatchers.IO) {
+        val z = LandCover.MAX_ZOOM
+        val n = LandCover.TILE
+        val day = LocalDate.of(LandCover.year(time), 1, 1)
+        fun dot(lat: Double, lon: Double) = LandCover.dot(lat, lon, z)
+        runCatching {
+            val tiles = places.map { (lat, lon) -> dot(lat, lon).let { (x, y) -> x / n to y / n } }.toSet().associateWith { (x, y) ->
+                tile(TYPES, day, 8, z, x, y)?.let { BitmapFactory.decodeByteArray(it, 0, it.size, exact) }?.let { b -> IntArray(n * n).also { b.getPixels(it, 0, n, 0, 0, n, n); b.recycle() } }
+            }
+            val at = { x: Int, y: Int -> tiles[x / n to y / n]?.let { LandCover.kind(it[y % n * n + x % n]) } }
+            return@runCatching { lat: Double, lon: Double ->
+                val (x, y) = dot(lat, lon)
+                val town = (-1..1).any { dx -> (-1..1).any { dy -> at(x + dx, y + dy) == LandCover.Kind.TOWN } }
+                if (town) null else at(x, y)
+            }
+        }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+    }
+
     private suspend fun draw(box: DriveLight.Box, a: LandCover.Area, time: Long, usual: Double, soft: Boolean): LandCover.Picture {
         val types = pixels(TYPES, LocalDate.of(LandCover.year(time), 1, 1), 8, a) ?: throw IOException("No land cover")
         // The drive's own 16 days, or the newest ones already published before them.

@@ -174,7 +174,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                             res.getQuantityString(R.plurals.github_pending_text, pending.count, pending.count),
                             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp),
                         )
-                        val names = (pending.trips.values + pending.zones.values + pending.roads.values).filter { it.isNotBlank() }
+                        val names = (pending.trips.values + pending.zones.values + pending.roads.values + pending.sightings.values).filter { it.isNotBlank() }
                         if (names.isNotEmpty()) {
                             Text(
                                 names.take(3).joinToString(" · ") + if (names.size > 3) " …" else "",

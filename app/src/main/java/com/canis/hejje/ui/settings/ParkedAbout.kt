@@ -142,6 +142,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Text(stringResource(R.string.about_privacy), style = MaterialTheme.typography.bodyLarge)
             SectionTitle(stringResource(R.string.about_credits_title))
             Text(stringResource(R.string.about_credits), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.about_licence), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
             Text(stringResource(R.string.about_font_credit), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
             listOf(
                 R.string.about_link_osm to "https://www.openstreetmap.org/copyright",

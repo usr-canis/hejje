@@ -114,7 +114,7 @@ class ScreensTest {
         ).forEach { c.db.log().insert(it) }
         c.settings.update {
             // No place-name or weather lookups over the internet in tests.
-            it.copy(onboardingDone = true, placeLookup = false, mapWeather = false, mapLand = false, parkedLat = 12.975, parkedLon = 77.605, parkedAt = System.currentTimeMillis() - 2 * hour, carName = "My Car", carAddress = "00:11:22:33:44:55", obdEnabled = false, zonesInApp = false, miles = false)
+            it.copy(onboardingDone = true, placeLookup = false, mapWeather = false, mapLand = false, mapWildlife = false, parkedLat = 12.975, parkedLon = 77.605, parkedAt = System.currentTimeMillis() - 2 * hour, carName = "My Car", carAddress = "00:11:22:33:44:55", obdEnabled = false, zonesInApp = false, miles = false)
         }
     }
 
@@ -393,6 +393,84 @@ class ScreensTest {
         pull(up = false)
         assertTrue(top() > middle + 100)
         rule.onNodeWithContentDescription("Shrink map").assertExists()
+    }
+
+    /** Through Bandipur, with what others recorded there already on the phone, and an elephant seen on an earlier drive. */
+    private fun throughBandipur(): List<Segment> {
+        val c = app.container
+        val day = java.time.LocalDate.now().minusDays(5).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val s = DriveSim(t = day + 8 * 3_600_000L, lat = 11.63, lon = 76.63)
+        s.heading = 0.0
+        s.drive(900, 14f).drive(60, 0f, accel = 2f).drive(300, 14f)
+        val segments = listOf(s.segment())
+        val month = com.canis.hejje.domain.Wildlife.month(day)
+        val dir = File(app.filesDir, "wildlife").apply { mkdirs() }
+        val all = listOf("Panthera tigris" to true, "Elephas maximus" to true, "Axis axis" to false, "Axis axis" to false, "Bos gaurus" to false, "Pavo cristatus" to false, "Rusa unicolor" to false)
+            .map { (n, hidden) -> com.canis.hejje.domain.Wildlife.Record(n, n, if (n.startsWith("Pavo")) 'A' else 'M', 11.65, 76.635, hidden, 2019) }
+        val json = kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(com.canis.hejje.domain.Wildlife.Record.serializer()), all)
+        for (row in 57..60) for (col in 382..384) File(dir, "${row}_$col-$month.json").writeText(if (row == 58 && col == 383) json else "[]")
+        runBlocking {
+            c.settings.update { it.copy(mapWildlife = true) }
+            c.db.sightings().upsert(com.canis.hejje.data.db.SightingEntity(0, "ELEPHANT", null, 3, 11.66, 76.631, day - 40 * 86_400_000L, 1))
+        }
+        return segments
+    }
+
+    @Test fun wildlife_isListedForTheReserveDrivenThrough_andASightingIsAdded() {
+        openDrive(throughBandipur())
+        rule.waitUntil(20_000) { runCatching { scrollTo("Wildlife") }.isSuccess && rule.onAllNodesWithText("through Bandipur Tiger Reserve", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Tiger, Spotted deer", substring = true).assertExists()
+        rule.onNodeWithText("Seen here,", substring = true).assertExists()
+        shot("detail-wild")
+        rule.onNodeWithText("Bandipur Tiger Reserve").performClick()
+        await("Recorded in this forest")
+        shot("wild-place")
+        // The sheet closes with a pull down.
+        rule.onNodeWithText("Recorded in this forest").performTouchInput { swipeDown(0f, 2_000f, 200) }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        scrollTo("Add a sighting")
+        rule.onNodeWithText("Add a sighting").performClick()
+        await("Drag the mark along your route")
+        rule.onNodeWithText("Tiger").performClick()
+        shot("sighting")
+        rule.onNodeWithText("Save").performClick()
+        rule.waitUntil(10_000) { runBlocking { app.container.db.sightings().all().any { it.kind == "TIGER" } } }
+        val seen = runBlocking { app.container.db.sightings().all().first { it.kind == "TIGER" } }
+        assertTrue("on the road driven", seen.lat in 11.60..11.80 && kotlin.math.abs(seen.lon - 76.63) < 0.01)
+        await("Seen by me")
+        shot("detail-wild-mine")
+        // Its row opens it again; removed, it can be brought back.
+        rule.onAllNodesWithText("Tiger").onFirst().performClick()
+        await("Edit sighting")
+        await("Delete")
+        rule.onNodeWithText("Delete").performClick()
+        rule.waitUntil(10_000) { runBlocking { app.container.db.sightings().all().size == 1 } }
+        await("Undo")
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(10_000) { runBlocking { app.container.db.sightings().all().size == 2 } }
+    }
+
+    @Test @Config(qualifiers = "+night") fun wildlife_dark() {
+        openDrive(throughBandipur())
+        rule.waitUntil(20_000) { runCatching { scrollTo("Wildlife") }.isSuccess && rule.onAllNodesWithText("through Bandipur Tiger Reserve", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("detail-wild-dark")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun sighting_onASmallPhone() {
+        openDrive(throughBandipur())
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.onNodeWithText("Add a sighting").performClick()
+        await("Drag the mark along your route")
+        shot("small-sighting")
+    }
+
+    @Test fun cityDrive_hasNoWildlife() {
+        runBlocking { app.container.settings.update { it.copy(mapWildlife = true) } }
+        openDrive(thereAndBack(10, 14))
+        rule.mainClock.advanceTimeBy(5_000)
+        scrollTo("Speed")
+        rule.onNodeWithText("Wildlife").assertDoesNotExist()
     }
 
     @Test fun oneLightAllAlong_hasNoSlider() {

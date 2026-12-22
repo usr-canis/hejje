@@ -253,6 +253,24 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
             if (whole != null && saved.isNotEmpty()) emit(UsualState(whole.usual, runCatching { container.similar.segments(tripId, saved) }.getOrDefault(emptyList())))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UsualState())
 
+    /** What others recorded along the wild parts of the drive; looked up after everything else. */
+    val wild: StateFlow<WildState> = combine(loaded, container.settings.data.map { it.mapWildlife to it.mapLand }.distinctUntilChanged(), container.db.zones().observe()) { l, on, _ -> l to on }
+        .transformLatest { (loaded, on) ->
+            if (loaded == null) return@transformLatest
+            if (!on.first) { emit(WildState()); return@transformLatest }
+            kotlinx.coroutines.delay(900)
+            emitAll(WildState.of(container, loaded.segments, on.second))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WildState())
+
+    /** The user's own sightings: on this drive, and from others through the same places. */
+    val mine: StateFlow<List<MySighting>> = combine(loaded, container.db.sightings().observe()) { l, all -> l?.let { MySighting.on(all, it.segments) }.orEmpty() }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Whether the map hides what lies in private places, and so an own sighting there. */
+    val hiding: StateFlow<List<Zone>> = combine(container.settings.data.map { it.zonesInApp }.distinctUntilChanged(), container.db.zones().observe()) { hide, zones ->
+        if (hide) zones.filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun setTag(name: String, on: Boolean) = viewModelScope.launch { trips.setTag(tripId, name, on) }
 
     /** Which vehicle the trip was in, and whether you were a passenger: the stats are worked out again. */

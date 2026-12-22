@@ -16,6 +16,7 @@ data class BackupFile(
     val trips: List<BackupTrip> = emptyList(),
     /** Saved road segments (two points on a road), followed in Insights. */
     val roadSegments: List<BackupRoadSegment> = emptyList(),
+    val sightings: List<BackupSighting> = emptyList(),
 ) {
     companion object {
         const val FORMAT = "hejje-backup"
@@ -60,3 +61,7 @@ val HejjeJson: Json = Json {
 
 @Serializable
 data class BackupRoadSegment(val name: String, val aLat: Double, val aLon: Double, val bLat: Double, val bLon: Double)
+
+/** An animal the user saw. [createdAt] tells it apart, also after it was changed. */
+@Serializable
+data class BackupSighting(val kind: String, val name: String? = null, val count: Int = 1, val lat: Double, val lon: Double, val time: Long, val createdAt: Long)

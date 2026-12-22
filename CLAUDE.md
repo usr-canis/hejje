@@ -15,19 +15,31 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 ## Trip maps
 - A drive's own map shows the light and weather it had (`DriveLight`), not the app's theme. No time or weather pill on it.
 - In dark mode the day on it is dimmed to about half, with light names and a dark route outline; the night stays as it is.
-- It stays flat, seen from above, with depth: shaded hills, treetops on woods, shadows by building height. No tilt, no 3D buildings.
+- It stays flat, seen from above, with depth: shaded hills and shadows by building height. No tilt, no 3D buildings.
 - The land is what satellites saw in the 16 days of the drive (`LandCover`, tiles from NASA): kind of land and how green. Without it, the usual season for that place (`Season`).
-- Textures (`LandTexture`) are light and shade only; the colour always comes from the land under them.
-- Hills, textures and the satellite's land come in last, after the drive is drawn.
+- The land is colour only, blended softly: no drawn shapes of woods, farms or towns on it, and no treetops.
+- Hills and the satellite's land come in last, after the drive is drawn.
 - The whole map is lit, at every zoom, by the sun's true height at each place at the moment the drive was nearest. No fade to a plain map, no edges.
-- The way switch sits in the top row, only while a road driven both in the dark and in daylight is in view. It always says Earlier / Later.
+- The day and night slider (`PartSlider`) sits in the top row, only when the drive had both: Whole trip, then each day and night. The chosen part stays bright on the map, which takes its light. Parts under 30 minutes join their neighbour. The figures below stay for the whole trip.
+- Street lights are soft: about half as bright as they could be, small streets only when zoomed in.
 - Full screen is one button, bottom right, that also shrinks it. The map credit stays just left of it.
 - One recentre button on every map that can be moved, just above the full screen button; it shows only once the map was moved.
 - The route's line is there from the first moment; the map comes in behind it. On a round trip the two flags lean apart.
 - The trip page is a sheet over the map (`PullSheet`): up, middle, or down with only the trip's name showing. The map never changes size while it moves.
-- Order on it: name, date and vehicle, six figures, tags, note, timeline, speed, elevation, style, car, route, engine. Never change the order of a page unless asked to.
+- Order on it: name, date and vehicle, six figures, tags, note, timeline, Compared to usual, Wildlife, speed, elevation, style, car, route, engine. Never change the order of a page unless asked to.
 - Nothing heavy while a trip opens: work off the main thread, few corners in the night's outline.
 - Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
+
+## Compared to usual
+- Similar: both ends within 300 m, same direction, 80% of the same roads, same kind of vehicle; never as a passenger. The rules are in `Usual`.
+- The fewer drives, the less it says. Neutral colours, no records, no badges.
+
+## Wildlife
+- Only on wild land (`Wildlife.stretches`), only records of the trip's month and the ones beside it, dated and well placed. Say "recorded near here", never that the user saw it.
+- A rare animal stands for the whole forest: its mark is on the road driven, never where it was recorded, not even the blurred place.
+- Mammals before birds; in a reserve the tiger first. Line drawings only (`AnimalIcons`): outlined for what others recorded, filled for the user's own.
+- Own sightings are private: in backups, never in anything shared. No alerts about animals nearby, no lists to collect.
+- Only whole squares (`Wildlife.CELL`) are asked for, private places left out, records without a licence dropped.
 
 ## Segments
 - One page (`SheetPage`, the trip page's sheet over the map): picking, this drive's stats and all drives. No second page to see the stats.

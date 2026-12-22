@@ -130,6 +130,7 @@ import com.canis.hejje.ui.map.RecentreButton
 import com.canis.hejje.ui.map.RouteSketch
 import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
+import com.canis.hejje.ui.map.WildMark
 import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.share.ShareCard
@@ -159,6 +160,8 @@ fun TripDetailScreen(
     onReplay: () -> Unit = {},
     onSimilar: () -> Unit = {},
     onSaved: (Long) -> Unit = {},
+    /** Opens an own sighting, or with 0 a new one. */
+    onSighting: (Long) -> Unit = {},
 ) {
     val vm = hejjeViewModel(key = "trip-$tripId") { TripDetailViewModel(it, tripId) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -275,6 +278,15 @@ fun TripDetailScreen(
     var spot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The map can fill the screen; it shows the drive's own light, the whole of it or one day or night at a time.
     val usual by vm.usual.collectAsStateWithLifecycle()
+    val wild by vm.wild.collectAsStateWithLifecycle()
+    val mine by vm.mine.collectAsStateWithLifecycle()
+    val hiding by vm.hiding.collectAsStateWithLifecycle()
+    var wildPlace by rememberSaveable { mutableIntStateOf(-1) }
+    // One mark for each wild part of the drive, in the middle of the road driven through it, and the user's own.
+    val marks = remember(wild, mine, hiding) {
+        wild.places.mapIndexedNotNull { i, p -> p.found.mark?.let { WildMark("w$i", p.found.stretch.lat, p.found.stretch.lon, it, false, p.found.stretch.time) } } +
+            mine.filterNot { PrivacyZones.inside(it.entity.lat, it.entity.lon, hiding) }.map { WildMark("m${it.entity.id}", it.entity.lat, it.entity.lon, it.animal, true, it.passed) }
+    }
     val sky by vm.sky.collectAsStateWithLifecycle()
     val sheet = rememberPullSheet()
     val list = rememberLazyListState()
@@ -329,6 +341,7 @@ fun TripDetailScreen(
                         bySpeed = bySpeed, byFuel = byFuel, markers = state.markers, highlight = highlight, dashed = state.startGapLine,
                         description = stringResource(R.string.detail_map_description, title), focus = focus,
                         light = sky.scene, ground = sky.ground, part = part, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
+                        wild = marks, onWild = { id -> haptics.tick(); id.drop(1).toLong().let { if (id[0] == 'w') wildPlace = it.toInt() else onSighting(it) } },
                     )
                 }
                 // The route itself is there from the first moment; the map comes in behind it.
@@ -550,6 +563,11 @@ fun TripDetailScreen(
                             UsualSection(usual, f, onSimilar = { haptics.tick(); onSimilar() }, onSaved = { haptics.tick(); onSaved(it) })
                         }
                     }
+                    if (wild.places.isNotEmpty() || mine.isNotEmpty()) {
+                        item(key = "wild") {
+                            WildlifeSection(wild, mine, f, onPlace = { haptics.tick(); wildPlace = it }, onSighting = { haptics.tick(); onSighting(it) }, onAdd = { haptics.tick(); onSighting(0) })
+                        }
+                    }
                     item(key = "speed") {
                         SpeedSection(stats, f) {
                             SpeedChart(
@@ -674,6 +692,7 @@ fun TripDetailScreen(
                         // Four groups: look closer, change the trip, take it elsewhere, remove it.
                         entry(R.string.segment_select, state.routes.isNotEmpty()) { onSegment() }
                         entry(R.string.replay_menu, state.routes.isNotEmpty()) { onReplay() }
+                        entry(R.string.sighting_add, state.routes.isNotEmpty()) { onSighting(0) }
                         entry(R.string.follow_menu, state.routes.isNotEmpty()) {
                             haptics.confirm()
                             undo.show(
@@ -704,6 +723,8 @@ fun TripDetailScreen(
             }
         }
     }
+
+    wild.places.getOrNull(wildPlace)?.let { WildPlaceSheet(it, wild.month, f) { wildPlace = -1 } }
 
     naming?.let { p ->
         StopNameSheet(onDismiss = { naming = null }) { purpose, name ->

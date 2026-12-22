@@ -211,6 +211,22 @@ data class ObdPointEntity(
     val codes: String? = null,
 )
 
+/**
+ * An animal the user saw: which ([kind], a [com.canis.hejje.domain.Animal]), an own [name] for it, how many, where on
+ * the road and when. It belongs to the place, so it comes back on later trips through it. [createdAt] tells it apart in backups.
+ */
+@Entity(tableName = "sightings")
+data class SightingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val kind: String,
+    val name: String? = null,
+    val count: Int = 1,
+    val lat: Double,
+    val lon: Double,
+    val time: Long,
+    val createdAt: Long,
+)
+
 /** A saved segment: a piece of road between two points, in that direction, to compare drives on. */
 @Entity(tableName = "road_segments")
 data class RoadSegmentEntity(

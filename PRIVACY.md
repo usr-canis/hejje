@@ -71,7 +71,13 @@ The app uses the internet for these things only:
    Your position and route are not sent, and nothing is asked for a trip that lies wholly in private places.
    It can be switched off in Settings ("Real land on trip maps"); the map then shows the usual colours of the
    season, worked out on the phone.
-6. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
+6. **Wildlife on trips**: where a trip went through forest, scrub, grassland or wetland, the app asks
+   [iNaturalist](https://www.inaturalist.org) and [GBIF](https://www.gbif.org) which animals were recorded
+   there, for squares about 22 km across and three months of the year, and keeps the answer on your phone.
+   Like any web request, this tells them your IP address. Your position, your route and the date are not sent,
+   and private places are left out. It can be switched off in Settings ("Wildlife on trips"). Sightings you
+   add yourself are kept on your phone and in your backups, and are never in anything you share.
+7. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
    token. After each trip (or daily, weekly or monthly, as you choose), the app sends your trips
    (routes, times, notes, tags, vehicle), places, vehicles and settings to that repository on [GitHub](https://github.com), which you own and should keep
    private. If you also turn on bringing changes from GitHub, the app downloads from that same
@@ -84,8 +90,9 @@ These services have their own privacy policies:
 [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement),
 [OpenFreeMap](https://openfreemap.org/privacy/),
 [OpenStreetMap Foundation](https://osmfoundation.org/wiki/Privacy_Policy),
-[Amazon Web Services](https://aws.amazon.com/privacy/), [Open-Meteo](https://open-meteo.com/en/terms#privacy)
-and [NASA](https://www.nasa.gov/privacy/).
+[Amazon Web Services](https://aws.amazon.com/privacy/), [Open-Meteo](https://open-meteo.com/en/terms#privacy),
+[NASA](https://www.nasa.gov/privacy/), [iNaturalist](https://www.inaturalist.org/pages/privacy)
+and [GBIF](https://www.gbif.org/terms/privacy-policy).
 
 Nothing else is sent anywhere. The app does not contain analytics, crash-reporting or advertising
 code.

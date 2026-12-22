@@ -27,6 +27,7 @@ class HejjeApp : Application() {
             container.scope, container.trips.trips, container.db.roadSegments().observe(),
             others = listOf(
                 container.db.zones().observe(),
+                container.db.sightings().observe(),
                 // The vehicles and the other backed-up settings (not the phone's own state).
                 container.settings.data.map { container.settings.export(it) },
             ),
