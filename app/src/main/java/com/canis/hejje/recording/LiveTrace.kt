@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** The line driven so far (thinned out) and which way the car is heading, for the live card. */
-class TraceState(val lat: DoubleArray, val lon: DoubleArray, val heading: Float?) {
+/** The line driven so far (thinned out), how exact each point is ([acc], metres) and which way the car is heading. */
+class TraceState(val lat: DoubleArray, val lon: DoubleArray, val heading: Float?, val acc: FloatArray = FloatArray(0)) {
     val size: Int get() = lat.size
 
     companion object {
@@ -25,6 +25,7 @@ class TraceState(val lat: DoubleArray, val lon: DoubleArray, val heading: Float?
 class LiveTrace {
     private val lat = ArrayList<Double>()
     private val lon = ArrayList<Double>()
+    private val acc = ArrayList<Float>()
     private var step = STEP_M
     private var heading: Float? = null
     private var anchorLat = Double.NaN
@@ -35,6 +36,7 @@ class LiveTrace {
     fun reset() {
         lat.clear()
         lon.clear()
+        acc.clear()
         step = STEP_M
         heading = null
         anchorLat = Double.NaN
@@ -79,6 +81,7 @@ class LiveTrace {
         if (n == 0 || Geo.distance(lat[n - 1], lon[n - 1], p.lat, p.lon) >= step) {
             lat += p.lat
             lon += p.lon
+            acc += p.acc
             if (lat.size > MAX_POINTS) thin()
             changed = true
         }
@@ -90,13 +93,15 @@ class LiveTrace {
         val last = lat.size - 1
         val keepLat = lat.filterIndexed { i, _ -> i % 2 == 0 || i == last }
         val keepLon = lon.filterIndexed { i, _ -> i % 2 == 0 || i == last }
+        val keepAcc = acc.filterIndexed { i, _ -> i % 2 == 0 || i == last }
+        acc.clear(); acc.addAll(keepAcc)
         lat.clear(); lat.addAll(keepLat)
         lon.clear(); lon.addAll(keepLon)
         step *= 2
     }
 
     private fun publish() {
-        _state.value = TraceState(lat.toDoubleArray(), lon.toDoubleArray(), heading)
+        _state.value = TraceState(lat.toDoubleArray(), lon.toDoubleArray(), heading, acc.toFloatArray())
     }
 
     companion object {

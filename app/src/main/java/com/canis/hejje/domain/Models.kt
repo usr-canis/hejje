@@ -25,10 +25,16 @@ data class RawPoint(
     val fState: Int = -1,
 )
 
-/** Simplified route line. [t] is seconds from the segment start, [v] is speed in m/s. */
+/**
+ * Simplified route line. [t] is seconds from the segment start, [v] is speed in m/s, [acc] how
+ * exact the GPS said each point was, metres (empty for trips from before it was kept).
+ */
 @Serializable
-class Route(val lat: DoubleArray, val lon: DoubleArray, val t: IntArray, val v: FloatArray) {
+class Route(val lat: DoubleArray, val lon: DoubleArray, val t: IntArray, val v: FloatArray, val acc: FloatArray = FloatArray(0)) {
     val size: Int get() = lat.size
+
+    /** [acc] at point [i], NaN when not known. */
+    fun accAt(i: Int): Float = if (acc.size == size && i in acc.indices) acc[i] else Float.NaN
 
     /** Fractional index of the position at [tSec] (linear interpolation between points). */
     fun indexAt(tSec: Float): Float {

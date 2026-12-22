@@ -2,10 +2,10 @@ package com.canis.hejje.auto
 
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.roads.MatchPoint
+import com.canis.hejje.domain.roads.Matched
 import com.canis.hejje.domain.roads.RoadMatcher
 import com.canis.hejje.domain.roads.RoadNet
 import com.canis.hejje.domain.roads.TileKey
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -23,6 +23,8 @@ internal class LiveRoadLine {
     private val frozen = ArrayList<Pair<Double, Double>>()
     /** How many trace points [frozen] stands for. */
     private var frozenCount = 0
+    /** The kind of road [frozen] ends on: the line goes on from exactly there. Null: off-road. */
+    private var frozenKind: String? = null
     private var firstLat = Double.NaN
     private var firstLon = Double.NaN
     private var lastSize = 0
@@ -46,31 +48,35 @@ internal class LiveRoadLine {
     }
 
     @Synchronized fun reset() {
-        frozen.clear(); frozenCount = 0; firstLat = Double.NaN; firstLon = Double.NaN; lastSize = 0
+        frozen.clear(); frozenCount = 0; frozenKind = null; firstLat = Double.NaN; firstLon = Double.NaN; lastSize = 0
     }
 
     /** The line for the trace [lat], [lon] (a point every few metres) ending at the vehicle [now]. */
-    @Synchronized fun update(lat: DoubleArray, lon: DoubleArray, now: Pair<Double, Double>?): Line {
+    @Synchronized fun update(lat: DoubleArray, lon: DoubleArray, now: Pair<Double, Double>?, acc: FloatArray = FloatArray(0), nowAcc: Float = Float.NaN): Line {
         val n = lat.size
         // The trace was thinned out (a long drive) or restarted: match it afresh.
         if (n < lastSize || (n > 0 && (lat[0] != firstLat || lon[0] != firstLon))) reset()
         if (n > 0) { firstLat = lat[0]; firstLon = lon[0] }
         lastSize = n
         val m = net
-        val raw = ArrayList<Pair<Double, Double>>(n + 1)
-        for (i in 0 until n) raw += lat[i] to lon[i]
-        now?.let { raw += it }
-        if (m == null || raw.size < 2) return Line(raw, null)
+        val raw = ArrayList<Fix>(n + 1)
+        for (i in 0 until n) raw += Fix(lat[i] to lon[i], if (acc.size == n) acc[i] else Float.NaN)
+        now?.let { raw += Fix(it, nowAcc) }
+        if (m == null || raw.size < 2) return Line(raw.map { it.at }, null)
 
         // Freeze all but the last [WINDOW] points once the window is long.
         if (raw.size - frozenCount > WINDOW * 2) {
+            // Matched together with what follows, so that the cut is on the right road.
             val upto = raw.size - WINDOW
-            val part = match(raw.subList(frozenCount, upto), m)
-            val keep = part.points.let { if (frozen.isNotEmpty() && it.isNotEmpty()) it.drop(1) else it }
-            frozen += keep
-            frozenCount = upto - 1 // the last frozen point starts the next window
+            val r = match(raw.subList(frozenCount, raw.size), m)
+            val cut = (0 until r.size).lastOrNull { r.src[it] in 0..(upto - 1 - frozenCount) }
+            if (cut != null && cut > 0) {
+                for (k in (if (frozen.isEmpty()) 0 else 1)..cut) frozen += r.lat[k] to r.lon[k]
+                frozenKind = r.pieceOf[r.src[cut]].takeIf { it >= 0 }?.let { m.pieces[it].kind }
+                frozenCount += r.src[cut] // the last frozen point starts the next window
+            }
         }
-        val end = match(raw.subList(frozenCount, raw.size), m)
+        val end = line(raw.subList(frozenCount, raw.size), m)
         val tail = end.points
         val out = ArrayList<Pair<Double, Double>>(frozen.size + tail.size)
         out += frozen
@@ -78,39 +84,40 @@ internal class LiveRoadLine {
         return Line(out, end.onRoad, end.ahead)
     }
 
-    private fun match(pts: List<Pair<Double, Double>>, net: RoadNet): Line {
-        if (pts.size < 2) return Line(pts, null)
+    private class Fix(val at: Pair<Double, Double>, val acc: Float)
+
+    private fun match(pts: List<Fix>, net: RoadNet): Matched {
         // The trace has no times: a steady pace stands in (the matcher only needs their order and spacing).
         var t = 0.0
         val mp = ArrayList<MatchPoint>(pts.size)
         for (i in pts.indices) {
-            if (i > 0) t += Geo.distance(pts[i - 1].first, pts[i - 1].second, pts[i].first, pts[i].second) / PACE
-            mp += MatchPoint(pts[i].first, pts[i].second, t, PACE.toFloat())
+            // The first point is where the older part of the line ended.
+            val (lat, lon) = if (i == 0) frozen.lastOrNull() ?: pts[0].at else pts[i].at
+            if (i > 0) t += Geo.distance(mp[i - 1].lat, mp[i - 1].lon, lat, lon) / PACE
+            mp += MatchPoint(lat, lon, t, PACE.toFloat(), pts[i].acc)
         }
-        val r = RoadMatcher.match(mp, net)
+        return RoadMatcher.match(mp, net, frozenKind)
+    }
+
+    private fun line(pts: List<Fix>, net: RoadNet): Line {
+        if (pts.size < 2) return Line(pts.map { it.at }, null)
+        val r = match(pts, net)
         val line = (0 until r.size).map { r.lat[it] to r.lon[it] }
         val last = r.size - 1
-        val on = if (last >= 0 && r.pieceOf.last() >= 0 && r.src[last] == pts.size - 1) r.lat[last] to r.lon[last] else null
+        val on = if (last >= 0 && r.pieceOf.last() >= 0 && r.src[last] == pts.size - 1) line[last] else null
         return Line(line, on, if (on == null) emptyList() else ahead(net, r.pieceOf.last(), line))
     }
 
-    /** The piece of road the line ends on, from there on for [AHEAD_M]. */
+    /** The road the line ends on, from there on for [AHEAD_M], also where it goes on as another piece. */
     private fun ahead(net: RoadNet, piece: Int, line: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
         val end = line.last()
         val x = net.x(end.second); val y = net.y(end.first)
         val hit = net.near(x, y, 3.0).firstOrNull { it.piece.id == piece } ?: return emptyList()
-        // Which way along it: as the line came.
+        // Which way along it: as the line came, or the only way allowed.
         val from = line.lastOrNull { Geo.distance(it.first, it.second, end.first, end.second) > 5.0 } ?: return emptyList()
         val b = Math.toRadians(hit.bearing)
-        val up = (x - net.x(from.second)) * sin(b) + (y - net.y(from.first)) * cos(b) >= 0
-        val p = hit.piece
-        val out = arrayListOf(end)
-        val rest = if (up) hit.seg + 1 until p.x.size else hit.seg downTo 0
-        for (i in rest) {
-            out += net.lat(p.y[i]) to net.lon(p.x[i])
-            if (abs(p.s[i] - hit.along) > AHEAD_M) break
-        }
-        return out
+        val up = if (hit.piece.oneway != 0) hit.piece.oneway > 0 else (x - net.x(from.second)) * sin(b) + (y - net.y(from.first)) * cos(b) >= 0
+        return net.ahead(hit, up, AHEAD_M).map { (px, py) -> net.lat(py) to net.lon(px) }
     }
 
     private companion object {

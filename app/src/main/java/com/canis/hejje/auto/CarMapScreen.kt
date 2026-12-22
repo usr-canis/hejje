@@ -305,7 +305,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
                 live == null -> LiveRoadLine.Line(emptyList(), null)
                 // Up to where the vehicle is now, so the line reaches the arrow.
                 !roads -> LiveRoadLine.Line(t.lat.indices.map { t.lat[it] to t.lon[it] } + listOfNotNull(here), null)
-                else -> withContext(Dispatchers.Default) { roadLine.update(t.lat, t.lon, here) }
+                else -> withContext(Dispatchers.Default) { roadLine.update(t.lat, t.lon, here, t.acc, if (l?.hasAccuracy() == true) l.accuracy else Float.NaN) }
             }
             map.setRoute(line.points)
             if (l != null) map.setFix(fixOf(l, line))

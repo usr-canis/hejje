@@ -241,6 +241,7 @@ object TripProcessor {
             DoubleArray(keep.size) { Geo.round6(pts[idx[keep[it]]].lon) },
             IntArray(keep.size) { ((pts[idx[keep[it]]].t - start) / 1000).toInt() },
             FloatArray(keep.size) { Math.round(vs[idx[keep[it]]] * 100) / 100f },
+            if (pts.all { it.acc.isNaN() }) FloatArray(0) else FloatArray(keep.size) { val a = pts[idx[keep[it]]].acc; if (a.isNaN()) a else Math.round(a).toFloat() },
         )
     }
 }

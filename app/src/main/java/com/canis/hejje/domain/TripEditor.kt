@@ -32,6 +32,7 @@ object TripEditor {
                 DoubleArray(n) { pick(it, cutLon) { j -> r.lon[j] } },
                 IntArray(n) { pick(it, cutSec) { j -> r.t[j] } - shift },
                 FloatArray(n) { pick(it, cutV) { j -> r.v[j] } },
+                if (r.acc.size == r.size) FloatArray(n) { pick(it, r.accAt(i0)) { j -> r.acc[j] } } else FloatArray(0),
             )
         }
         fun profile(from: Int, to: Int) = Profile(

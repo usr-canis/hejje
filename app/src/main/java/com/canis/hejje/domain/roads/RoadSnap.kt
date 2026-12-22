@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  */
 object RoadSnap {
     /** Bump to match every trip again after the matching improved. */
-    const val VER = 1
+    const val VER = 2
     private const val DENSE_M = 20.0
     /** A whole segment whose distance would change more than this is left as recorded (likely a bad match). */
     private val TRUSTED = 0.85..1.2
@@ -46,7 +46,7 @@ object RoadSnap {
         val origin = IntArray(r.size)
         for (j in 0 until r.size) {
             origin[j] = pts.size
-            pts += MatchPoint(r.lat[j], r.lon[j], r.t[j].toDouble(), r.v[j])
+            pts += MatchPoint(r.lat[j], r.lon[j], r.t[j].toDouble(), r.v[j], r.accAt(j))
             if (j == r.size - 1) break
             val d = Geo.distance(r.lat[j], r.lon[j], r.lat[j + 1], r.lon[j + 1])
             val dt = r.t[j + 1] - r.t[j]
@@ -56,7 +56,7 @@ object RoadSnap {
                 val f = k.toDouble() / (steps + 1)
                 pts += MatchPoint(
                     r.lat[j] + f * (r.lat[j + 1] - r.lat[j]), r.lon[j] + f * (r.lon[j + 1] - r.lon[j]),
-                    r.t[j] + f * dt, r.v[j] + (r.v[j + 1] - r.v[j]) * f.toFloat(),
+                    r.t[j] + f * dt, r.v[j] + (r.v[j + 1] - r.v[j]) * f.toFloat(), r.accAt(j) + (r.accAt(j + 1) - r.accAt(j)) * f.toFloat(),
                 )
             }
         }
