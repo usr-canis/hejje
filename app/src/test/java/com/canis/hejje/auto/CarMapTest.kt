@@ -195,6 +195,36 @@ class CarMapTest {
         screen.guidance.release()
     }
 
+    @Test fun followAlong_fromThePhone_startsAtOnceWhenOpen_elseOnOpening() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        app.container.notifier.createChannels()
+        val sim = DriveSim(t = System.currentTimeMillis() - 3_600_000L)
+        sim.drive(60, 14f).drive(8, 8f, turnPerSec = 11.0).drive(80, 14f)
+        val id = runBlocking { app.container.trips.insertTrip("follow-phone", listOf(sim.segment()), "", "Home", "Office", emptyList()) }
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        fun offered() = shadowOf(nm).allNotifications.map { it.extras.getString("android.title") }
+        val follow = app.container.follow
+        // Hejje is not on the car: one notification, and it starts when Hejje is opened there.
+        assertEquals(FollowAlong.Asked.NOTIFIED, follow.ask(id, "Home → Office"))
+        assertEquals(listOf("Home → Office"), offered())
+        val screen = CarMapScreen(car())
+        repeat(30) { if (!screen.guidance.active) idle() }
+        assertTrue(screen.guidance.active)
+        assertTrue(offered().isEmpty())
+        assertNull(follow.wanted.value)
+        // Open already: it starts at once, without a notification.
+        screen.guidance.stop()
+        assertEquals(FollowAlong.Asked.STARTED, follow.ask(id, "Home → Office"))
+        repeat(30) { if (!screen.guidance.active) idle() }
+        assertTrue(screen.guidance.active)
+        assertTrue(offered().isEmpty())
+        screen.guidance.release()
+        // Chosen long ago: forgotten.
+        follow.ask(id, "Home → Office", now = 1_000L)
+        assertNull(follow.take(now = 1_000L + FollowAlong.VALID_MS + 1))
+    }
+
     @Test fun navigateTo_somewhereNeverDriven_saysSo() {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         val screen = CarMapScreen(car())

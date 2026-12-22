@@ -274,6 +274,14 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         }
     }
 
+    /** Asks the car screen to guide along this trip. */
+    fun followAlong(): com.canis.hejje.auto.FollowAlong.Asked {
+        val app = container.app
+        val t = state.value.item?.trip
+        val fallback = app.getString(com.canis.hejje.R.string.car_trip_fallback)
+        return container.follow.ask(tripId, app.getString(com.canis.hejje.R.string.car_trip_route, t?.startPlace ?: fallback, t?.endPlace ?: fallback))
+    }
+
     fun exportGpx(uri: Uri, done: (Boolean) -> Unit) {
         container.scope.launch {
             val ok = runCatching { container.backup.exportGpx(tripId, uri) }.isSuccess

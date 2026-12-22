@@ -133,6 +133,9 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
                 zones.filter { it.id !in settings.carHiddenPlaces }.map { CarPlace(it.name, it.lat, it.lon) }
             }.collect(map::setPlaces)
         }
+        // "Follow along" chosen for a trip on the phone.
+        container.follow.carOpen = true
+        lifecycleScope.launch { container.follow.wanted.collect { if (it != null) container.follow.take()?.let(::followAlong) } }
         // A speed or position grown old goes, even when nothing new comes in.
         lifecycleScope.launch { while (true) { delay(2_000); refreshOverlay() } }
         lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -146,6 +149,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
                 if (!guidance.active) stopLocation()
             }
             override fun onDestroy(owner: LifecycleOwner) {
+                container.follow.carOpen = false
                 stopLocation()
                 if (guidance.active) runCatching { nav().navigationEnded() }
                 guidance.release()
@@ -256,6 +260,14 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
     /** Where the vehicle is, or was parked while there is no position yet. */
     private fun here(): Pair<Double, Double>? = lastFix?.let { it.latitude to it.longitude }
         ?: now.settings.parkedLat?.let { lat -> now.settings.parkedLon?.let { lat to it } }
+
+    private fun followAlong(tripId: Long) {
+        screenManager.popToRoot()
+        endGuidance()
+        // Behind another app the position is not read until there is guidance.
+        if (!guidance.onScreen) startLocation()
+        startGuidance(FollowChoice(tripId, false))
+    }
 
     private fun showNoTrip(name: String?) {
         screenManager.popToRoot()

@@ -699,6 +699,12 @@
     <string name="widget_description">This week’s distance, where you parked, and Start or Stop drive</string>
 
     <!-- Replay video -->
+    <string name="follow_menu">Follow along on Android Auto</string>
+    <string name="follow_started">Following on the car screen</string>
+    <string name="follow_notified">Tap the notification on the car screen, or open Hejje there</string>
+    <string name="follow_waiting">Open Hejje on the car screen within an hour to start</string>
+    <string name="follow_notif_car">Tap to start</string>
+    <string name="follow_notif_text">Open Hejje on the car screen to follow this trip</string>
     <string name="replay_menu">Make replay video</string>
     <string name="replay_title">Replay</string>
     <string name="replay_done">Share it to keep a copy</string>

@@ -45,7 +45,7 @@ GitHub release), and the privacy policy is published.
 >
 > ON ANDROID AUTO
 > • Hejje's own map on the whole car screen: the road and area you're on, the drive so far and your places
-> • A small box with your speed and the drive
+> • Your speed, the road and the drive in one clear bar
 > • Turn-by-turn directions along any trip you've driven, by voice too ("Navigate to Office")
 > • Six map styles with day and night looks, 3D buildings, heading-up or north-up
 >
@@ -179,14 +179,14 @@ reset it.
 In Play Console: Release → Setup → Advanced settings → Form factors → add **Android Auto** and
 accept the car app quality terms. The car app is in the **navigation** category: a free-drive map
 (your position, the road you're on, the drive so far and your places) plus **turn-by-turn guidance
-along a trip you drove before** ("Places"): next turn and road, distance and time left, spoken
+along a trip you drove before** ("Places" on the car, or "Follow along on Android Auto" in a trip's menu on the phone): next turn and road, distance and time left, spoken
 prompts, directions on the car's cluster, an ongoing navigation notification while another app is on the car screen (NF-3), and a way back
 when you leave the route. It handles navigation requests from Google Assistant, Gemini and other apps
 (NF-6, VC-1) by following a trip that ends at the destination, or says "No trip there yet". It has a
 test drive mode (NF-7): when Android Auto asks for a simulated drive, guidance moves along the
 chosen trip by itself at its recorded pace. Every
-map style has day and night versions that follow the car (MR-1), and nothing on the map is animated
-(SA-1). It has no address search or rerouting, so the car review may still ask for more; the phone
+map style has day and night versions that follow the car (MR-1), and the map moves only with the vehicle,
+without decorative animation (SA-1). It has no address search or rerouting, so the car review may still ask for more; the phone
 app can go live meanwhile. If that happens, reply in the review describing Places (Android
 Auto → Places → pick one) and "Navigate to <a place you've driven to>".
 

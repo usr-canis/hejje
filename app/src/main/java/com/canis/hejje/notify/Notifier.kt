@@ -5,10 +5,13 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.car.app.notification.CarAppExtender
+import androidx.car.app.notification.CarPendingIntent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
@@ -17,11 +20,11 @@ import com.canis.hejje.MainActivity
 import com.canis.hejje.R
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.StillWatch
 import com.canis.hejje.food.FoodReceiver
 import com.canis.hejje.recording.ControlReceiver
-import com.canis.hejje.domain.StillWatch
-import com.canis.hejje.ui.formatter
 import com.canis.hejje.ui.components.label
+import com.canis.hejje.ui.formatter
 
 class Notifier(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
@@ -244,6 +247,25 @@ class Notifier(private val context: Context) {
         )
     }
 
+    /** "Tap to start" on the car screen for the trip [title]; goes by itself after [validMs]. False when not allowed to notify. */
+    fun followAlong(title: String, validMs: Long): Boolean {
+        if (!canPost()) return false
+        val text = context.getString(R.string.follow_notif_text)
+        val car = CarAppExtender.Builder().setContentTitle(title).setContentText(context.getString(R.string.follow_notif_car))
+            .setSmallIcon(R.drawable.ic_stat_hejje).setImportance(NotificationManagerCompat.IMPORTANCE_HIGH)
+        runCatching {
+            CarPendingIntent.getCarApp(context, 1, Intent(Intent.ACTION_VIEW).setComponent(ComponentName(context, com.canis.hejje.auto.HejjeCarService::class.java)), 0)
+        }.getOrNull()?.let(car::setContentIntent)
+        notify(
+            ID_FOLLOW,
+            NotificationCompat.Builder(context, CH_NAV)
+                .setSmallIcon(R.drawable.ic_stat_hejje).setColor(ContextCompat.getColor(context, R.color.accent))
+                .setContentTitle(title).setContentText(text).setContentIntent(open())
+                .setAutoCancel(true).setTimeoutAfter(validMs).extend(car.build()).build(),
+        )
+        return true
+    }
+
     fun cancelStartRefused() = manager.cancel(ID_START)
 
     /** A replay video being made: progress, or paused while the app is in the background. */
@@ -438,6 +460,7 @@ class Notifier(private val context: Context) {
         const val ID_SYNC = 10
         const val ID_START = 11
         const val ID_NAV = 12
+        const val ID_FOLLOW = 13
         const val CH_NAV = "navigation"
         private const val ID_VEHICLE = 2_000_000
         const val CH_VEHICLE = "vehicle"

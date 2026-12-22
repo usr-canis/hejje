@@ -88,6 +88,7 @@ import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TripStats
 import com.canis.hejje.ui.components.BandBars
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.auto.FollowAlong
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
@@ -163,6 +164,9 @@ fun TripDetailScreen(
     val msgSplit = stringResource(R.string.detail_split_done)
     val msgMerged = stringResource(R.string.detail_merged)
     val msgFailed = stringResource(R.string.detail_edit_failed)
+    val msgFollowStarted = stringResource(R.string.follow_started)
+    val msgFollowNotified = stringResource(R.string.follow_notified)
+    val msgFollowWaiting = stringResource(R.string.follow_waiting)
     val msgGpxSaved = stringResource(R.string.detail_gpx_saved)
     val msgPdfSaved = stringResource(R.string.detail_pdf_saved)
     val shareTitle = stringResource(R.string.action_share)
@@ -567,6 +571,16 @@ fun TripDetailScreen(
                         // Four groups: look closer, change the trip, take it elsewhere, remove it.
                         entry(R.string.segment_select, state.routes.isNotEmpty()) { onSegment() }
                         entry(R.string.replay_menu, state.routes.isNotEmpty()) { onReplay() }
+                        entry(R.string.follow_menu, state.routes.isNotEmpty()) {
+                            haptics.confirm()
+                            undo.show(
+                                when (vm.followAlong()) {
+                                    FollowAlong.Asked.STARTED -> msgFollowStarted
+                                    FollowAlong.Asked.NOTIFIED -> msgFollowNotified
+                                    FollowAlong.Asked.WAITING -> msgFollowWaiting
+                                },
+                            )
+                        }
                         HorizontalDivider()
                         entry(R.string.detail_trim, state.chart.size > 2) { editPoint = 0; edit = EditMode.TRIM }
                         entry(R.string.detail_split, state.chart.size > 2) { editPoint = state.chart.size / 2; edit = EditMode.SPLIT }
