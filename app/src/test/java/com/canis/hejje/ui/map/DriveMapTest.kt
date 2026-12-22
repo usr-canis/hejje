@@ -60,6 +60,23 @@ class DriveMapTest {
 
     private fun MapRoute.length() = (1 until size).sumOf { Geo.distance(lat[it - 1], lon[it - 1], lat[it], lon[it]) }
 
+    @Test fun aDrivesMap_hasItsSeason_andFetchesNoHillsWhileItOpens() {
+        val land = com.canis.hejje.domain.Season.of(12.9, at(9))
+        val night = MapStyle.Night(7.4, listOf(emptyList()))
+        val style = Json.parseToJsonElement(MapStyle.json(false, night = night, land = land)).jsonObject
+        val layers = style["layers"]!!.jsonArray.map { it.jsonObject }
+        val ids = layers.map { it["id"]!!.jsonPrimitive.content }
+        assertEquals(ids.size, ids.toSet().size)
+        assertTrue(ids.containsAll(MapStyle.SHADOWS.map { it.first } + listOf("town", "farmland", "wood")))
+        // The hills lie under the water, the roads and the light, and are off until the drive is drawn.
+        assertTrue(ids.indexOf(MapStyle.HILLS) in ids.indexOf("wood")..ids.indexOf("water"))
+        assertEquals("none", layers[ids.indexOf(MapStyle.HILLS)]["layout"]!!.jsonObject["visibility"]!!.jsonPrimitive.content)
+        assertEquals("#%06X".format(land.ground), layers[0]["paint"]!!.jsonObject["background-color"]!!.jsonPrimitive.content)
+        // Other maps stay plain and never ask for heights.
+        assertTrue("dem" in style["sources"]!!.jsonObject)
+        assertFalse("dem" in MapStyle.json(false))
+    }
+
     @Test fun nightStyle_isValid_andHidesNothingWithoutNight() {
         val s = scene(listOf(leg(0.0, 40.0, at(5), at(6)), leg(40.0, 0.0, at(8), at(9))))
         val layers = Json.parseToJsonElement(MapStyle.json(false, night = MapStyle.Night(7.4, s.fields.map { it.night }))).jsonObject["layers"]!!.jsonArray.map { it.jsonObject }

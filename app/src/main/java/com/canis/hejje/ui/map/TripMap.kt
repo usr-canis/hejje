@@ -51,6 +51,7 @@ import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Route
+import com.canis.hejje.domain.Season
 import com.canis.hejje.domain.Simplifier
 import com.canis.hejje.obd.FuelScale
 import com.canis.hejje.ui.components.LocalContainer
@@ -89,6 +90,7 @@ import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.HillshadeLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -316,6 +318,7 @@ fun TripMap(
         }
     }
 
+    val land = remember(lightKey) { light?.samples?.let { s -> s[s.size / 2] }?.let { Season.of(it.lat, it.time) } }
     // (Re)load the style when the map is ready, the theme flips or the light is another drive's.
     val placed = fit != null
     LaunchedEffect(map, palette.isDark, lightKey, light != null && placed) {
@@ -324,7 +327,7 @@ fun TripMap(
         if (light != null && zoom == null) return@LaunchedEffect
         style = null
         val json = withContext(Dispatchers.Default) {
-            MapStyle.json(palette.isDark, night = light?.let { MapStyle.Night(farthest(zoom ?: 0.0) - 1.2 - SHEET_ZOOM, it.fields.map { f -> f.night }) })
+            MapStyle.json(palette.isDark, night = light?.let { MapStyle.Night(farthest(zoom ?: 0.0) - 1.2 - SHEET_ZOOM, it.fields.map { f -> f.night }) }, land = land)
         }
         m.setStyle(Style.Builder().fromJson(json)) { style = it }
     }
@@ -417,6 +420,14 @@ fun TripMap(
             LightLayers.way(s, l, parts, way)
         }
     }
+    // Hills and treetops: last, so they never hold up the drive itself.
+    LaunchedEffect(style, pictured == null) {
+        val s = style ?: return@LaunchedEffect
+        if (pictured?.first !== s || land == null) return@LaunchedEffect
+        delay(500)
+        val trees = withContext(Dispatchers.Default) { LightLayers.treetops(land.wood) }
+        runCatching { LightLayers.depth(s, trees) }
+    }
     // What the middle of the map had for a sky, whether the road with two ways is in view, and what is behind the buttons.
     DisposableEffect(map, style, light, way, fit, frame) {
         val m = map
@@ -442,7 +453,10 @@ fun TripMap(
                 waysInView = l.ways != null && l.ways.spots.any { (lat, lon) -> seen.contains(LatLng(lat, lon)) },
                 topDark = shade(0.5f, 0.05f) > 0.5f,
             ))
-            style?.let { LightLayers.shadows(it, sky?.at, z) }
+            style?.let { s ->
+                LightLayers.shadows(s, sky?.at, z)
+                m.cameraPosition.target?.let { l.near(it.latitude, it.longitude, way, Double.MAX_VALUE) }?.let { LightLayers.hillsFrom(s, it.sunAz) }
+            }
             Unit
         }
         val move = MapLibreMap.OnCameraMoveListener { over() }
@@ -572,10 +586,41 @@ private object LightLayers {
         val length = if (s == null || s.sunEl <= 1.5) 0.0 else min(16.0, 3.2 / Math.tan(Math.toRadians(s.sunEl))) * Math.pow(2.0, min(zoom, 17.0) - 15.4)
         val az = Math.toRadians((s?.sunAz ?: 0.0) + 180)
         val clear = if (s == null) 0.0 else 1 - (s.cloud / 100) * (s.cloud / 100) * 0.75
-        style.getLayer("shadow")?.setProperties(
-            PropertyFactory.fillTranslate(arrayOf((sin(az) * length).toFloat(), (-cos(az) * length).toFloat())),
-            PropertyFactory.fillOpacity(if (length > 0) (0.34 * clear).toFloat() else 0f),
-        )
+        for ((id, _, times) in MapStyle.SHADOWS) {
+            val far = min(length * times, 30.0)
+            style.getLayer(id)?.setProperties(
+                PropertyFactory.fillTranslate(arrayOf((sin(az) * far).toFloat(), (-cos(az) * far).toFloat())),
+                PropertyFactory.fillOpacity(if (length > 0) (0.34 * clear).toFloat() else 0f),
+            )
+        }
+    }
+
+    private const val TREES_PX = 256
+
+    fun treetops(wood: Int): Bitmap = createBitmap(TREES_PX, TREES_PX).apply {
+        density = android.util.DisplayMetrics.DENSITY_XHIGH // 128 dp across
+        setPixels(Season.treetops(wood, TREES_PX), 0, TREES_PX, 0, 0, TREES_PX, TREES_PX)
+    }
+
+    fun depth(style: Style, trees: Bitmap) {
+        if (style.getLayer(MapStyle.TREETOPS) == null) {
+            style.addImage(MapStyle.TREETOPS, trees)
+            style.addLayerAbove(
+                FillLayer(MapStyle.TREETOPS, "ofm").withSourceLayer("landcover").withFilter(Expression.eq(Expression.get("class"), Expression.literal("wood"))).withProperties(
+                    PropertyFactory.fillPattern(MapStyle.TREETOPS),
+                    PropertyFactory.fillOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(10, 0f), Expression.stop(12.5, 0.75f))),
+                ).apply { minZoom = 10f },
+                "wood",
+            )
+        }
+        style.getLayerAs<HillshadeLayer>(MapStyle.HILLS)?.apply {
+            hillshadeExaggerationTransition = TransitionOptions(600, 0)
+            setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.hillshadeExaggeration(0.5f))
+        }
+    }
+
+    fun hillsFrom(style: Style, sunAz: Double) {
+        style.getLayer(MapStyle.HILLS)?.setProperties(PropertyFactory.hillshadeIlluminationDirection(arrayOf(Season.hillLight(sunAz).toFloat())))
     }
 }
 

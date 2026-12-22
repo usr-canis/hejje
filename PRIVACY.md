@@ -44,7 +44,10 @@ settings at any time.
 The app uses the internet for these things only:
 
 1. **Map tiles** from [OpenFreeMap](https://openfreemap.org), to draw maps. Like any web request,
-   this tells the tile server your IP address and which map area is being shown.
+   this tells the tile server your IP address and which map area is being shown. A trip's own map also
+   shows its hills: for those the app downloads terrain heights of the area shown from the
+   [Mapzen terrain tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/), in the same way.
+   The colours of the season are worked out on the phone.
 2. **Place names** from the [Nominatim](https://nominatim.org) service of OpenStreetMap, to name
    where a trip started and ended, and the areas it passed on the way. The app sends the
    coordinates of those points (on the way: one point every few kilometres). When you press

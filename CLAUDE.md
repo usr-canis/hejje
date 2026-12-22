@@ -12,6 +12,9 @@ Android app (Kotlin, Jetpack Compose) that records drives, with a map and guidan
 
 ## Trip maps
 - A drive's own map shows the light and weather it had (`DriveLight`), not the app's theme. No time or weather pill on it.
+- It stays flat, seen from above, with depth: shaded hills, treetops on woods, shadows by building height. No tilt, no 3D buildings.
+- The land has the colours of the season it was driven in (`Season`): brown before the rains, lush after.
+- Hills and treetops come in last, after the drive is drawn.
 - The whole map is lit, at every zoom, by the sun's true height at each place at the moment the drive was nearest. No fade to a plain map, no edges.
 - The way switch sits in the top row, only while a road driven both in the dark and in daylight is in view. It always says Earlier / Later.
 - Full screen is one button, bottom right, that also shrinks it. The map credit stays just left of it.

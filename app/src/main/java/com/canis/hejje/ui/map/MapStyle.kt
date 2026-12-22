@@ -1,5 +1,7 @@
 package com.canis.hejje.ui.map
 
+import com.canis.hejje.domain.Season
+
 /**
  * The app's own muted map style, generated in code for light and dark mode so the route always
  * stands out. It is stored in the app (nothing to download), which lets the map show the route
@@ -27,6 +29,14 @@ object MapStyle {
 
     /** An empty layer the pictures of light go under. */
     const val LIGHT_TOP = "light-top"
+
+    /** The shaded hills, and the treetops in the woods (added by the map, which makes their picture). */
+    const val HILLS = "hills"
+    const val TREETOPS = "treetops"
+    const val DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+
+    /** The buildings' shadows: layer, from which height in metres, and how many times as long as a low house's. */
+    val SHADOWS = listOf(Triple("shadow", 0, 1.0), Triple("shadow-mid", 14, 2.0), Triple("shadow-high", 28, 3.2))
 
     private class Colors(
         val background: String, val water: String, val green: String, val building: String,
@@ -65,10 +75,11 @@ object MapStyle {
     fun backgroundColor(dark: Boolean): String = (if (dark) this.dark else light).background
 
     /** @param withTiles false gives just the plain background (used when tiles are not wanted). */
-    fun json(dark: Boolean, withTiles: Boolean = true, night: Night? = null): String {
+    fun json(dark: Boolean, withTiles: Boolean = true, night: Night? = null, land: Season.Land? = null): String {
         val c = if (night != null) real else if (dark) this.dark else light
         val layers = ArrayList<String>()
-        layers += """{"id":"background","type":"background","paint":{"background-color":"${c.background}"}}"""
+        fun hex(rgb: Int) = String.format(java.util.Locale.US, "#%06X", rgb)
+        layers += """{"id":"background","type":"background","paint":{"background-color":"${land?.let { hex(it.ground) } ?: c.background}"}}"""
         if (withTiles) {
             fun fill(id: String, layer: String, color: String, filter: String? = null, minzoom: Int = 0, opacity: Double = 1.0) {
                 layers += """{"id":"$id","type":"fill","source":"ofm","source-layer":"$layer","minzoom":$minzoom""" +
@@ -96,17 +107,31 @@ object MapStyle {
             fun w(vararg stops: Pair<Int, Double>) =
                 """["interpolate",["exponential",1.5],["zoom"],${stops.joinToString(",") { "${it.first},${it.second}" }}]"""
 
-            if (night != null) {
+            if (land != null) {
+                // The land from above, in the colours of its season.
+                fill("town", "landuse", hex(land.town), """["in",["get","class"],["literal",["residential","suburb","neighbourhood","commercial","industrial","retail"]]]""", opacity = 0.8)
+                fill("landcover", "landcover", hex(land.grass), """["==",["get","class"],"grass"]""", opacity = 0.9)
+                fill("farmland", "landcover", hex(land.farm), """["==",["get","class"],"farmland"]""", opacity = 0.9)
+                fill("wood", "landcover", hex(land.wood), """["==",["get","class"],"wood"]""", opacity = 0.9)
+            } else if (night != null) {
                 fill("landcover", "landcover", "#DDE8CC", """["in",["get","class"],["literal",["grass","farmland"]]]""", opacity = 0.8)
                 fill("wood", "landcover", "#C2D8B2", """["==",["get","class"],"wood"]""", opacity = 0.8)
             } else {
                 fill("landcover", "landcover", c.green, """["in",["get","class"],["literal",["wood","grass","farmland"]]]""", opacity = 0.6)
             }
-            fill("park", "park", c.green, opacity = if (night != null) 0.55 else 1.0)
+            fill("park", "park", land?.let { hex(it.park) } ?: c.green, opacity = if (night != null) 0.55 else 1.0)
+            // The hills come in once the drive is on the map: their heights are not fetched before.
+            if (land != null) {
+                layers += """{"id":"$HILLS","type":"hillshade","source":"dem","layout":{"visibility":"none"},"paint":{"hillshade-exaggeration":0,"hillshade-illumination-anchor":"map",""" +
+                    """"hillshade-shadow-color":"#4A4636","hillshade-highlight-color":"#FFFBEA","hillshade-accent-color":"#5E5844"}}"""
+            }
             fill("water", "water", c.water)
             line("waterway", "waterway", c.water, """["==",["geometry-type"],"LineString"]""", w(8 to 0.5, 14 to 2.0), minzoom = 8)
             // Shadows fall from the buildings once the sun is known (moved by the map).
-            if (night != null) fill("shadow", "building", "#5A4B3A", minzoom = 13, opacity = 0.0)
+            // Taller ones cast a longer one, in steps.
+            if (night != null) SHADOWS.forEach { (id, above, _) ->
+                fill(id, "building", "#5A4B3A", if (above > 0) """[">=",["coalesce",["get","render_height"],0],$above]""" else null, minzoom = 13, opacity = 0.0)
+            }
             fill("building", "building", c.building, minzoom = if (night != null) 13 else 14)
             line("rail", "transportation", c.rail, """["==",["get","class"],"rail"]""", w(10 to 0.5, 16 to 1.5), minzoom = 10, dash = "[3,3]")
             line(
@@ -131,7 +156,9 @@ object MapStyle {
             label("place-town", "place", """["==",["get","class"],"town"]""", "13", c.label, minzoom = 8)
             label("place-city", "place", """["==",["get","class"],"city"]""", "15", c.label, minzoom = 4, maxzoom = 14)
         }
-        val sources = if (withTiles) """"ofm":{"type":"vector","url":"$TILES","attribution":"$ATTRIBUTION"}""" else ""
+        val sources = if (withTiles) """"ofm":{"type":"vector","url":"$TILES","attribution":"$ATTRIBUTION"}""" +
+            // Half as sharp as they come: a quarter of the download, and hills are soft anyway.
+            (if (land != null) ""","dem":{"type":"raster-dem","tiles":["$DEM"],"tileSize":512,"encoding":"terrarium","maxzoom":13,"attribution":"Terrain Tiles: Mapzen, AWS Open Data"}""" else "") else ""
         return """{"version":8,"name":"Hejje ${if (dark) "dark" else "light"}","glyphs":"$GLYPHS","sources":{$sources},"layers":[${layers.joinToString(",")}]}"""
     }
 
