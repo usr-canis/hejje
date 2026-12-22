@@ -3,7 +3,7 @@ package com.canis.hejje.ui
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** How OBD figures read on screen; shared by the phone and the car screens. */
+/** How OBD figures read on screen. */
 object ObdFormat {
     /** RPM band label such as "1,400–2,800 rpm", from the band edges [l] ([com.canis.hejje.obd.ObdStats.rpmEdges]). */
     fun rpmBand(i: Int, l: IntArray): String {
@@ -43,13 +43,6 @@ object ObdFormat {
     fun fuel(amount: Float, unit: String): String =
         if (amount < 0.1f) String.format(Locale.getDefault(), "≈ %.2f %s", amount, unit)
         else if (amount < 10f) String.format(Locale.getDefault(), "≈ %.1f %s", amount, unit) else String.format(Locale.getDefault(), "≈ %d %s", amount.roundToInt(), unit)
-
-    /** Fuel used so far on the car screen: "0.42 L", "3.8 L", "–" when unknown. */
-    fun used(amount: Float, unit: String): String = when {
-        amount.isNaN() -> "–"
-        amount < 1f -> String.format(Locale.getDefault(), "%.2f %s", amount, unit)
-        else -> String.format(Locale.getDefault(), "%.1f %s", amount, unit)
-    }
 
     fun flow(perHour: Float, unit: String): String = if (perHour.isNaN()) "–" else String.format(Locale.getDefault(), "%.1f %s/h", perHour, unit)
 

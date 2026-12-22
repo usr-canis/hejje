@@ -200,7 +200,8 @@ object Routes {
     const val ZONES = "zones"
     const val GITHUB = "github"
     const val GARAGE = "garage"
-    const val CAR_MAP = "car-map"
+    const val LIVE = "live"
+    const val LIVE_MAP = "live-map"
     fun vehicle(id: Long) = "vehicle/$id"
     const val ABOUT = "about"
     const val OBD = "obd"
@@ -361,7 +362,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                     predictivePopExitTransition = { edge -> back.active = !isTabSwitch(); if (isTabSwitch()) NavMotion.tabExit else back.exit(edge) },
                 ) {
                     composable(Routes.TRIPS) {
-                        ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSetUp = { nav.navigate(Routes.GARAGE) }) }
+                        ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
                     }
                     composable(Routes.INSIGHTS) {
                         ScreenBackground { InsightsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }) }
@@ -453,7 +454,8 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                     composable(Routes.PARKED) { ScreenBackground { ParkedScreen(onBack = { nav.popBackStack() }) } }
                     composable(Routes.HEALTH) { ScreenBackground { HealthScreen(onBack = { nav.popBackStack() }, onCar = { nav.navigate(Routes.GARAGE) }, onTrip = { nav.navigate(Routes.trip(it)) }) } }
                     composable(Routes.ZONES) { ScreenBackground { ZonesScreen(onBack = { nav.popBackStack() }) } }
-                    composable(Routes.CAR_MAP) { ScreenBackground { com.canis.hejje.ui.settings.CarMapSettingsScreen(onBack = { nav.popBackStack() }) } }
+                    composable(Routes.LIVE) { ScreenBackground { com.canis.hejje.ui.live.LiveScreen(onBack = { nav.popBackStack(Routes.LIVE, inclusive = true) }, onStyle = { nav.navigate(Routes.LIVE_MAP) }) } }
+                    composable(Routes.LIVE_MAP) { ScreenBackground { com.canis.hejje.ui.settings.LiveMapSettingsScreen(onBack = { nav.popBackStack() }) } }
                     composable(Routes.GITHUB) { ScreenBackground { com.canis.hejje.ui.settings.GithubBackupScreen(onBack = { nav.popBackStack() }) } }
                     composable(Routes.GARAGE) {
                         ScreenBackground { com.canis.hejje.ui.settings.GarageScreen(onBack = { nav.popBackStack() }, onVehicle = { nav.navigate(Routes.vehicle(it)) }) }

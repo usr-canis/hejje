@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
 
 /**
  * The "Car data (OBD)" part of Settings: one switch while off; the adapters, connecting and the
- * car screen while on. Which adapter each car uses, and its engine, are set on the car in the Garage.
+ * drive card while on. Which adapter each car uses, and its engine, are set on the car in the Garage.
  */
 @Composable
 fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {

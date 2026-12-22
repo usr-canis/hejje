@@ -159,6 +159,7 @@ fun InstrumentCluster(
     obd: com.canis.hejje.obd.ObdLive? = null,
     onVehicle: () -> Unit = {},
     onSetUp: () -> Unit = {},
+    onMap: () -> Unit = {},
 ) {
     val radius = 24.dp
     val shape = RoundedCornerShape(radius)
@@ -185,7 +186,7 @@ fun InstrumentCluster(
     ) {
         Crossfade(driving, label = "cluster") { recording ->
             val shown = lastLive
-            if (recording && shown != null) DriveCard(shown, next, f, onStop, obd, settings.car(shown.vehicleId).maxRpm, settings.vehicle(shown.vehicleId), onVehicle)
+            if (recording && shown != null) DriveCard(shown, next, f, onStop, obd, settings.car(shown.vehicleId).maxRpm, settings.vehicle(shown.vehicleId), onVehicle, onMap)
             else IdleCard(week, settings, parkedPlace, f, onParked, onStart, onSetUp)
         }
     }

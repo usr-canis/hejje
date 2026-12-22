@@ -2,6 +2,7 @@ package com.canis.hejje.ui
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -313,10 +314,11 @@ class ObdScreensTest {
         await("OBDII · shared with My car")
         await("11,000 rpm")
         shot("obd-bike-engine")
-        rule.onNodeWithText("Cylinders").performClick()
-        await("4")
-        rule.onAllNodesWithText("1").onFirst().assertExists()
-        shot("obd-bike-cylinders")
+        // Bikes turn higher than cars: their choices start at 6,000.
+        rule.onNodeWithText("Highest RPM").performClick()
+        await("6,500 rpm")
+        rule.onAllNodesWithText("4,500 rpm").assertCountEquals(0)
+        shot("obd-bike-max-rpm")
     }
 
     @Test fun bikeAdapter_withoutCoolantOrFuel_leavesThoseOut() {
@@ -345,7 +347,7 @@ class ObdScreensTest {
         rule.onNodeWithText("Garage").performClick()
         await("Pulsar")
         rule.onNodeWithText("Pulsar").performClick()
-        scrollTo("Cylinders")
+        scrollTo("Highest RPM")
         await("Not reported by this engine: coolant temperature, fuel use.")
         org.junit.Assert.assertEquals(0, rule.onAllNodesWithText("Fuel colour green").fetchSemanticsNodes().size)
         shot("obd-bike-limited-garage")

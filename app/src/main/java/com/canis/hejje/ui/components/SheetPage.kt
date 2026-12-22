@@ -78,6 +78,8 @@ fun SheetPage(
     map: @Composable BoxScope.(MapFrame) -> Unit,
     middle: @Composable () -> Unit = {},
     end: @Composable () -> Unit = {},
+    /** What pulling it up shows, for a screen reader. */
+    more: Int = R.string.sheet_more_segment,
     head: @Composable ColumnScope.() -> Unit,
     content: LazyListScope.() -> Unit,
 ) {
@@ -124,7 +126,7 @@ fun SheetPage(
             ) {
                 item(key = "head") {
                     Column(Modifier.fillMaxWidth().onSizeChanged { headPx = it.height }) {
-                        val pull = stringResource(if (sheet.rest == PullSheet.Stop.UP) R.string.sheet_less else R.string.sheet_more_segment)
+                        val pull = stringResource(if (sheet.rest == PullSheet.Stop.UP) R.string.sheet_less else more)
                         Box(
                             Modifier.align(Alignment.CenterHorizontally).size(64.dp, 24.dp)
                                 .clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClickLabel = pull) {

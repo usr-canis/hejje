@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
@@ -37,8 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
-import com.canis.hejje.auto.CarSkin
-import com.canis.hejje.auto.SkinColors
+import com.canis.hejje.ui.live.MapSkin
+import com.canis.hejje.ui.live.SkinColors
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
@@ -46,51 +47,51 @@ import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.theme.LocalPalette
 import kotlinx.coroutines.launch
 
-/** Settings › Display › Android Auto map: the style, how the map turns, 3D, and which places show on it. */
+/** Settings › Display › Live map: the style, how the map turns, 3D, and which places show on it. */
 @Composable
-fun CarMapSettingsScreen(onBack: () -> Unit) {
+fun LiveMapSettingsScreen(onBack: () -> Unit) {
     val container = LocalContainer.current
     val s by container.settings.data.collectAsStateWithLifecycle()
     val zones by container.db.zones().observe().collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
     fun set(change: (SettingsData) -> SettingsData) { scope.launch { container.settings.update(change) } }
     val dark = LocalPalette.current.isDark
-    val selected = CarSkin.of(s.carSkin)
+    val selected = MapSkin.of(s.mapSkin)
 
     Column(Modifier.fillMaxSize()) {
-        HejjeTopBar(stringResource(R.string.car_map_title), onBack = onBack)
+        HejjeTopBar(stringResource(R.string.live_map_title), onBack = onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
-                SectionLabel(R.string.car_style)
+                SectionLabel(R.string.live_style)
                 Text(
-                    stringResource(R.string.car_map_style_summary), style = MaterialTheme.typography.bodySmall,
+                    stringResource(R.string.live_map_style_summary), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenPadding, vertical = 2.dp),
                 )
             }
             // Two swatches a row: each a small drawing in the skin's own colours.
-            items(CarSkin.entries.chunked(2)) { row ->
+            items(MapSkin.entries.chunked(2)) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { skin ->
-                        SkinSwatch(skin, skin.colors(dark), skin == selected, Modifier.weight(1f)) { set { it.copy(carSkin = skin.key) } }
+                        SkinSwatch(skin, skin.colors(dark), skin == selected, Modifier.weight(1f)) { set { it.copy(mapSkin = skin.key) } }
                     }
                     if (row.size == 1) Column(Modifier.weight(1f)) {}
                 }
             }
             item {
-                SectionLabel(R.string.car_map_view)
-                SwitchRow(stringResource(R.string.car_map_turns), stringResource(R.string.car_map_turns_summary), !s.carNorthUp) { v -> set { it.copy(carNorthUp = !v) } }
-                SwitchRow(stringResource(R.string.car_map_3d), stringResource(R.string.car_map_3d_summary), s.car3d) { v -> set { it.copy(car3d = v) } }
-                SectionLabel(R.string.car_map_places)
+                SectionLabel(R.string.live_map_view)
+                SwitchRow(stringResource(R.string.live_map_turns), stringResource(R.string.live_map_turns_summary), !s.liveNorthUp) { v -> set { it.copy(liveNorthUp = !v) } }
+                SwitchRow(stringResource(R.string.live_map_3d), stringResource(R.string.live_map_3d_summary), s.live3d) { v -> set { it.copy(live3d = v) } }
+                SectionLabel(R.string.live_map_places)
                 if (zones.isEmpty()) {
                     Text(
-                        stringResource(R.string.car_map_places_none), style = MaterialTheme.typography.bodyMedium,
+                        stringResource(R.string.live_map_places_none), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp),
                     )
                 }
             }
             items(zones, key = { it.id }) { z ->
-                SwitchRow(z.name, null, z.id !in s.carHiddenPlaces) { show ->
-                    set { it.copy(carHiddenPlaces = if (show) it.carHiddenPlaces - z.id else it.carHiddenPlaces + z.id) }
+                SwitchRow(z.name, null, z.id !in s.liveHiddenPlaces) { show ->
+                    set { it.copy(liveHiddenPlaces = if (show) it.liveHiddenPlaces - z.id else it.liveHiddenPlaces + z.id) }
                 }
             }
         }
@@ -107,7 +108,7 @@ private fun SectionLabel(text: Int) {
 
 /** A skin as a tiny map: water, a park, streets, a main road, a motorway, the drive so far and a place. */
 @Composable
-private fun SkinSwatch(skin: CarSkin, c: SkinColors, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun SkinSwatch(skin: MapSkin, c: SkinColors, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val accent = LocalPalette.current.accent
     val shape = RoundedCornerShape(14.dp)
     Column(
@@ -134,6 +135,7 @@ private fun SkinSwatch(skin: CarSkin, c: SkinColors, selected: Boolean, modifier
             val route = Path().apply { moveTo(w * .1f, h * .95f); lineTo(w * .28f, h * .6f); lineTo(w * .46f, h * .57f) }
             drawPath(route, col(c.routeCasing), style = Stroke(h * .1f, cap = StrokeCap.Round))
             drawPath(route, col(c.route), style = Stroke(h * .06f, cap = StrokeCap.Round))
+            c.stripes?.let { drawPath(route, col(it), style = Stroke(h * .06f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(h * .018f, h * .04f)))) }
             drawCircle(col(c.halo), radius = h * .065f, center = Offset(w * .4f, h * .25f))
             drawCircle(col(c.place), radius = h * .045f, center = Offset(w * .4f, h * .25f))
         }

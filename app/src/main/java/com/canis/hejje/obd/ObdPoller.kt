@@ -25,13 +25,6 @@ data class ObdSample(
     val fuelRate: Float = Float.NaN,
     val fuelLevel: Float = Float.NaN,
     val volts: Float = Float.NaN,
-    /** PID 03 status byte (NaN unknown); see [Pid.fuelLoop]. */
-    val fuelStatus: Float = Float.NaN,
-    /** Oxygen sensor volts before the catalyst. */
-    val o2Pre: Float = Float.NaN,
-    /** Measured (wide-range sensor) and target equivalence ratio λ. */
-    val lambda: Float = Float.NaN,
-    val lambdaTarget: Float = Float.NaN,
 )
 
 /** Check-engine lamp and stored codes, read once per connection. */
@@ -42,9 +35,7 @@ class ObdLinkLost(message: String) : IOException(message)
 
 /**
  * Polls a set-up adapter: speed and RPM every cycle, plus one slower reading per cycle in turn.
- * When the car allows several PIDs in one request, throttle and load come every cycle too (so the
- * car screen's engine follows the pedal), and in [detail] mode (the combustion chamber on the car
- * screen) air flow, the first oxygen sensor and the fuel system status instead of load. Readings the
+ * When the car allows several PIDs in one request, throttle and load come every cycle too. Readings the
  * car does not answer three times are dropped for this connection. Too many failures in a row end
  * the loop with [ObdLinkLost].
  *
@@ -56,20 +47,9 @@ class ObdPoller(
     private val profile: ObdProfile,
     private val wall: () -> Long = System::currentTimeMillis,
     private val elapsed: () -> Long = System::nanoTime,
-    private val detail: () -> Boolean = { false },
     private val rpmLimit: () -> Float = { RpmLimit.UNSET },
     private val onLeftOut: (String) -> Unit = {},
 ) {
-    private val air = when {
-        profile.has(Pid.MAF) -> Pid.MAF
-        profile.has(Pid.MAP) -> Pid.MAP
-        else -> null
-    }
-    private val oxygen = when {
-        profile.has(Pid.LAMBDA) -> Pid.LAMBDA
-        profile.has(Pid.O2_PRE) -> Pid.O2_PRE
-        else -> null
-    }
     private val baseSlow = ArrayList<Int>().apply {
         for (pid in listOf(Pid.COOLANT, Pid.LOAD, Pid.THROTTLE, Pid.FUEL_RATE)) if (profile.has(pid)) add(pid)
         // Fuel from air: the mass air flow sensor, or else manifold pressure and intake temperature.
@@ -77,22 +57,20 @@ class ObdPoller(
         if (profile.has(Pid.FUEL_LEVEL)) add(Pid.FUEL_LEVEL)
         add(if (profile.has(Pid.VOLTS)) Pid.VOLTS else VOLTS_AT)
     }
-    private val detailSlow = listOf(Pid.FUEL_STATUS, Pid.O2_PRE, Pid.LAMBDA, Pid.LAMBDA_TARGET, Pid.MAF, Pid.MAP)
-        .filter { profile.has(it) }
     private val dropped = HashSet<Int>()
 
     /** The readings asked for every cycle (at most six fit one request). */
-    internal fun fast(detail: Boolean): List<Int> {
+    internal fun fast(): List<Int> {
         val base = listOf(Pid.SPEED, Pid.RPM).filter { profile.has(it) }
         if (!profile.multi) return base
-        val extra = if (detail) listOf(Pid.THROTTLE, air, oxygen, Pid.FUEL_STATUS) else listOf(Pid.THROTTLE, Pid.LOAD)
-        return (base + extra.filterNotNull().filter { profile.has(it) && it !in dropped }).distinct().take(MAX_PER_REQUEST)
+        val extra = listOf(Pid.THROTTLE, Pid.LOAD)
+        return (base + extra.filter { profile.has(it) && it !in dropped }).distinct().take(MAX_PER_REQUEST)
     }
 
     /** The readings taken one per cycle, in turn. */
-    internal fun slow(detail: Boolean): List<Int> {
-        val now = fast(detail)
-        return (baseSlow + if (detail) detailSlow else emptyList()).distinct().filter { it !in now && it !in dropped }
+    internal fun slow(): List<Int> {
+        val now = fast()
+        return baseSlow.distinct().filter { it !in now && it !in dropped }
     }
     private val misses = HashMap<Int, Int>()
     private var nextSlow = 0
@@ -118,9 +96,8 @@ class ObdPoller(
     suspend fun cycle(): ObdSample {
         val values = HashMap<Int, Float>()
         var fastOk = false
-        val detailed = detail()
-        val fast = fast(detailed)
-        val slow = slow(detailed)
+        val fast = fast()
+        val slow = slow()
         if (profile.multi && fast.size > 1) {
             val r = elm.send("01" + fast.joinToString("") { "%02X".format(it) })
             fastOk = collect(r, values, fast) == Got.VALUES
@@ -166,10 +143,6 @@ class ObdPoller(
             fuelRate = values[Pid.FUEL_RATE] ?: p.fuelRate,
             fuelLevel = values[Pid.FUEL_LEVEL] ?: p.fuelLevel,
             volts = values[Pid.VOLTS] ?: p.volts,
-            fuelStatus = values[Pid.FUEL_STATUS] ?: p.fuelStatus,
-            o2Pre = values[Pid.O2_PRE] ?: p.o2Pre,
-            lambda = values[Pid.LAMBDA] ?: p.lambda,
-            lambdaTarget = values[Pid.LAMBDA_TARGET] ?: p.lambdaTarget,
         )
         last = s
         if (!fastOk) delay(RETRY_PAUSE_MS)

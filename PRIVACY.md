@@ -97,17 +97,12 @@ and [GBIF](https://www.gbif.org/terms/privacy-policy).
 Nothing else is sent anywhere. The app does not contain analytics, crash-reporting or advertising
 code.
 
-## Android Auto
+## Live map
 
-On Android Auto the app shows its own map with your position, the current drive and your saved
-places on the car's screen. While that screen is open the app reads your location to move the map,
-even when no trip is being recorded; it is not stored unless a trip is recorded. Map tiles come from
-OpenFreeMap (and, for the Terrain style, elevation tiles from Amazon Web Services' public terrain
-tiles), the same services the phone's maps and the replay already use. Road and area names are read
-from those map tiles on the phone; no address lookup is made for them. Spoken directions use the
-phone's own text-to-speech. If you allow it, the app also reads the car's own speed over Android Auto
-while its map is open, to move the arrow in tunnels where there is no GPS; it is used on the phone
-only and never stored or sent.
+While a drive is recorded you can open its live map. It uses the positions the recording already has. Map
+tiles come from OpenFreeMap (and, for the Terrain style, elevation tiles from Amazon Web Services' public
+terrain tiles), the same services the other maps use. Road and area names are read from those map tiles on
+the phone; no address lookup is made for them.
 
 **Follow roads.** To fit trip lines to the roads, the app downloads OpenFreeMap map tiles of the
 area each trip covers (after the trip, on any network, and once for older trips). Only tile numbers

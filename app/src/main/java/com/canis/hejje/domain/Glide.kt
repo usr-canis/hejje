@@ -1,6 +1,5 @@
-package com.canis.hejje.domain.nav
+package com.canis.hejje.domain
 
-import com.canis.hejje.domain.Simplifier
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos

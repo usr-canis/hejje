@@ -39,6 +39,8 @@ import com.canis.hejje.domain.TripStats
 import com.canis.hejje.ui.components.BandBars
 import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.StatRow
+import com.canis.hejje.ui.components.SpeedChart
+import com.canis.hejje.ui.components.SeriesChart
 import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.theme.LocalPalette
 import kotlin.math.roundToInt
@@ -103,6 +105,43 @@ internal fun SpeedSection(s: TripStats, f: Formatter, chart: @Composable () -> U
     chart()
     Text(stringResource(R.string.detail_speed_bands), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
     BandBars(s.bandsMs.toList(), f, label = { "${f.band(it, s.kind)} ${f.speedUnit}" })
+}
+
+/** [SpeedSection] with its chart. One readout serves this and the height chart: the moment [selected], its speed and height. */
+@Composable
+internal fun TripSpeed(s: TripStats, chart: ChartSeries, selected: Int, onSelect: (Int) -> Unit, f: Formatter, description: String?, hint: Int = R.string.detail_chart_hint) = SpeedSection(s, f) {
+    SpeedChart(chart.speeds, selected, onSelect = onSelect, formatter = f, description = description ?: stringResource(R.string.detail_speed))
+    val on = selected in 0 until chart.size
+    Text(
+        if (on) {
+            listOfNotNull(
+                f.time(chart.times[selected]), f.speed(chart.speeds[selected]),
+                chart.alts.getOrNull(selected)?.takeUnless { it.isNaN() }?.let { f.height(it) },
+            ).joinToString("  ·  ")
+        } else stringResource(hint),
+        style = if (on) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+        color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+/** [ElevationSection] with its chart: at least 20 m tall, so a flat road's GPS noise does not look like hills. */
+@Composable
+internal fun TripElevation(s: TripStats, chart: ChartSeries, selected: Int, onSelect: (Int) -> Unit, baro: Boolean, f: Formatter) = ElevationSection(s, baro, f) {
+    val known = chart.alts.filter { !it.isNaN() }
+    if (known.size >= 2) {
+        val lo = known.min()
+        val hi = known.max()
+        val mid = (lo + hi) / 2f
+        val span = maxOf(20f, hi - lo)
+        val low = kotlin.math.floor((mid - span / 2f) / 10f) * 10f
+        val high = kotlin.math.ceil((mid + span / 2f) / 10f) * 10f
+        SeriesChart(
+            chart.alts, low, high, f.height(high), f.height(low),
+            stringResource(R.string.detail_elevation_chart_description, f.height(lo), f.height(hi)),
+            selected = selected, onSelect = onSelect, valueLabel = { f.height(it) },
+        )
+    }
 }
 
 /** The height chart, then climb, descent and the lowest and highest points. */

@@ -1,6 +1,6 @@
 # Hejje: how to work on it
 
-Android app (Kotlin, Jetpack Compose) that records drives, with a map and guidance on Android Auto.
+Android app (Kotlin, Jetpack Compose) that records drives and shows them on maps.
 
 Hejje will always be free and open source: no ads, no paid features. Data that is free for non-commercial use may be used, with credit.
 
@@ -48,14 +48,15 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Another drive counts when it passes near enough to both ends: 5% of the segment's length, at least 40 m and at most 120 m (`Stretches.reach`).
 - Times being compared show seconds under an hour (`Formatter.exact`). Removing one can be undone.
 
-## Android Auto
-- Nothing is shown twice. The navigation notification appears only while another app is on the car screen, and pops up once per turn.
-- A place is one tap from starting guidance. No buttons that are only for show; at most four in the strip.
-- Text on the cards at least 16 dp, the speed at least 40 dp, in strong contrast by day and night.
-- No RPM on the car screen.
-- One dock at the bottom centre holds speed, road and area, and the drive, in fixed zones (`CarMapOverlay`). It is always there, also while guiding; nothing floats elsewhere. The arrow stays above it, the map credit in the corner under it.
-- Android Auto passes on taps, scrolls, flings and pinches only. There is no two-finger tilt.
+## Live map
+- A tap on the recording card opens it: the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, elevation, Stop. Up: the drive so far.
+- No navigation, and no Android Auto: both are gone for good.
 - Movement is continuous: the arrow, the camera and the end of the drive line move together, never in jumps.
+- It works only while looked at, and only there the screen stays on. It uses the recording's own positions.
+- A skin is chosen, never switched by itself. Inside a tiger reserve the area line says so, quietly: no sound, no pop-up.
+
+## Removed features
+- Each gets a headstone in the graveyard at the bottom of About (`Grave`), newest first. Not the engine: he was reincarnated.
 
 ## Drawing drives on roads
 - A line changes road only where the roads connect. Never a straight cut across a junction.

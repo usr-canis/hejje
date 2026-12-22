@@ -670,6 +670,57 @@ class ScreensTest {
 
     @Test @Config(qualifiers = "+night") fun dashboard_whileRecording_dark() = liveCluster("dashboard-live-dark")
 
+    @Test fun livePage_opensFromTheCard_andTellsTheDriveSoFar() = livePage("live")
+
+    @Test @Config(qualifiers = "+night") fun livePage_dark() = livePage("live-dark")
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun livePage_onASmallPhone() = livePage("live-small")
+
+    /** Recording inside Nagarahole with the tiger skin: the page's three heights, and Stop with a way back. */
+    private fun livePage(name: String) {
+        runBlocking { app.container.settings.update { it.copy(mapSkin = "tiger") } }
+        awaitTrips()
+        val controller = app.container.controller
+        rule.runOnUiThread { controller.manualStart() }
+        val sim = DriveSim(t = System.currentTimeMillis(), lat = 12.03, lon = 76.12).apply { heading = 20.0 }.drive(60, 9f).idle(100).drive(60, 9f, turnPerSec = 1.0)
+        rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }
+        await("Live map")
+        rule.onNodeWithText("Live map").performClick()
+        await("Tiger Reserve · drive gently")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Elevation").fetchSemanticsNodes().isNotEmpty() }
+        shot(name)
+        rule.onNodeWithContentDescription("Show more of the drive").performClick()
+        await("Now")
+        shot("$name-up")
+        scrollTo("Map style")
+        shot("$name-end")
+        if (name == "live") {
+            rule.onNodeWithContentDescription("Full screen map").performClick()
+            rule.waitForIdle()
+            shot("$name-down")
+            // The view button goes round, and the choice is kept.
+            rule.onNodeWithContentDescription("Flat map, turning with the vehicle").performClick()
+            rule.waitUntil(5_000) { app.container.settings.current.liveTilt == 0f }
+            rule.onNodeWithContentDescription("North up").performClick()
+            rule.waitUntil(5_000) { app.container.settings.current.liveNorthUp }
+        }
+        // The drive ends: the page closes by itself.
+        rule.runOnUiThread { controller.manualStop() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("This week", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        runBlocking { app.container.settings.update { it.copy(mapSkin = "auto", liveTilt = 50f, liveNorthUp = false) } }
+    }
+
+    @Test fun about_endsInTheGraveyard() {
+        awaitTrips()
+        rule.onNodeWithText("Settings").performClick()
+        await("Places and privacy")
+        scrollTo("About")
+        rule.onNodeWithText("About").performClick()
+        await("Graveyard")
+        rule.onNodeWithText("Ask").performScrollTo()
+        shot("graveyard")
+    }
+
     @Test fun stoppingByMistake_isTakenBackWithOneTap() {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
         awaitTrips()

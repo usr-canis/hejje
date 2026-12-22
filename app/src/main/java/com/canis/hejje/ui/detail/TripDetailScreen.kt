@@ -88,7 +88,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
-import com.canis.hejje.auto.FollowAlong
 import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.HardEvent
@@ -194,9 +193,6 @@ fun TripDetailScreen(
     val msgSplit = stringResource(R.string.detail_split_done)
     val msgMerged = stringResource(R.string.detail_merged)
     val msgFailed = stringResource(R.string.detail_edit_failed)
-    val msgFollowStarted = stringResource(R.string.follow_started)
-    val msgFollowNotified = stringResource(R.string.follow_notified)
-    val msgFollowWaiting = stringResource(R.string.follow_waiting)
     val msgGpxSaved = stringResource(R.string.detail_gpx_saved)
     val msgPdfSaved = stringResource(R.string.detail_pdf_saved)
     val shareTitle = stringResource(R.string.action_share)
@@ -569,43 +565,10 @@ fun TripDetailScreen(
                         }
                     }
                     item(key = "speed") {
-                        SpeedSection(stats, f) {
-                            SpeedChart(
-                                chart.speeds, selected, onSelect = pick, formatter = f,
-                                description = stringResource(R.string.detail_chart_description, f.speed(trip.avgMovingSpeed), f.speed(trip.maxSpeed)),
-                            )
-                            // One readout for every chart: the moment picked, its speed and height.
-                            Text(
-                                if (selected in 0 until chart.size) {
-                                    listOfNotNull(
-                                        f.time(chart.times[selected]), f.speed(chart.speeds[selected]),
-                                        chart.alts.getOrNull(selected)?.takeUnless { it.isNaN() }?.let { f.height(it) },
-                                    ).joinToString("  ·  ")
-                                } else stringResource(R.string.detail_chart_hint),
-                                style = if (selected in 0 until chart.size) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
-                                color = if (selected in 0 until chart.size) colors.onSurface else colors.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
+                        TripSpeed(stats, chart, selected, pick, f, stringResource(R.string.detail_chart_description, f.speed(trip.avgMovingSpeed), f.speed(trip.maxSpeed)))
                     }
                     item(key = "elevation") {
-                        ElevationSection(stats, trip.baro, f) {
-                            // At least 20 m tall, so a flat road's GPS noise does not look like hills.
-                            val known = chart.alts.filter { !it.isNaN() }
-                            if (known.size >= 2) {
-                                val lo = known.min()
-                                val hi = known.max()
-                                val mid = (lo + hi) / 2f
-                                val span = maxOf(20f, hi - lo)
-                                val low = kotlin.math.floor((mid - span / 2f) / 10f) * 10f
-                                val high = kotlin.math.ceil((mid + span / 2f) / 10f) * 10f
-                                SeriesChart(
-                                    chart.alts, low, high, f.height(high), f.height(low),
-                                    stringResource(R.string.detail_elevation_chart_description, f.height(lo), f.height(hi)),
-                                    selected = selected, onSelect = pick, valueLabel = { f.height(it) },
-                                )
-                            }
-                        }
+                        TripElevation(stats, chart, selected, pick, trip.baro, f)
                     }
                     item(key = "style") {
                         val vehicle = state.settings.vehicle(trip.vehicleId)
@@ -693,16 +656,6 @@ fun TripDetailScreen(
                         entry(R.string.segment_select, state.routes.isNotEmpty()) { onSegment() }
                         entry(R.string.replay_menu, state.routes.isNotEmpty()) { onReplay() }
                         entry(R.string.sighting_add, state.routes.isNotEmpty()) { onSighting(0) }
-                        entry(R.string.follow_menu, state.routes.isNotEmpty()) {
-                            haptics.confirm()
-                            undo.show(
-                                when (vm.followAlong()) {
-                                    FollowAlong.Asked.STARTED -> msgFollowStarted
-                                    FollowAlong.Asked.NOTIFIED -> msgFollowNotified
-                                    FollowAlong.Asked.WAITING -> msgFollowWaiting
-                                },
-                            )
-                        }
                         HorizontalDivider()
                         entry(R.string.detail_trim, state.chart.size > 2) { editPoint = 0; edit = EditMode.TRIM }
                         entry(R.string.detail_split, state.chart.size > 2) { editPoint = state.chart.size / 2; edit = EditMode.SPLIT }

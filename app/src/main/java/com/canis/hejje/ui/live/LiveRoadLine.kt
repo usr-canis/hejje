@@ -1,4 +1,4 @@
-package com.canis.hejje.auto
+package com.canis.hejje.ui.live
 
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.roads.MatchPoint
@@ -10,7 +10,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The drive so far on the car map, along the roads: the recent part is matched again with each
+ * The drive so far on the live map, along the roads: the recent part is matched again with each
  * new position, older parts are kept as matched. Where no road fits (or before the road tiles
  * are on the phone) the GPS line is drawn. Safe to use from two threads: the matching runs off the
  * main one.

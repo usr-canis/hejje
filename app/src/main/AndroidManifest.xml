@@ -33,12 +33,6 @@
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
 
-    <!-- Android Auto: the live cluster is drawn by the app beside Android Auto's own card. -->
-    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
-    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
-    <!-- The car's own speed, for tunnels; asked for once, on Android Auto only. -->
-    <uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
-
     <application
         tools:ignore="PictureInPictureIssue"
         android:name=".HejjeApp"
@@ -71,28 +65,6 @@
             android:name=".recording.RecordingService"
             android:exported="false"
             android:foregroundServiceType="location" />
-
-        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
-        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
-
-        <!-- Android Auto binds to this; HejjeCarService only accepts Google's signed car hosts. -->
-        <service
-            android:name=".auto.HejjeCarService"
-            android:exported="true"
-            tools:ignore="ExportedService"
-            android:icon="@mipmap/ic_launcher"
-            android:label="${appLabel}">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.NAVIGATION" />
-            </intent-filter>
-            <!-- "Navigate to X" from Google Assistant, Gemini or another app. -->
-            <intent-filter>
-                <action android:name="androidx.car.app.action.NAVIGATE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="geo" />
-            </intent-filter>
-        </service>
 
         <service
             android:name=".recording.RecordTileService"

@@ -51,6 +51,10 @@ object HejjeIcons {
     val Recentre = icon("Recentre", { circle(12f, 12f, 1.5f) }) {
         circle(12f, 12f, 6f); moveTo(12f, 3f); verticalLineTo(6f); moveTo(12f, 18f); verticalLineTo(21f); moveTo(3f, 12f); horizontalLineTo(6f); moveTo(18f, 12f); horizontalLineTo(21f)
     }
+    /** The live map's three views: the road running off ahead, seen from above, north up. */
+    val ViewTilted = icon("ViewTilted", { moveTo(12f, 9f); lineTo(15.5f, 18f); lineTo(12f, 16f); lineTo(8.5f, 18f); close() }) { moveTo(8f, 5f); horizontalLineTo(16f); lineTo(21f, 20f); horizontalLineTo(3f); close() }
+    val ViewFlat = icon("ViewFlat", { moveTo(12f, 7f); lineTo(15.5f, 16.5f); lineTo(12f, 14.5f); lineTo(8.5f, 16.5f); close() }) { moveTo(4.5f, 4.5f); horizontalLineTo(19.5f); verticalLineTo(19.5f); horizontalLineTo(4.5f); close() }
+    val ViewNorth = icon("ViewNorth", { moveTo(12f, 3f); lineTo(16f, 12f); horizontalLineTo(8f); close() }) { moveTo(16f, 12f); lineTo(12f, 21f); lineTo(8f, 12f); close() }
     val Shrink = icon("Shrink") {
         moveTo(9f, 4f); verticalLineTo(9f); horizontalLineTo(4f); moveTo(20f, 9f); horizontalLineTo(15f); verticalLineTo(4f)
         moveTo(15f, 20f); verticalLineTo(15f); horizontalLineTo(20f); moveTo(4f, 15f); horizontalLineTo(9f); verticalLineTo(20f)

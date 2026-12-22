@@ -156,6 +156,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     contentPadding = PaddingValues(0.dp),
                 ) { Text(stringResource(text), color = LocalPalette.current.accentText) }
             }
+            Graveyard()
         }
     }
 }

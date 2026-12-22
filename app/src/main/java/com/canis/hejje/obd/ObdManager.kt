@@ -51,11 +51,6 @@ data class ObdLive(
     val fuelUnit: String = "L",
     /** The adapter answered at some point in this drive: when missing it was "lost", not "not found". */
     val connected: Boolean = false,
-    /** This drive so far, while the adapter answered: fuel used (NaN if it can't be estimated) and idle time. */
-    val tripFuel: Float = Float.NaN,
-    val tripIdleMs: Long = 0,
-    /** Distance per unit of fuel over the drive so far, NaN until there is enough to say. */
-    val tripEconomy: Float = Float.NaN,
     /** The check-engine lamp, read once each time the adapter connects. */
     val mil: Boolean = false,
     /** What the car reports (everything while not known). */
@@ -81,9 +76,6 @@ class ObdManager(
 
     /** The check-engine lamp from this connection's first reading of it. */
     @Volatile private var mil = false
-
-    /** The car screen shows the combustion chamber: poll air flow, oxygen and fuel system status quickly. */
-    @Volatile var detail = false
 
     /** Gets every reading (the recording service passes them to the speed fusion). Any thread. */
     @Volatile var listener: ((ObdSample) -> Unit)? = null
@@ -111,7 +103,6 @@ class ObdManager(
     private val pendingLock = Mutex()
     private var lastStored = 0L
     private var savedCount = 0
-    @Volatile private var totals = ObdTripTotals()
 
     init {
         controller.beforeFinalize = { flush() }
@@ -158,7 +149,6 @@ class ObdManager(
 
     private fun start() {
         if (job?.isActive == true) return
-        totals = ObdTripTotals()
         found = null
         job = scope.launch(Dispatchers.IO) { loop() }
     }
@@ -199,7 +189,7 @@ class ObdManager(
             val profile = adapter.profile() ?: return
             val address = adapter.address
             val status = if (attempt == 0 || searching) ObdStatus.CONNECTING else ObdStatus.LOST
-            _live.value = withTotals(ObdLive(status, attempt = if (searching) 0 else attempt, fuelUnit = car().fuel.unit, connected = connected))
+            _live.value = ObdLive(status, attempt = if (searching) 0 else attempt, fuelUnit = car().fuel.unit, connected = connected)
             var port: ObdPort? = null
             try {
                 if (!ObdScanner.canConnect(app)) throw IOException("no Bluetooth permission")
@@ -218,7 +208,7 @@ class ObdManager(
                 // Readings left out as adapter errors: the first of each connection is logged as it was.
                 var leftOut = 0
                 val poller = ObdPoller(
-                    elm, profile, System::currentTimeMillis, SystemClock::elapsedRealtimeNanos, { detail },
+                    elm, profile, System::currentTimeMillis, SystemClock::elapsedRealtimeNanos,
                     rpmLimit = { car().rpmLimit },
                     onLeftOut = { what -> if (leftOut++ == 0) log?.add(LogKind.OBD_LEFT_OUT, what.take(60)) },
                 )
@@ -250,7 +240,6 @@ class ObdManager(
                 delay(SEARCH_PAUSE_MS)
                 continue
             }
-            totals.gap()
             attempt++
             _live.value = _live.value.copy(status = ObdStatus.LOST, attempt = attempt)
             delay(backoff(attempt))
@@ -271,8 +260,7 @@ class ObdManager(
             prev.economy.isNaN() -> instant
             else -> prev.economy + (instant - prev.economy) * 0.05f
         }
-        totals.add(sample, perHour, calibration::corrected)
-        _live.value = withTotals(ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true, mil = mil, reports = reports))
+        _live.value = ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true, mil = mil, reports = reports)
         val session = controller.currentSession ?: return
         if (sample.t - lastStored >= STORE_EVERY_MS) {
             lastStored = sample.t
@@ -282,11 +270,6 @@ class ObdManager(
             }
             if (size >= BATCH) flush()
         }
-    }
-
-    private fun withTotals(live: ObdLive): ObdLive {
-        val t = totals
-        return live.copy(tripFuel = if (t.hasFuel) t.fuel.toFloat() else Float.NaN, tripIdleMs = t.idleMs, tripEconomy = t.economy)
     }
 
     /** Shows [state] as if an adapter were connected (screen tests, without Bluetooth). */

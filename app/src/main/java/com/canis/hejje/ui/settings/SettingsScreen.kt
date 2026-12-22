@@ -154,7 +154,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                     set { it.copy(followRoads = v) }
                     com.canis.hejje.work.RoadWorker.enqueue(context, delaySec = 2)
                 }
-                SettingRow(stringResource(R.string.car_map_title), stringResource(com.canis.hejje.auto.CarSkin.of(s.carSkin).label), chevron = true) { onOpen(Routes.CAR_MAP) }
+                SettingRow(stringResource(R.string.live_map_title), stringResource(com.canis.hejje.ui.live.MapSkin.of(s.mapSkin).label), chevron = true) { onOpen(Routes.LIVE_MAP) }
                 SettingRow(stringResource(R.string.settings_cache), stringResource(R.string.settings_cache_value, s.tileCacheMb)) { picker = Picker.CACHE }
                 SettingRow(stringResource(R.string.settings_cache_clear)) { MapEngine.clearCache(context); container.scope.launch(kotlinx.coroutines.Dispatchers.IO) { container.landTiles.clear() }; undo.show(msgCacheCleared) }
                 SwitchRow(stringResource(R.string.settings_engine), stringResource(R.string.settings_engine_summary), s.showEngine) { v -> set { it.copy(showEngine = v) } }

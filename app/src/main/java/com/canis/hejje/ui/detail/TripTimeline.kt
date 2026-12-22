@@ -55,6 +55,7 @@ import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TimelineEntry.Kind
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.PulsingDot
 import com.canis.hejje.ui.map.Flags
 import com.canis.hejje.ui.map.rememberFlags
 import com.canis.hejje.ui.theme.LocalPalette
@@ -112,6 +113,8 @@ internal fun TripTimeline(
     onName: ((TimelineEntry.Point) -> Unit)? = null,
     /** Switch a saved stop's reminder on or off. */
     onRemind: ((NamedPlace) -> Unit)? = null,
+    /** The drive goes on: it ends where the vehicle is now. */
+    ongoing: Boolean = false,
     onFocus: (points: List<Pair<Double, Double>>, spot: Pair<Double, Double>?, time: Long) -> Unit,
 ) {
     val places = LocalPlaces.current
@@ -128,7 +131,7 @@ internal fun TripTimeline(
                         ?: (if (e.kind == Kind.START) startName else null)
                         ?: (if (e.kind == Kind.END) endName else null)
                         ?: names[PlaceRepository.keyOf(e.lat, e.lon)]
-                    PointRow(e, name, first = i == 0, last = i == entries.size - 1, f, nameIt, (here?.rating ?: 0) >= 0, remindIt) { onFocus(listOf(e.lat to e.lon), e.lat to e.lon, e.time) }
+                    PointRow(e, name, first = i == 0, last = i == entries.size - 1, f, nameIt, (here?.rating ?: 0) >= 0, remindIt, ongoing) { onFocus(listOf(e.lat to e.lon), e.lat to e.lon, e.time) }
                 }
                 is TimelineEntry.Leg -> LegRow(e, f) {
                     val step = (e.lat.size / 60).coerceAtLeast(1)
@@ -145,10 +148,10 @@ private val RAIL_WIDTH = 34.dp
 @Composable
 private fun PointRow(
     p: TimelineEntry.Point, name: String?, first: Boolean, last: Boolean, f: Formatter,
-    onName: (() -> Unit)?, reminding: Boolean, onRemind: (() -> Unit)?, onClick: () -> Unit,
+    onName: (() -> Unit)?, reminding: Boolean, onRemind: (() -> Unit)?, ongoing: Boolean, onClick: () -> Unit,
 ) {
     val label = stringResource(
-        when (p.kind) { Kind.START -> R.string.tl_start; Kind.PARKED -> R.string.stop_parked; Kind.END -> R.string.tl_finish },
+        when (p.kind) { Kind.START -> R.string.tl_start; Kind.PARKED -> R.string.stop_parked; Kind.END -> if (ongoing) R.string.live_now else R.string.tl_finish },
     )
     val duration = if (p.kind == Kind.PARKED) f.duration(p.durationMs) else null
     val title = name ?: label
@@ -167,7 +170,7 @@ private fun PointRow(
         )
         Box(Modifier.width(RAIL_WIDTH).fillMaxHeight(), contentAlignment = Alignment.Center) {
             Rail(top = !first, bottom = !last)
-            Marker(p.kind)
+            if (ongoing && p.kind == Kind.END) PulsingDot() else Marker(p.kind)
         }
         Column(Modifier.weight(1f).padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2)

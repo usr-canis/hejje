@@ -1,4 +1,4 @@
-package com.canis.hejje.domain.nav
+package com.canis.hejje.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

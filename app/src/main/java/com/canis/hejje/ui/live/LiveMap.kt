@@ -1,24 +1,30 @@
-package com.canis.hejje.auto
+package com.canis.hejje.ui.live
 
-import android.app.Presentation
+import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Point
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
 import android.view.Choreographer
-import android.widget.FrameLayout
-import androidx.car.app.SurfaceContainer
+import android.view.MotionEvent
+import android.view.View
+import androidx.core.graphics.toColorInt
+import androidx.core.graphics.withRotation
 import com.canis.hejje.domain.Geo
-import com.canis.hejje.domain.nav.Glide
-import org.maplibre.android.MapLibre
+import com.canis.hejje.domain.Glide
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.floor
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -26,15 +32,12 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point as GeoPoint
-import kotlin.math.abs
-import kotlin.math.exp
-import kotlin.math.ln
 
-/** One of the user's places on the car map. */
-internal data class CarPlace(val name: String, val lat: Double, val lon: Double)
+/** One of the user's places on the live map. */
+internal data class LivePlace(val name: String, val lat: Double, val lon: Double)
 
-/** Where the car map is centred: the vehicle, which way it points, and how fast it goes. */
-internal data class CarFix(
+/** Where the live map is centred: the vehicle, which way it points, and how fast it goes. */
+internal data class LiveFix(
     val lat: Double, val lon: Double, val heading: Float?, val speed: Float, val t: Long,
     /** The way ahead, starting at the position (empty: straight on). */
     val path: List<Pair<Double, Double>> = emptyList(),
@@ -45,27 +48,23 @@ internal data class CarFix(
 )
 
 /**
- * The car map: a MapLibre map drawn on the Android Auto surface (through a virtual display), with
- * [overlay] on top. It follows the vehicle, heading-up and tilted by default or north-up, until the
- * driver pans; it then stays put until [recenter]. It also reads which road and area the car is on
- * from the map's own data, so no address lookups are needed.
+ * The live map of the drive being recorded: it moves [view]'s map with the vehicle, heading-up and
+ * tilted by default or north-up, until the user pans; it then stays put until [recenter]. It also
+ * reads which road and area the vehicle is on from the map's own data, so no address lookups are
+ * needed.
  *
- * Everything that moves is moved together, frame by frame, by [frame]: the arrow ([Glide]), the
- * camera behind it and the end of the drive line. It stops when nothing moves any more.
+ * Everything that moves is moved together, frame by frame, by [frame]: the arrow ([Glide], drawn by
+ * [puckView]), the camera behind it and the end of the drive line. It stops when nothing moves any
+ * more, and while the page is not looked at ([running] false between [stop] and [start]).
  */
-internal class CarMap(private val context: Context) {
-    private var display: VirtualDisplay? = null
-    private var presentation: Presentation? = null
-    private var view: MapView? = null
+internal class LiveMap(private val view: MapView, private val puckView: PuckView, private val density: Float) {
     private var map: MapLibreMap? = null
     private var style: Style? = null
     private var styleKey: String? = null
-    var overlay: CarMapOverlay? = null
-        private set
-
-    private var size = Point()
-    private var visible: Rect? = null
-    private var fix: CarFix? = null
+    /** The part of the map not covered by the sheet and the buttons, px. */
+    var visible: Rect? = null
+        set(value) { if (field != value) { field = value; wake() } }
+    private var fix: LiveFix? = null
     private val glide = Glide()
     /** The drive so far without its last stretch, and that stretch: only this follows the arrow. */
     private var route: List<Pair<Double, Double>> = emptyList()
@@ -73,27 +72,30 @@ internal class CarMap(private val context: Context) {
     private var tipAt = 0L
     /** The camera as it is, easing to where it should be: zoom, tilt, turn, and the space around the vehicle. */
     private var camera: DoubleArray? = null
-    /** What the camera still is beside the vehicle after the driver looked elsewhere, degrees. */
+    /** What the camera still is beside the vehicle after the user looked elsewhere, degrees. */
     private var asideLat = 0.0
     private var asideLon = 0.0
     private var running = false
     private var lastFrame = 0L
     private val ticker = Choreographer.FrameCallback(::frame)
-    private var guide: List<Pair<Double, Double>> = emptyList()
-    private var places: List<CarPlace> = emptyList()
+    private var looked = false
+    /** Two fingers on the map: it is theirs until they let go. */
+    private var held = false
+    private var places: List<LivePlace> = emptyList()
     var northUp = false
-        set(value) { field = value; wake() }
-    /** The driver moved the map: it stops following until [recenter]. */
+        set(value) { field = value; map?.uiSettings?.isTiltGesturesEnabled = !value; wake() }
+    /** The user moved the map: it stops following until [recenter]. */
     var browsing = false
-        private set
-    /** The zoom while following: only the driver changes it (buttons, pinch). */
+        private set(value) { if (field != value) { field = value; onBrowsing?.invoke(value) } }
+    var onBrowsing: ((Boolean) -> Unit)? = null
+    /** The zoom while following: only a pinch changes it. */
     var zoom = DEFAULT_ZOOM
-        set(value) { field = value.coerceIn(MIN_ZOOM, MAX_ZOOM) }
-    /** Called when the driver changes [zoom], to keep it for next time. */
-    var onZoom: ((Double) -> Unit)? = null
+        set(value) { field = value.coerceIn(MIN_ZOOM, MAX_ZOOM); wake() }
+    /** Called with the zoom and tilt two fingers left, to keep them for next time. */
+    var onView: ((zoom: Double, tilt: Double) -> Unit)? = null
     /** The tilt while following heading-up, degrees. */
     var tilt = TILT
-        set(value) { field = value.coerceIn(0.0, MAX_TILT) }
+        set(value) { field = value.coerceIn(0.0, MAX_TILT); wake() }
 
     /** The road and area under the vehicle, as last read from the map (each confirmed twice). */
     var road: String? = null
@@ -105,56 +107,56 @@ internal class CarMap(private val context: Context) {
     /** Called on the main thread whenever [road] or [area] change. */
     var onChanged: (() -> Unit)? = null
 
-    fun attach(container: SurfaceContainer) {
-        val surface = container.surface ?: return
-        detach()
-        if (container.width <= 0 || container.height <= 0) return
-        MapLibre.getInstance(context.applicationContext)
-        size = Point(container.width, container.height)
-        val dm = context.getSystemService(DisplayManager::class.java) ?: return
-        val vd = dm.createVirtualDisplay(
-            "HejjeCarMap", container.width, container.height, container.dpi, surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
-        ) ?: return
-        display = vd
-        val p = Presentation(context, vd.display)
-        val options = MapLibreMapOptions.createFromAttributes(p.context)
-            .textureMode(true).compassEnabled(false).logoEnabled(false).attributionEnabled(false)
-        val mv = MapView(p.context, options)
-        val top = CarMapOverlay(p.context).also { it.density = container.dpi / 160f; it.visible = visible }
-        overlay = top
-        val root = FrameLayout(p.context)
-        root.addView(mv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        root.addView(top, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        p.setContentView(root)
-        runCatching { p.show() }.onFailure { detach(); return }
-        presentation = p
-        view = mv
-        mv.onCreate(null)
-        mv.onStart()
-        mv.onResume()
-        mv.addOnDidFinishRenderingFrameListener { _, _, _ -> if (browsing) showPuck() }
-        mv.getMapAsync { m ->
-            map = m
-            m.uiSettings.setAllGesturesEnabled(false)
-            pending?.let { (key, json) -> load(key, json) }
-            wake()
+    @SuppressLint("ClickableViewAccessibility") // Only watches how many fingers there are; the map handles them.
+    fun attach(m: MapLibreMap) {
+        map = m
+        m.uiSettings.apply {
+            isRotateGesturesEnabled = false
+            isTiltGesturesEnabled = !northUp
+            isDoubleTapGesturesEnabled = false
+            isQuickZoomGesturesEnabled = false
+            isScaleVelocityAnimationEnabled = false
         }
-    }
-
-    fun detach() {
-        Choreographer.getInstance().removeFrameCallback(ticker)
-        running = false; camera = null
-        view?.let { runCatching { it.onPause(); it.onStop(); it.onDestroy() } }
-        runCatching { presentation?.dismiss() }
-        display?.release()
-        view = null; map = null; style = null; styleKey = null; presentation = null; display = null; overlay = null
-    }
-
-    fun setVisibleArea(area: Rect) {
-        visible = Rect(area)
-        overlay?.visible = visible
+        m.setMinZoomPreference(MIN_ZOOM)
+        m.setMaxZoomPreference(MAX_ZOOM)
+        view.addOnDidFinishRenderingFrameListener { _, _, _ -> if (browsing || held) showPuck() }
+        m.addOnMoveListener(object : MapLibreMap.OnMoveListener {
+            override fun onMoveBegin(detector: MoveGestureDetector) { if (!held && detector.pointersCount == 1) browsing = true }
+            override fun onMove(detector: MoveGestureDetector) = Unit
+            override fun onMoveEnd(detector: MoveGestureDetector) = Unit
+        })
+        view.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                // A pinch goes round the vehicle, so following it is not lost.
+                MotionEvent.ACTION_POINTER_DOWN -> if (!held) { held = true; m.uiSettings.focalPoint = if (browsing) null else puck()?.first }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (held) { held = false; letGo(m) }
+            }
+            false
+        }
+        pending?.let { (key, json) -> load(key, json) }
         wake()
     }
+
+    private fun letGo(m: MapLibreMap) {
+        m.uiSettings.focalPoint = null
+        if (browsing) return
+        zoom = m.cameraPosition.zoom
+        if (!northUp) tilt = m.cameraPosition.tilt
+        onView?.invoke(zoom, tilt)
+        recenter()
+    }
+
+    /** The page is looked at: things move. */
+    fun start() { looked = true; wake() }
+
+    /** Out of sight, or on the way out: nothing is drawn. */
+    fun stop() {
+        looked = false
+        Choreographer.getInstance().removeFrameCallback(ticker)
+        running = false; camera = null
+    }
+
+    fun detach() { stop(); view.setOnTouchListener(null); map = null; style = null; styleKey = null }
 
     private var pending: Pair<String, String>? = null
 
@@ -171,42 +173,30 @@ internal class CarMap(private val context: Context) {
             style = s
             pushRoute()
             pushTip()
-            pushGuide()
             pushPlaces()
         }
     }
 
     fun setRoute(points: List<Pair<Double, Double>>) {
-        // Split where the last stretch begins; both have that point, so the line is unbroken.
-        var i = points.size - 1
-        var d = 0.0
-        while (i > 0 && d < TAIL_M) { d += Geo.distance(points[i - 1].first, points[i - 1].second, points[i].first, points[i].second); i-- }
-        val start = i.coerceAtLeast(0)
-        tail = points.subList(start, points.size)
-        val head = points.subList(0, if (points.isEmpty()) 0 else start + 1)
+        // Split where the last stretch begins, on a round number of metres, so that the long line
+        // (and a skin's stripes) seldom starts anew. Both parts have that point: the line is unbroken.
+        val at = tailStart(points)
+        tail = points.subList(at, points.size)
+        val head = points.subList(0, if (points.isEmpty()) 0 else at + 1)
         if (head != route) { route = head; pushRoute() }
         pushTip()
     }
 
-    /** The old trip being followed (empty: none). */
-    fun setGuide(points: List<Pair<Double, Double>>) {
-        if (points === guide) return
-        guide = points
-        pushGuide()
-    }
-
-    private fun pushGuide() = pushLine(CarMapStyle.GUIDE, guide)
-
-    fun setPlaces(list: List<CarPlace>) {
+    fun setPlaces(list: List<LivePlace>) {
         if (list == places) return
         places = list
         pushPlaces()
     }
 
-    private fun pushRoute() = pushLine(CarMapStyle.ROUTE, route)
+    private fun pushRoute() = pushLine(LiveMapStyle.ROUTE, route)
 
     /** The last stretch of the drive, up to exactly where the arrow is. */
-    private fun pushTip() = pushLine(CarMapStyle.TIP, if (glide.placed) Glide.tip(if (tail.isEmpty()) tail else tail + fix?.path.orEmpty(), glide.lat, glide.lon) else tail)
+    private fun pushTip() = pushLine(LiveMapStyle.TIP, if (glide.placed) Glide.tip(if (tail.isEmpty()) tail else tail + fix?.path.orEmpty(), glide.lat, glide.lon) else tail)
 
     private fun pushLine(source: String, points: List<Pair<Double, Double>>) {
         val src = style?.getSourceAs<GeoJsonSource>(source) ?: return
@@ -215,13 +205,13 @@ internal class CarMap(private val context: Context) {
     }
 
     private fun pushPlaces() {
-        val src = style?.getSourceAs<GeoJsonSource>(CarMapStyle.PLACES) ?: return
+        val src = style?.getSourceAs<GeoJsonSource>(LiveMapStyle.PLACES) ?: return
         src.setGeoJson(FeatureCollection.fromFeatures(places.map { p ->
             Feature.fromGeometry(GeoPoint.fromLngLat(p.lon, p.lat)).also { it.addStringProperty("name", p.name) }
         }))
     }
 
-    fun setFix(f: CarFix) {
+    fun setFix(f: LiveFix) {
         fix = f
         glide.fix(f.path.ifEmpty { listOf(f.lat to f.lon) }, f.heading, f.speed, f.age, f.tunnel)
         wake()
@@ -233,24 +223,6 @@ internal class CarMap(private val context: Context) {
         if (fix == null) return
         glide.speed(v)
         if (v > 1f) wake()
-    }
-
-    fun zoomBy(steps: Double) {
-        if (browsing) map?.easeCamera(CameraUpdateFactory.zoomBy(steps), 300)
-        else { zoom += steps; onZoom?.invoke(zoom); wake() }
-    }
-
-    fun scroll(dx: Float, dy: Float) {
-        val m = map ?: return
-        browsing = true
-        m.scrollBy(-dx, -dy)
-    }
-
-    fun scale(focusX: Float, focusY: Float, factor: Float) {
-        if (factor <= 0f || !factor.isFinite()) return
-        val steps = ln(factor.toDouble()) / ln(2.0)
-        if (browsing) map?.moveCamera(CameraUpdateFactory.zoomBy(steps, Point(focusX.toInt(), focusY.toInt())))
-        else { zoom += steps; onZoom?.invoke(zoom); wake() }
     }
 
     fun recenter() {
@@ -266,9 +238,21 @@ internal class CarMap(private val context: Context) {
         wake()
     }
 
+    /** Shows a stop or a leg of the drive; [recenter] goes back to the vehicle. */
+    fun look(points: List<Pair<Double, Double>>) {
+        val m = map ?: return
+        if (points.isEmpty()) return
+        browsing = true
+        val v = visible ?: Rect(0, 0, view.width, view.height)
+        val b = LatLngBounds.Builder().includes(points.map { LatLng(it.first, it.second) } + points.take(1).flatMap { (la, lo) -> listOf(LatLng(la - NEAR, lo - NEAR), LatLng(la + NEAR, lo + NEAR)) }).build()
+        val gap = (24 * density).toInt()
+        val room = intArrayOf(v.left + gap, v.top + gap, view.width - v.right + gap, view.height - v.bottom + gap)
+        m.getCameraForLatLngBounds(b, room, 0.0, 0.0)?.let { m.easeCamera(CameraUpdateFactory.newCameraPosition(it), 500) }
+    }
+
     /** Something is to move: frames run until all of it has settled. */
     private fun wake() {
-        if (running || map == null || !glide.placed) return
+        if (running || !looked || map == null || !glide.placed) return
         running = true
         lastFrame = 0L
         Choreographer.getInstance().postFrameCallback(ticker)
@@ -282,7 +266,7 @@ internal class CarMap(private val context: Context) {
         if (dt < 0.012) { Choreographer.getInstance().postFrameCallback(ticker); return }
         lastFrame = now
         var moving = glide.step(dt.coerceAtMost(0.25))
-        if (!browsing) moving = moveCamera(m, dt.coerceAtMost(0.25)) || moving
+        if (!browsing && !held) moving = moveCamera(m, dt.coerceAtMost(0.25)) || moving
         showPuck()
         // Ten times a second is enough for the line: its end is under the arrow.
         if (tail.isNotEmpty() && (now - tipAt >= TIP_NS || !moving)) { tipAt = now; pushTip() }
@@ -291,11 +275,11 @@ internal class CarMap(private val context: Context) {
 
     /** The camera on the vehicle, easing to the zoom, tilt, turn and framing it should have. True while it still moves. */
     private fun moveCamera(m: MapLibreMap, dt: Double): Boolean {
-        val v = visible ?: Rect(0, 0, size.x, size.y)
-        val (above, below) = framing(v, overlay?.density ?: 1f, northUp)
+        val v = visible ?: Rect(0, 0, view.width, view.height)
+        val (above, below) = framing(v, density, northUp)
         val want = doubleArrayOf(
             zoom, if (northUp) 0.0 else tilt, if (northUp) 0.0 else glide.heading,
-            v.left.toDouble(), v.top + above, (size.x - v.right).toDouble(), size.y - v.bottom + below,
+            v.left.toDouble(), v.top + above, (view.width - v.right).toDouble(), view.height - v.bottom + below,
         )
         val cam = camera ?: want.copyOf().also { camera = it }
         var left = 0.0
@@ -317,7 +301,7 @@ internal class CarMap(private val context: Context) {
 
     private fun showPuck() {
         val (at, angle) = puck() ?: (null to 0f)
-        overlay?.setPuck(at, angle)
+        puckView.set(at, angle)
     }
 
     /** The vehicle on screen and which way its arrow points, or null before the map or a position. */
@@ -333,8 +317,8 @@ internal class CarMap(private val context: Context) {
         val f = fix ?: return
         if (style == null) return
         val (pt, _) = puck() ?: return
-        val r = 20f * (overlay?.density ?: 1f)
-        val roads = runCatching { m.queryRenderedFeatures(RectF(pt.x - r, pt.y - r, pt.x + r, pt.y + r), CarMapStyle.ROAD_QUERY) }.getOrNull().orEmpty()
+        val r = 20f * density
+        val roads = runCatching { m.queryRenderedFeatures(RectF(pt.x - r, pt.y - r, pt.x + r, pt.y + r), LiveMapStyle.ROAD_QUERY) }.getOrNull().orEmpty()
             .mapNotNull(::roadName).distinct()
         val next = when {
             road != null && road in roads -> road
@@ -347,8 +331,8 @@ internal class CarMap(private val context: Context) {
         } else roadCandidate = null
         if (f.t - areaReadAt >= AREA_EVERY_MS || area == null) {
             areaReadAt = f.t
-            val v = visible ?: Rect(0, 0, size.x, size.y)
-            val found = runCatching { m.queryRenderedFeatures(RectF(v), CarMapStyle.AREA_QUERY) }.getOrNull().orEmpty()
+            val v = visible ?: Rect(0, 0, view.width, view.height)
+            val found = runCatching { m.queryRenderedFeatures(RectF(v), LiveMapStyle.AREA_QUERY) }.getOrNull().orEmpty()
             val a = nearestArea(found.mapNotNull(::areaOf), f.lat, f.lon)
             if (a != area) { area = a; changed = true }
         }
@@ -377,22 +361,81 @@ internal class CarMap(private val context: Context) {
         const val TILTED = 1
         const val BEARING = 2
         /** The stretch of the drive line redrawn as the vehicle moves, metres, and how often. */
-        const val TAIL_M = 80.0
         const val TIP_NS = 100_000_000L
         const val AREA_EVERY_MS = 5_000L
+        /** Around a stop looked at, degrees. */
+        const val NEAR = 0.002
     }
 }
 
 /**
  * Space to leave above and below the vehicle in the free area [v], px, so that it sits about two
  * thirds down (more of the road ahead shows), or in the middle with north up, and always clear of
- * the dock.
+ * the edge.
  */
 internal fun framing(v: Rect, d: Float, northUp: Boolean): Pair<Double, Double> {
-    val dockTop = CarMapOverlay.dock(RectF(v), d).top
-    val y = minOf(if (northUp) (v.top + dockTop) / 2f else v.top + v.height() * .66f, dockTop - 40f * d)
+    val y = minOf(if (northUp) v.exactCenterY() else v.top + v.height() * .68f, maxOf(v.bottom - 44f * d, v.exactCenterY()))
     val shift = 2.0 * y - v.top - v.bottom
     return if (shift >= 0) shift to 0.0 else 0.0 to -shift
+}
+
+/** Where the last stretch of the drive line begins: 80 to 180 m from its end, moving on in steps. */
+internal fun tailStart(points: List<Pair<Double, Double>>): Int {
+    if (points.size < 2) return 0
+    val along = DoubleArray(points.size)
+    for (i in 1 until points.size) along[i] = along[i - 1] + Geo.distance(points[i - 1].first, points[i - 1].second, points[i].first, points[i].second)
+    val from = floor((along.last() - TAIL_M) / TAIL_STEP_M) * TAIL_STEP_M
+    return along.indexOfLast { it <= from }.coerceAtLeast(0)
+}
+
+private const val TAIL_M = 80.0
+private const val TAIL_STEP_M = 100.0
+
+/** The vehicle on the live map: an arrow in a soft halo, grey when the position is old. */
+internal class PuckView(context: Context) : View(context) {
+    private var at: PointF? = null
+    private var angle = 0f
+    var colors: SkinColors? = null
+        set(value) { if (field !== value) { field = value; invalidate() } }
+    var fresh = true
+        set(value) { if (field != value) { field = value; invalidate() } }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+
+    fun set(to: PointF?, turn: Float) {
+        val was = at
+        // Following, the arrow stays put on screen: nothing to redraw.
+        val same = if (was == null || to == null) was == to else abs(was.x - to.x) < .25f && abs(was.y - to.y) < .25f
+        if (same && abs(turn - angle) < .2f) return
+        at = to; angle = turn
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val c = colors ?: return
+        at?.let { drawPuck(canvas, it, angle, c, fresh, resources.displayMetrics.density, fill, path) }
+    }
+}
+
+internal fun drawPuck(canvas: Canvas, p: PointF, angle: Float, c: SkinColors, fresh: Boolean, d: Float, fill: Paint, path: Path) {
+    val r = 13f * d
+    fill.style = Paint.Style.FILL
+    fill.color = if (c.dark) 0x40FFFFFF else 0x30000000
+    canvas.drawCircle(p.x, p.y, r * 1.9f, fill)
+    canvas.withRotation(angle, p.x, p.y) {
+        path.reset()
+        path.moveTo(p.x, p.y - r * 1.25f)
+        path.lineTo(p.x + r, p.y + r)
+        path.lineTo(p.x, p.y + r * .45f)
+        path.lineTo(p.x - r, p.y + r)
+        path.close()
+        fill.color = if (fresh) c.route.toColorInt() else 0xFF8D96A3.toInt()
+        drawPath(path, fill)
+        fill.style = Paint.Style.STROKE; fill.strokeWidth = 2.5f * d; fill.strokeJoin = Paint.Join.ROUND
+        fill.color = Color.WHITE
+        drawPath(path, fill)
+    }
 }
 
 /** A named area the map knows (suburb, village, town, city) at its centre point. */

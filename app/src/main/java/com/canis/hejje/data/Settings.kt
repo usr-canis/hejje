@@ -92,24 +92,22 @@ data class SettingsData(
     val fuelType: Int = 0,
     /** Engine size, cc: only for fuel estimates on cars without an air flow sensor. */
     val engineCc: Int = 1200,
-    /** Cylinders the car screen's engine is drawn with. */
+    /** The engine's cylinders. */
     val cylinders: Int = 4,
     /** The engine's highest RPM (0: not set); readings above it are adapter errors, see [com.canis.hejje.obd.RpmLimit]. */
     val maxRpm: Int = 0,
-    /** The car screen map's skin: a [com.canis.hejje.auto.CarSkin] key ("auto" follows the car's day and night). */
-    val carSkin: String = "auto",
-    /** The car map keeps north up instead of turning with the vehicle. */
-    val carNorthUp: Boolean = false,
-    /** The car map's zoom, as the driver left it (it does not change by itself). */
-    val carZoom: Float = 16.5f,
-    /** Raised buildings on the car map. */
-    val car3d: Boolean = true,
-    /** Places left off the car map (their ids). */
-    val carHiddenPlaces: Set<Long> = emptySet(),
-    /** The car map's tilt, degrees (0 flat), as the driver left it. */
-    val carTilt: Float = 50f,
-    /** Spoken directions while following an old trip. */
-    val carVoice: Boolean = true,
+    /** The live map's skin: a [com.canis.hejje.ui.live.MapSkin] key. */
+    val mapSkin: String = "auto",
+    /** The live map keeps north up instead of turning with the vehicle. */
+    val liveNorthUp: Boolean = false,
+    /** The live map's zoom, as last left. */
+    val liveZoom: Float = 16.5f,
+    /** Raised buildings on the live map. */
+    val live3d: Boolean = true,
+    /** Places (ids) not shown on the live map. */
+    val liveHiddenPlaces: Set<Long> = emptySet(),
+    /** The live map's tilt, degrees. */
+    val liveTilt: Float = 50f,
     /** Trip lines follow the roads (and distances are measured along them); off: raw GPS. */
     val followRoads: Boolean = true,
     /** The one-time Insights note that distances now follow the roads: 0 not needed, 1 show, 2 seen. */
@@ -262,13 +260,13 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val engineCc = intPreferencesKey("engineCc")
         val cylinders = intPreferencesKey("cylinders")
         val maxRpm = intPreferencesKey("maxRpm")
-        val carSkin = stringPreferencesKey("carSkin")
-        val carNorthUp = booleanPreferencesKey("carNorthUp")
-        val car3d = booleanPreferencesKey("car3d")
-        val carZoom = floatPreferencesKey("carZoom")
-        val carHiddenPlaces = stringSetPreferencesKey("carHiddenPlaces")
-        val carTilt = floatPreferencesKey("carTilt")
-        val carVoice = booleanPreferencesKey("carVoice")
+        // Named for the car screen they were first made for; kept, so nobody's choice is lost.
+        val mapSkin = stringPreferencesKey("carSkin")
+        val liveNorthUp = booleanPreferencesKey("carNorthUp")
+        val live3d = booleanPreferencesKey("car3d")
+        val liveZoom = floatPreferencesKey("carZoom")
+        val liveHiddenPlaces = stringSetPreferencesKey("carHiddenPlaces")
+        val liveTilt = floatPreferencesKey("carTilt")
         val followRoads = booleanPreferencesKey("followRoads")
         val roadsNote = intPreferencesKey("roadsNote")
         val obdScale = floatPreferencesKey("obdScale")
@@ -315,9 +313,9 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             obdAddress = p[K.obdAddress], obdName = p[K.obdName], obdTransport = p[K.obdTransport],
             obdProfile = p[K.obdProfile], obdCheckedAt = p[K.obdCheckedAt] ?: 0,
             fuelType = p[K.fuelType] ?: d.fuelType, engineCc = p[K.engineCc] ?: d.engineCc, cylinders = p[K.cylinders] ?: d.cylinders, maxRpm = p[K.maxRpm] ?: d.maxRpm,
-            carSkin = p[K.carSkin] ?: d.carSkin, carNorthUp = p[K.carNorthUp] ?: d.carNorthUp, car3d = p[K.car3d] ?: d.car3d, carZoom = p[K.carZoom] ?: d.carZoom,
-            carHiddenPlaces = p[K.carHiddenPlaces]?.mapNotNull(String::toLongOrNull)?.toSet() ?: emptySet(),
-            carTilt = p[K.carTilt] ?: d.carTilt, carVoice = p[K.carVoice] ?: d.carVoice,
+            mapSkin = p[K.mapSkin] ?: d.mapSkin, liveNorthUp = p[K.liveNorthUp] ?: d.liveNorthUp, live3d = p[K.live3d] ?: d.live3d, liveZoom = p[K.liveZoom] ?: d.liveZoom,
+            liveHiddenPlaces = p[K.liveHiddenPlaces]?.mapNotNull(String::toLongOrNull)?.toSet() ?: emptySet(),
+            liveTilt = p[K.liveTilt] ?: d.liveTilt,
             followRoads = p[K.followRoads] ?: d.followRoads, roadsNote = p[K.roadsNote] ?: d.roadsNote,
             obdScale = p[K.obdScale] ?: d.obdScale, obdScaleCount = p[K.obdScaleCount] ?: 0,
             vehiclesJson = p[K.vehicles], lastVehicleId = p[K.lastVehicleId] ?: d.lastVehicleId, obdAdaptersJson = p[K.obdAdapters],
@@ -344,9 +342,9 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.obdEnabled, s.obdEnabled); set(K.obdAuto, s.obdAuto); set(K.obdAddress, s.obdAddress); set(K.obdName, s.obdName)
         set(K.obdTransport, s.obdTransport); set(K.obdProfile, s.obdProfile); set(K.obdCheckedAt, s.obdCheckedAt)
         set(K.fuelType, s.fuelType); set(K.engineCc, s.engineCc); set(K.cylinders, s.cylinders); set(K.maxRpm, s.maxRpm); set(K.obdScale, s.obdScale); set(K.obdScaleCount, s.obdScaleCount)
-        set(K.carSkin, s.carSkin); set(K.carNorthUp, s.carNorthUp); set(K.car3d, s.car3d); set(K.carZoom, s.carZoom)
-        set(K.carHiddenPlaces, s.carHiddenPlaces.takeIf { it.isNotEmpty() }?.map(Long::toString)?.toSet())
-        set(K.carTilt, s.carTilt); set(K.carVoice, s.carVoice); set(K.followRoads, s.followRoads); set(K.roadsNote, s.roadsNote)
+        set(K.mapSkin, s.mapSkin); set(K.liveNorthUp, s.liveNorthUp); set(K.live3d, s.live3d); set(K.liveZoom, s.liveZoom)
+        set(K.liveHiddenPlaces, s.liveHiddenPlaces.takeIf { it.isNotEmpty() }?.map(Long::toString)?.toSet())
+        set(K.liveTilt, s.liveTilt); set(K.followRoads, s.followRoads); set(K.roadsNote, s.roadsNote)
         set(K.vehicles, s.vehiclesJson); set(K.lastVehicleId, s.lastVehicleId); set(K.obdAdapters, s.obdAdaptersJson)
     }
 

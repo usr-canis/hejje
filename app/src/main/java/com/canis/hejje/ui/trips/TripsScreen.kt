@@ -113,7 +113,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Unit, onSetUp: () -> Unit = {}) {
+fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Unit, onSetUp: () -> Unit = {}, onLive: () -> Unit = {}) {
     val container = LocalContainer.current
     val vm = hejjeViewModel { TripsViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -191,7 +191,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
             item(key = "summary") {
                 InstrumentCluster(
                     week = ui.week, settings = ui.settings, live = live, f = f, parkedPlace = ui.parkedPlace,
-                    onParked = onParked, onStart = start, onStop = stop, onSetUp = onSetUp, next = next,
+                    onParked = onParked, onStart = start, onStop = stop, onSetUp = onSetUp, next = next, onMap = { haptics.tick(); onLive() },
                     onVehicle = { haptics.tick(); choosingVehicle = true },
                     obd = obd.takeIf { ui.settings.obdEnabled && it.status != com.canis.hejje.obd.ObdStatus.OFF },
                     // Same side margins as the trip cards; the vertical space lets the shadow fade out.

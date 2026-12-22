@@ -58,11 +58,11 @@
 
 ### Car data from an OBD adapter (optional)
 - Works with Bluetooth OBD-II adapters (ELM327, Classic or BLE). Off by default; while off, nothing about it shows.
-- Each adapter is checked step by step before use. Add one or several; each car, motorbike or scooter picks its adapter (two vehicles can share one) and keeps its own fuel type, engine size, cylinders, highest RPM and fuel colours.
+- Each adapter is checked step by step before use. Add one or several; each car, motorbike or scooter picks its adapter (two vehicles can share one) and keeps its own fuel type, engine size, highest RPM and fuel colours.
 - Drives started by hand look for your saved adapters (3 tries each); the one that answers sets the vehicle. None answering: the drive is recorded without OBD.
 - The car's wheel speed leads speed and distance, corrected against GPS. If the adapter drops, the drive carries on with GPS.
 - Per trip: fuel used and economy (estimates), idling, RPM, warm-up, battery and the check-engine state. Time by RPM is split into fifths of each vehicle's highest RPM.
-- **The engine** rests at the end of OBD trip pages and of Insights: scroll past everything to meet it. It shows its moods along the drive (tap one to see where) and says a few calm, true lines from the readings. It never appears for drives without the adapter, and never on the car screen.
+- **The engine** rests at the end of OBD trip pages and of Insights: scroll past everything to meet it. It shows its moods along the drive (tap one to see where) and says a few calm, true lines from the readings. It never appears for drives without the adapter.
 - Read-only: Hejje never clears fault codes or changes anything in the car.
 
 ### Extras
@@ -72,8 +72,7 @@
 - **Replay video:** a short vertical video of any trip or part of one, made on the phone: a 3D view over real terrain with the real sky and weather of that hour, road and town names along the way.
 - **Stop reminders:** name a stop after you park; later drives tell you when it's coming up.
 - **Parked car:** where you left each vehicle and how long ago.
-- **Android Auto:** Hejje's own map over the whole car screen. It turns with you (or keeps north up), names the road and area you're on, draws the drive so far along the roads and your places with their full names, and keeps your speed, the road and the drive (with elevation) in one dock at the bottom. In a tunnel the arrow drives on along the road, at the car's own speed if the car shares it. Pan and pinch to zoom; one button goes round tilted, flat and north up. Six styles, Hejje, Neon dusk, Atlas, Sunset, Arctic and Terrain, each with a day and a night look that follows the car, and optional 3D buildings that let roads show through.
-- **Places:** the car screen lists the places you've driven to from where you are, the most driven first. One tap gives turn-by-turn directions along the last trip there: the next turn and road, distance and time left, spoken prompts (phone's voice, can be muted) and the car's own display. Leave the trip and it points you back to it. **Follow along on Android Auto** in a trip's menu on the phone starts it from there. "Navigate to Office" from Google Assistant, Gemini or another app picks a trip you drove there. While another app is on the car screen, a notification shows the next turn. A test drive mode replays the route for checking. It follows a trip you drove; it doesn't search for addresses or plan new routes.
+- **Live map:** tap the recording card and the drive draws itself on a map as you go, along the roads. It turns with you (or keeps north up) and names the road, the area and any tiger reserve you're in. Pull the sheet up for the timeline, speed and elevation so far. In a tunnel the arrow drives on along the road. Seven styles, Hejje, Neon dusk, Atlas, Sunset, Arctic, Terrain and Tiger, each with a light and a dark look, with your places and optional 3D buildings.
 - **Follow roads:** trip lines are fitted to the roads they were driven on, round their turns, roundabouts and ramps, and distance is measured along them; under flyovers and metro lines, where GPS is weak, they stay on the road being driven, and tunnels are drawn along their road; where no road fits (car parks, tracks, new roads) the GPS path is kept. The original GPS is always kept, and Settings › Maps › Follow roads switches it all back.
 - **Home-screen widget:** this week's distance, where you parked and **Start drive**; while recording, the drive's distance and time and **Stop drive**.
 
@@ -82,10 +81,6 @@
   <img src="docs/store/phone-6.png" alt="Garage" width="24%">
   <img src="docs/store/phone-7.png" alt="Segment across all drives" width="24%">
   <img src="docs/store/phone-8.png" alt="Drive card with OBD, dark theme" width="24%">
-</p>
-
-<p align="center">
-  <img src="docs/store/auto-map.png" alt="Android Auto: Hejje's own map with the road name, the drive and the speed box" width="80%">
 </p>
 
 ## Private by design

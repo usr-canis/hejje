@@ -5,12 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import androidx.car.app.CarContext
-import androidx.car.app.model.GridItem
-import androidx.car.app.model.GridTemplate
-import androidx.car.app.navigation.model.MapWithContentTemplate
-import androidx.car.app.testing.TestCarContext
-import androidx.car.app.versioning.CarAppApiLevels
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -26,7 +20,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.MainActivity
-import com.canis.hejje.auto.CarMapScreen
 import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.obd.ObdProfile
@@ -88,19 +81,6 @@ class ObdNoAdapterTest {
         File(dir, "no-adapter-$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun carScreen(): CarMapScreen {
-        val car = TestCarContext.createCarContext(app).apply {
-            CarContext::class.java.getDeclaredField("mCarAppApiLevel").apply { isAccessible = true }.setInt(this, CarAppApiLevels.LEVEL_7)
-        }
-        return CarMapScreen(car)
-    }
-
-    /** The car screen keeps its map while the adapter is missing: no engine tiles to empty out. */
-    private fun carMap(screen: CarMapScreen) {
-        repeat(20) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(50) }
-        org.junit.Assert.assertTrue(screen.onGetTemplate() is androidx.car.app.navigation.model.NavigationTemplate)
-    }
-
     @Test fun handStartedDrive_searchesQuietly_andGoesOnWithoutObd() {
         await("This week")
         val controller = app.container.controller
@@ -144,10 +124,6 @@ class ObdNoAdapterTest {
         await("OBD adapter not found")
         rule.onAllNodesWithText("is the adapter switched on", substring = true, useUnmergedTree = true).onFirst().assertExists()
         shot("1-drive-start")
-        val screen = carScreen()
-        driveUntil(12)
-        carMap(screen)
-
         driveUntil(60)
         shot("3-drive-later")
         println("attempt after 60 s: ${obd.live.value.attempt}")

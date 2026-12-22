@@ -53,7 +53,7 @@ data class Vehicle(
     val archived: Boolean = false,
     /** The adapter from Settings › OBD used on its drives (null: a car uses the first one there, a bike none). */
     val adapterId: Long? = null,
-    // The engine, for fuel figures, RPM and the car screen. Null: the value set before cars had
+    // The engine, for fuel figures, and RPM. Null: the value set before cars had
     // their own (see SettingsData.car).
     val fuelType: Int? = null,
     val engineCc: Int? = null,

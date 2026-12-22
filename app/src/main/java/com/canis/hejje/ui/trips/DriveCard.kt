@@ -3,8 +3,11 @@ package com.canis.hejje.ui.trips
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,12 +28,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -194,7 +199,7 @@ internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?
 @Composable
 internal fun DriveCard(
     live: LiveState, next: NextStop?, f: Formatter, onStop: () -> Unit, obd: ObdLive?, maxRpm: Int,
-    vehicle: Vehicle = Vehicle.DEFAULT, onVehicle: () -> Unit = {},
+    vehicle: Vehicle = Vehicle.DEFAULT, onVehicle: () -> Unit = {}, onMap: () -> Unit = {},
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -206,10 +211,16 @@ internal fun DriveCard(
     val engine = obd?.takeIf { it.status == ObdStatus.LIVE && it.sample != null }
     // With the adapter answering, the speed is the car's own. Otherwise GPS: none for too long shows
     // a dash; unsure, the digits go grey and TalkBack says "about".
-    val carSpeed = engine?.sample?.speed?.takeUnless { it.isNaN() }?.div(3.6f)
-    val uncertain = carSpeed == null && liveUncertain(live, now)
-    val speed = carSpeed ?: live.speed.takeIf { live.hasFix && !live.gap }
-    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 16.dp)) {
+    val shown = ShownSpeed.of(live, obd, now)
+    val uncertain = shown.unsure
+    val speed = shown.speed
+    val open by rememberUpdatedState(onMap)
+    Column(
+        // A tap anywhere opens the map. Plain taps only: a clickable would make one thing of all its
+        // parts for a screen reader, which has the button below.
+        Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { open() } }
+            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 16.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             PulsingDot(size = 7.dp)
             // "Recording · Pulsar": tap to change the vehicle, or to say you're a passenger.
@@ -228,13 +239,9 @@ internal fun DriveCard(
                 Text(name, Modifier.weight(1f, fill = false), style = head, color = Drive.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // "OBD" only when the speed shown is the car's own (some adapters give no speed).
-            Signal(carSpeed != null, live.hasFix && !uncertain)
+            Signal(shown.car, live.hasFix && !uncertain)
         }
-        val described = when {
-            speed == null -> stringResource(R.string.drive_speed_unknown)
-            uncertain -> stringResource(R.string.drive_speed_unsure, f.speed(speed))
-            else -> stringResource(R.string.drive_speed, f.speed(speed))
-        }
+        val described = shown.said(f)
         Text(
             speed?.let { f.speedValue(it) } ?: "–",
             Modifier.fillMaxWidth().padding(top = 4.dp).semantics { contentDescription = described },
@@ -269,18 +276,7 @@ internal fun DriveCard(
         }
         val alert = engine?.let(::engineAlert)
         when {
-            alert != null -> {
-                val s = engine.sample!!
-                Line(
-                    HejjeIcons.Warning, null,
-                    when (alert) {
-                        EngineAlert.CHECK_ENGINE -> stringResource(R.string.drive_alert_check)
-                        EngineAlert.HOT -> stringResource(R.string.drive_alert_hot, ObdFormat.temp(s.coolant))
-                        EngineAlert.BATTERY -> stringResource(R.string.drive_alert_battery, ObdFormat.volts(s.volts))
-                    },
-                    warn = true,
-                )
-            }
+            alert != null -> EngineLine(alert, engine)
             obd != null && obd.status == ObdStatus.LOST -> Line(
                 null, stringResource(if (obd.connected) R.string.obd_lost_title else R.string.obd_missing_title),
                 if (obd.connected) stringResource(R.string.obd_lost_text, obd.attempt) else stringResource(R.string.obd_missing_text),
@@ -296,15 +292,26 @@ internal fun DriveCard(
                 Line(icon, null, stringResource(R.string.cluster_next_stop) + " · " + next.name, warn = false, end = f.distance(left))
             }
         }
-        OutlinedButton(
-            onClick = onStop,
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
-            border = BorderStroke(1.5.dp, Drive.text),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Drive.text),
-        ) {
-            Icon(HejjeIcons.Stop, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.stop_drive), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val label = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            val inside = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            OutlinedButton(
+                onClick = onStop, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = inside,
+                border = BorderStroke(1.5.dp, Drive.text), colors = ButtonDefaults.outlinedButtonColors(contentColor = Drive.text),
+            ) {
+                Icon(HejjeIcons.Stop, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.stop_drive), style = label, maxLines = 1)
+            }
+            // The whole card opens it too; this says so.
+            Button(
+                onClick = onMap, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = inside,
+                colors = ButtonDefaults.buttonColors(containerColor = Drive.window, contentColor = Drive.text),
+            ) {
+                Icon(HejjeIcons.Navigate, null, Modifier.size(16.dp), tint = Drive.accent)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.live_open), style = label, maxLines = 1)
+            }
         }
     }
 }
@@ -319,6 +326,21 @@ private fun Signal(car: Boolean, gpsGood: Boolean) {
         stringResource(if (car) R.string.drive_signal_car else if (gpsGood) R.string.drive_signal_gps else R.string.drive_signal_weak),
         Modifier.clip(RoundedCornerShape(50)).background(if (ok) Drive.goodBack else Drive.warnBack).padding(horizontal = 9.dp, vertical = 3.dp),
         style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = if (ok) Drive.good else Drive.warn, maxLines = 1,
+    )
+}
+
+/** What is wrong with the engine, on one line. */
+@Composable
+internal fun EngineLine(alert: EngineAlert, obd: ObdLive) {
+    val s = obd.sample ?: return
+    Line(
+        HejjeIcons.Warning, null,
+        when (alert) {
+            EngineAlert.CHECK_ENGINE -> stringResource(R.string.drive_alert_check)
+            EngineAlert.HOT -> stringResource(R.string.drive_alert_hot, ObdFormat.temp(s.coolant))
+            EngineAlert.BATTERY -> stringResource(R.string.drive_alert_battery, ObdFormat.volts(s.volts))
+        },
+        warn = true,
     )
 }
 

@@ -43,11 +43,10 @@ GitHub release), and the privacy policy is published.
 > • Replay the whole trip or just a part of it
 > • Made on your phone; share it or save it to your gallery
 >
-> ON ANDROID AUTO
-> • Hejje's own map on the whole car screen: the road and area you're on, the drive so far and your places
-> • Your speed, the road and the drive in one clear bar
-> • Turn-by-turn directions along any trip you've driven, by voice too ("Navigate to Office")
-> • Six map styles with day and night looks, 3D buildings, heading-up or north-up
+> WATCH THE DRIVE AS IT HAPPENS
+> • A live map that turns with you and draws the drive along the roads
+> • The road and area you're on, your speed, distance and time
+> • Seven map styles with light and dark looks, 3D buildings, heading-up or north-up
 >
 > YOUR DATA STAYS YOURS
 > • Trips are stored only on your phone
@@ -66,7 +65,6 @@ GitHub release), and the privacy policy is published.
 - Feature graphic 1024 × 500: `feature-1024x500.png` (24-bit, no transparency: Play rejects one with an alpha channel, so flatten the test's output before copying it here)
 - Phone screenshots 1169 × 2338 (1:2): `phone-1.png` to `phone-8.png`, from the screen tests. Screenshots from a real
   phone look better (they show map tiles); any 9:16 to 1:2 portrait shot works.
-- Android Auto screenshots, if Play asks for them: take them in the Desktop Head Unit or the car.
 
 ## 2. App content forms
 
@@ -158,8 +156,7 @@ automatically when the phone connects to the car, with an ongoing notification",
 same video.
 
 Other permissions need no form: notifications, Bluetooth "nearby devices" (to see the car
-connect), companion device (to link the car), boot (to resume after a restart) and the car's speed on
-Android Auto (`CAR_SPEED`, for the arrow in tunnels; asked for once, standing still). Data safety is unchanged: none of it is collected or shared.
+connect), companion device (to link the car) and boot (to resume after a restart). Data safety is unchanged: none of it is collected or shared.
 
 ## 5. Signing and your current install
 
@@ -175,25 +172,9 @@ Upload the `.aab` from the GitHub release. Play Console offers two ways to sign:
 Keep the keystore and its password safe either way: losing the upload key means asking Google to
 reset it.
 
-## 6. Android Auto
-
-In Play Console: Release → Setup → Advanced settings → Form factors → add **Android Auto** and
-accept the car app quality terms. The car app is in the **navigation** category: a free-drive map
-(your position, the road you're on, the drive so far and your places) plus **turn-by-turn guidance
-along a trip you drove before** ("Places" on the car, or "Follow along on Android Auto" in a trip's menu on the phone): next turn and road, distance and time left, spoken
-prompts, directions on the car's cluster, an ongoing navigation notification while another app is on the car screen (NF-3), and a way back
-when you leave the route. It handles navigation requests from Google Assistant, Gemini and other apps
-(NF-6, VC-1) by following a trip that ends at the destination, or says "No trip there yet". It has a
-test drive mode (NF-7): when Android Auto asks for a simulated drive, guidance moves along the
-chosen trip by itself at its recorded pace. Every
-map style has day and night versions that follow the car (MR-1), and the map moves only with the vehicle,
-without decorative animation (SA-1). It has no address search or rerouting, so the car review may still ask for more; the phone
-app can go live meanwhile. If that happens, reply in the review describing Places (Android
-Auto → Places → pick one) and "Navigate to <a place you've driven to>".
-
-## 7. Release order
+## 6. Release order
 
 1. Internal testing track first (just you): upload the `.aab`, install from the test link, check a
-   drive and Android Auto.
+   drive.
 2. Then production. Google's first review usually takes a few days, longer for apps with
    background location.

@@ -69,8 +69,6 @@ class AppContainer(val app: Application) {
         app, settings, buffer, db.raw(), finalizer, scope,
         locationPrompt = LocationPrompt(app, notifier, log), log = log,
     )
-    /** A trip chosen on the phone to be followed on the car screen. */
-    val follow by lazy { com.canis.hejje.auto.FollowAlong(app, notifier) }
     /** The OBD adapter; idle unless turned on in Settings. */
     val obd = com.canis.hejje.obd.ObdManager(app, settings, db.obd(), controller, scope, log)
     val food = FoodManager(app, db, settings, trips, notifier, controller.live, scope).also { f ->
