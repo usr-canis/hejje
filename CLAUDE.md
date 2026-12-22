@@ -2,6 +2,8 @@
 
 Android app (Kotlin, Jetpack Compose) that records drives, with a map and guidance on Android Auto.
 
+Hejje will always be free and open source: no ads, no paid features. Data that is free for non-commercial use may be used, with credit.
+
 ## Starting a drive
 - Drives start on the vehicle's Bluetooth or by hand. Nothing else: no activity detection, no geofences.
 
