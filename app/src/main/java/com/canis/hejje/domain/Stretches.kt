@@ -57,6 +57,8 @@ object Stretches {
     /** A and B must be at least this far apart. */
     const val MIN_GAP_M = 2 * MATCH_M
     private const val SAME_SPOT_M = 5.0
+    /** Two passes this close to a dragged end are on the same road. */
+    private const val SAME_ROAD_M = 25.0
     private const val MAX_PASS_MS = 3 * 3_600_000L
 
     /** The nearest point on any driven route to ([lat], [lon]) within [maxM] metres, or null. */
@@ -115,6 +117,35 @@ object Stretches {
             }
         }
         return at
+    }
+
+    /**
+     * The time (epoch ms) at which [track] was where a dragged end is held, [lat], [lon]. On a road
+     * driven more than once it is the time nearest to [near], so a drag never jumps to another pass.
+     */
+    fun timeAlong(track: TripTrack, lat: Double, lon: Double, near: Long): Long? {
+        val edges = ArrayList<DoubleArray>()
+        for (s in track.segments) {
+            val r = s.data.route
+            for (e in 0 until r.size - 1) {
+                val (u, d) = project(r, e, lat, lon)
+                edges += doubleArrayOf(d, s.start + (r.t[e] + u * (r.t[e + 1] - r.t[e])) * 1000.0)
+            }
+        }
+        val reach = (edges.minOfOrNull { it[0] } ?: return null) + SAME_ROAD_M
+        // Each time the drive came by, at its closest.
+        var best: DoubleArray? = null
+        var visit: DoubleArray? = null
+        fun close() {
+            val v = visit ?: return
+            if (best.let { it == null || kotlin.math.abs(v[1] - near) < kotlin.math.abs(it[1] - near) }) best = v
+            visit = null
+        }
+        for (e in edges) {
+            if (e[0] > reach) close() else if (visit.let { it == null || e[0] < it[0] }) visit = e
+        }
+        close()
+        return best?.get(1)?.toLong()
     }
 
     /** Where along edge [e] of [r] the point is closest (0..1) and how far it is from there (m). */

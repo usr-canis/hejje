@@ -20,6 +20,11 @@ Android app (Kotlin, Jetpack Compose) that records drives, with a map and guidan
 - Nothing heavy while a trip opens: work off the main thread, few corners in the night's outline, few colour steps while the line draws itself.
 - Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
 
+## Segments
+- One page (`SheetPage`, the trip page's sheet over the map): picking, this drive's stats and all drives. No second page to see the stats.
+- Both ends are dragged on the map and stay on the road of the drive shown. A tap never changes a segment that is already set.
+- Times being compared show seconds under an hour (`Formatter.exact`). Removing one can be undone.
+
 ## Android Auto
 - Nothing is shown twice. The navigation notification appears only while another app is on the car screen, and pops up once per turn.
 - A place is one tap from starting guidance. No buttons that are only for show; at most four in the strip.

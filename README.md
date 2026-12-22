@@ -53,7 +53,7 @@
 ### Insights and segments
 - Pick a period and step back through earlier ones; every section follows it. Filter by vehicle.
 - Overview compared with the last period, highlights, a calendar, and when, how and where you drive.
-- **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it. Hejje also suggests stretches you've driven three or more times.
+- **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it, to the second. Drag either end on the map to adjust it. Hejje also suggests stretches you've driven three or more times.
 
 ### Car data from an OBD adapter (optional)
 - Works with Bluetooth OBD-II adapters (ELM327, Classic or BLE). Off by default; while off, nothing about it shows.

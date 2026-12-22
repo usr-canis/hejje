@@ -97,18 +97,6 @@ internal fun StatusIcons(dark: Boolean?) {
     androidx.compose.runtime.SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark }
 }
 
-/** The controls of a plain map: the size button, and a way back while it fills the screen. */
-@Composable
-internal fun androidx.compose.foundation.layout.BoxScope.MapSizeControls(frame: MapFrame, onFull: (Boolean) -> Unit) {
-    MapSizeButton(frame.full, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + frame.bottom)) { onFull(!frame.full) }
-    if (frame.full) {
-        OverlayButton(
-            HejjeIcons.Back, stringResource(R.string.action_back),
-            Modifier.align(Alignment.TopStart).statusBarsPadding().padding(horizontal = ScreenPadding, vertical = 6.dp),
-        ) { onFull(false) }
-    }
-}
-
 /** Chooses which way over a road driven twice the map shows. */
 @Composable
 internal fun WaySwitch(way: Int, onWay: (Int) -> Unit) {

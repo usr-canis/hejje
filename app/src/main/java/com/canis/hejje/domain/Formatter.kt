@@ -69,6 +69,12 @@ class Formatter(val miles: Boolean = false, val labels: Labels = Labels(), priva
         }
     }
 
+    /** A duration with its seconds under an hour ("12 min 25 s"), for comparing times that are close. */
+    fun exact(ms: Long): String {
+        val sec = (ms / 1000).coerceAtLeast(0)
+        return if (sec in 60 until 3600) "${duration(ms)} ${sec % 60} ${labels.seconds}" else duration(ms)
+    }
+
     /** Speed-band label such as "30-60" in the current unit. */
     fun band(index: Int, kind: VehicleKind = VehicleKind.CAR): String {
         val limits = kind.bandsKmh.map { if (miles) (it / 1.609344 / 5).roundToInt() * 5 else it }

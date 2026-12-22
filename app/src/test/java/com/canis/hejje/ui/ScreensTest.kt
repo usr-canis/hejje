@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -489,15 +490,37 @@ class ScreensTest {
         rule.onNodeWithText("Typical").assertExists()
         rule.onNodeWithText("Vs straight line").assertExists()
         shot("stretch")
+        // A stray tap leaves the segment as it is.
+        map.performTouchInput { click(at(r.lat[0], r.lon[0])) }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText("Drag either end on the map to adjust it").assertExists()
+        rule.onNodeWithText("Typical").assertExists()
         // Save it; it is listed in Insights with its usual time.
         rule.onNodeWithContentDescription("Save segment").performClick()
-        await("Hosur Road to office")
-        rule.onNode(hasSetTextAction()).performTextInput("Gate to junction")
+        rule.onNode(hasSetTextAction()).performTextReplacement("Gate to junction")
         rule.onNodeWithText("Save").performClick()
         rule.waitUntil(10_000) { runBlocking { app.container.db.roadSegments().all().any { it.name == "Gate to junction" } } }
         rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Remove from saved", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // The page now goes by its name, which can be changed; removing it can be undone.
+        rule.onNodeWithText("Gate to junction").assertExists()
+        rule.onNodeWithText("Rename").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasSetTextAction()).performTextReplacement("Gate to signal")
+        rule.onNodeWithText("Save").performClick()
+        await("Gate to signal")
+        assertEquals(listOf("Gate to signal"), runBlocking { app.container.db.roadSegments().all().map { it.name } })
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithContentDescription("Remove from saved", substring = true).performClick()
+        await("Undo")
+        assertTrue(runBlocking { app.container.db.roadSegments().all().isEmpty() })
+        rule.onNodeWithText("Undo").performClick()
+        await("Gate to signal")
+        assertEquals(listOf("Gate to signal"), runBlocking { app.container.db.roadSegments().all().map { it.name } })
         // Each drive opens that part of its trip, with the full set of stats.
         scrollTo("Each drive")
+        rule.onNodeWithText("Typical").performTouchInput { swipeUp(startY = 0f, endY = -1_500f) }
+        rule.mainClock.advanceTimeBy(1_500)
+        shot("stretch-each")
         rule.onAllNodesWithText(newestDay() + ",", substring = true).onFirst().performClick()
         await("Open the whole trip")
         shot("section")
@@ -577,6 +600,13 @@ class ScreensTest {
         rule.onAllNodesWithText("Under 5 km").onFirst().performClick()
         awaitAny("Under 5 km")
         shot("search-filter")
+        // Nothing left: one tap takes the filters off again.
+        rule.onNodeWithText("Any date").performClick()
+        rule.onAllNodesWithText("Today").onFirst().performClick()
+        awaitAny("No trips match")
+        shot("search-none")
+        rule.onNodeWithText("Clear filters").performClick()
+        awaitAny("Any distance")
     }
 
     private fun awaitAny(text: String) {
@@ -606,7 +636,7 @@ class ScreensTest {
         map.performTouchInput { click(at(r1.lat[p], r1.lon[p])) }
         await("Now tap where it ends")
         map.performTouchInput { click(at(r2.lat[q], r2.lon[q])) }
-        await("Show stats")
+        await("Speed over time")
         shot("part-across-stop")
     }
 
@@ -631,8 +661,21 @@ class ScreensTest {
         map.performTouchInput { click(at(r.lat[later], r.lon[later])) }
         await("Now tap where it ends")
         map.performTouchInput { click(at(r.lat[early], r.lon[early])) }
-        await("Show stats")
+        await("Speed over time")
         shot("part-picked")
+        fun span() = rule.onAllNodesWithText(" – ", substring = true).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
+        // The end dragged back along the route on the map: the start stays, and the part gets shorter.
+        val picked = span()
+        val nearer = r.t.indexOfFirst { it >= 130 }
+        map.performTouchInput { down(at(r.lat[later], r.lon[later])); moveTo(at(r.lat[(later + nearer) / 2], r.lon[(later + nearer) / 2])); moveTo(at(r.lat[nearer], r.lon[nearer])) }
+        rule.mainClock.advanceTimeBy(500)
+        shot("part-dragging")
+        // What is usual for the old ends says nothing about the new ones.
+        assertTrue(rule.onAllNodesWithText("than usual", substring = true).fetchSemanticsNodes().isEmpty())
+        map.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(picked.substringBefore(" –"), span().substringBefore(" –"))
+        assertTrue("end moved earlier: $picked → ${span()}", span().substringAfter("– ") < picked.substringAfter("– "))
         // Fine-tune: drag the start back as far as the slider goes (the part as long again before it, or 5 min, within the trip).
         rule.onNodeWithText("Drag either end", substring = true).assertExists()
         val before = rule.onAllNodesWithText(" – ", substring = true).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
@@ -649,10 +692,10 @@ class ScreensTest {
         scrollTo("Each drive")
         scrollTo("This drive")
         rule.onNodeWithText("This drive").performClick()
-        await("Show stats")
-        rule.onNodeWithText("Show stats").performClick()
-        await("Open the whole trip")
         rule.onNodeWithText("Part of", substring = true).assertExists()
+        // The stats follow on the same page.
+        scrollTo("Route")
+        shot("part-stats")
     }
 
     /**
@@ -667,10 +710,14 @@ class ScreensTest {
         val spanX = maxOf(1.0, Geo.x(lons.max(), lon0, lat0) - Geo.x(lons.min(), lon0, lat0))
         val spanY = maxOf(1.0, Geo.y(lats.max(), lat0) - Geo.y(lats.min(), lat0))
         val size = rule.onNodeWithContentDescription("Map of the roads", substring = true).fetchSemanticsNode().size
+        // Touches are measured from the part of the map on the screen; its top is above it.
+        val hidden = rule.onNodeWithContentDescription("Map of the roads", substring = true).fetchSemanticsNode().let { it.boundsInRoot.top - it.positionInRoot.y }
         val pad = with(rule.density) { 40.dp.toPx() }
-        val scale = minOf((size.width - 2 * pad) / spanX, (size.height - 2 * pad) / spanY)
+        // The sheet covers 45% of the map, which is framed in what is left.
+        val padY = with(rule.density) { 72.dp.toPx() } + size.height * 0.225f
+        val scale = minOf((size.width - 2 * pad) / spanX, (size.height - 2 * padY) / spanY)
         return { lat, lon ->
-            Offset((size.width / 2 + Geo.x(lon, lon0, lat0) * scale).toFloat(), (size.height / 2 - Geo.y(lat, lat0) * scale).toFloat())
+            Offset((size.width / 2 + Geo.x(lon, lon0, lat0) * scale).toFloat(), (size.height / 2 - Geo.y(lat, lat0) * scale).toFloat() - hidden)
         }
     }
 

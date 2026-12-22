@@ -1,19 +1,10 @@
 package com.canis.hejje.ui.stretch
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,9 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -42,20 +30,23 @@ import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.db.TripEntity
+import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.RouteShape
+import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.Timeline
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TripEditor
 import com.canis.hejje.domain.TripStats
+import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.ui.LocalPlaces
-import com.canis.hejje.ui.components.HejjeTopBar
-import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.SpeedChart
+import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.ObdSections
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.components.StatRow
@@ -68,22 +59,17 @@ import com.canis.hejje.ui.detail.TripTimeline
 import com.canis.hejje.ui.detail.timelineLookups
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.DriveSky
-import com.canis.hejje.ui.map.MapButton
-import com.canis.hejje.ui.map.MapEdge
 import com.canis.hejje.ui.map.MapLook
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
-import com.canis.hejje.ui.map.MapSizeControls
 import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.map.WaySwitch
-import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.trips.tripTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -103,7 +89,41 @@ data class SectionState(
     val obd: ObdStats? = null,
 )
 
-/** The part of one trip between [from] and [to] (epoch ms), with the same stats as a whole trip. */
+/** A loaded part, with what its map's light is worked out from. */
+internal class LoadedSection(val state: SectionState, val part: List<Segment>, val hidden: List<Zone>)
+
+/** The part of a trip between [from] and [to] (epoch ms), with the same stats as a whole trip. */
+internal suspend fun loadSection(container: AppContainer, tripId: Long, from: Long, to: Long): LoadedSection {
+    val trip = container.trips.trip(tripId)
+    val segments = container.trips.segments(tripId)
+    val settings = container.settings.current
+    val hidden = if (settings.zonesInApp) {
+        container.db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) }
+    } else emptyList()
+    return withContext(Dispatchers.Default) {
+        val part = TripEditor.trim(segments, from, to)
+        if (part.isEmpty()) return@withContext LoadedSection(SectionState(loading = false, trip = trip, settings = settings), part, hidden)
+        val computed = StatsCalculator.compute(part, container.trips.vehicleOf(trip?.vehicleId))
+        // Measured between the two chosen points, so always against the straight line.
+        val shape = RouteShape.of(part.map { it.data.route.lat to it.data.route.lon }, computed.distanceM, roundTrips = false)
+        val routes = part.flatMap { s -> PrivacyZones.trim(s.data.route, hidden).map { MapRoute.of(it, null, s.data.profile.stepMs, start = s.start) } }.filter { it.size > 0 }
+        val markers = buildList {
+            routes.firstOrNull()?.let { add(MapMarker(it.lat.first(), it.lon.first(), 0)) }
+            routes.lastOrNull()?.let { add(MapMarker(it.lat.last(), it.lon.last(), 1)) }
+        }
+        LoadedSection(
+            SectionState(
+                loading = false, trip = trip, stats = computed.copy(shape = shape), baro = part.any { it.data.baro },
+                chart = ChartSeries.of(part), routes = routes, markers = markers, settings = settings,
+                timeline = Timeline.of(part, computed.stops),
+                obd = settings.car(trip?.vehicleId).let { car -> ObdStats.compute(part, car.rpmLimit, car.rpmTop) },
+            ),
+            part, hidden,
+        )
+    }
+}
+
+/** The part of one trip between [from] and [to] (epoch ms). */
 class SectionViewModel(container: AppContainer, tripId: Long, from: Long, to: Long) : ViewModel() {
     private val _state = MutableStateFlow(SectionState(settings = container.settings.current))
     val state: StateFlow<SectionState> = _state
@@ -117,32 +137,9 @@ class SectionViewModel(container: AppContainer, tripId: Long, from: Long, to: Lo
 
     init {
         viewModelScope.launch {
-            val trip = container.trips.trip(tripId)
-            val segments = container.trips.segments(tripId)
-            val settings = container.settings.current
-            val hidden = if (settings.zonesInApp) {
-                container.db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) }
-            } else emptyList()
-            val loaded = withContext(Dispatchers.Default) {
-                val part = TripEditor.trim(segments, from, to)
-                if (part.isEmpty()) return@withContext null
-                val computed = StatsCalculator.compute(part, container.trips.vehicleOf(trip?.vehicleId))
-                // Measured between the two chosen points, so always against the straight line.
-                val shape = RouteShape.of(part.map { it.data.route.lat to it.data.route.lon }, computed.distanceM, roundTrips = false)
-                val routes = part.flatMap { s -> PrivacyZones.trim(s.data.route, hidden).map { MapRoute.of(it, null, s.data.profile.stepMs, start = s.start) } }.filter { it.size > 0 }
-                val markers = buildList {
-                    routes.firstOrNull()?.let { add(MapMarker(it.lat.first(), it.lon.first(), 0)) }
-                    routes.lastOrNull()?.let { add(MapMarker(it.lat.last(), it.lon.last(), 1)) }
-                }
-                SectionState(
-                    loading = false, trip = trip, stats = computed.copy(shape = shape), baro = part.any { it.data.baro },
-                    chart = ChartSeries.of(part), routes = routes, markers = markers, settings = settings,
-                    timeline = Timeline.of(part, computed.stops),
-                    obd = settings.car(trip?.vehicleId).let { car -> ObdStats.compute(part, car.rpmLimit, car.rpmTop) },
-                )
-            }
-            _state.value = loaded ?: SectionState(loading = false, trip = trip, settings = settings)
-            DriveSky.of(container, TripEditor.trim(segments, from, to), hidden, settings.mapWeather, container.weatherDir).collect { _sky.value = it }
+            val loaded = loadSection(container, tripId, from, to)
+            _state.value = loaded.state
+            DriveSky.of(container, loaded.part, loaded.hidden, loaded.state.settings.mapWeather, container.weatherDir).collect { _sky.value = it }
         }
     }
 }
@@ -153,9 +150,6 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
     val state by vm.state.collectAsStateWithLifecycle()
     val f = rememberFormatter(state.settings.miles)
     val haptics = rememberHaptics()
-    val density = LocalDensity.current
-    val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val mapHeight = (windowHeight * 0.36f).coerceIn(220.dp, 380.dp)
     var selected by rememberSaveable { mutableIntStateOf(-1) }
     var focus by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     var spot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
@@ -163,58 +157,46 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
     val trip = state.trip
 
     val sky by vm.sky.collectAsStateWithLifecycle()
-    var full by rememberSaveable { mutableStateOf(false) }
     var way by rememberSaveable { mutableIntStateOf(0) }
     var look by remember { mutableStateOf(MapLook()) }
-    val frame = mapFrame(full, topButtons = false)
-    BackHandler(full) { full = false }
-    StatusIcons(if (full && sky.scene != null) look.topDark else null)
+    StatusIcons(if (sky.scene != null) look.topDark else null)
     // Showing a moment shows it the way it was then.
     fun showWayAt(time: Long) { sky.scene?.takeIf { it.ways != null }?.let { way = it.wayOf(time) } }
 
-    Column(if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding()) {
-        if (!full) HejjeTopBar(stringResource(R.string.section_title), onBack = onBack)
-        Box((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(mapHeight)).clipToBounds()) {
+    SheetPage(
+        rememberPullSheet(), rememberLazyListState(), onBack,
+        map = { frame ->
             if (sky.ready) TripMap(
                 state.routes, Modifier.fillMaxSize(), bySpeed = state.settings.routeBySpeed, markers = state.markers,
                 highlight = spot ?: state.chart.takeIf { selected in 0 until it.size }?.let { it.lat[selected] to it.lon[selected] },
                 description = stringResource(R.string.section_map_description), focus = focus,
                 light = sky.scene, way = way, frame = frame, onLook = { look = it },
             )
-            MapSizeControls(frame) { full = it }
-            sky.scene?.ways?.takeIf { look.waysInView }?.let { w ->
-                Box(Modifier.align(Alignment.TopCenter).padding(top = if (full) frame.top - MapButton else MapEdge)) {
-                    WaySwitch(way) { haptics.tick(); way = it }
-                }
-            }
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
-        }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = ScreenPadding, end = ScreenPadding, top = 20.dp,
-                bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-            ),
-        ) {
+        },
+        middle = { sky.scene?.ways?.takeIf { look.waysInView }?.let { WaySwitch(way) { haptics.tick(); way = it } } },
+        head = {
             if (stats == null || trip == null) {
-                if (!state.loading) item(key = "missing") { Text(stringResource(R.string.section_missing), style = MaterialTheme.typography.bodyLarge) }
-                return@LazyColumn
+                if (!state.loading) Text(stringResource(R.string.section_missing), style = MaterialTheme.typography.bodyLarge)
+                return@SheetPage
             }
-            item(key = "head") {
-                val zone = ZoneId.systemDefault()
-                Text(
-                    f.dayLabel(Insights.dayOf(stats.start, zone), LocalDate.now(zone)) + "  ·  " + f.time(stats.start) + " – " + f.time(stats.end),
-                    style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.section_part_of, tripTitle(trip, f, LocalPlaces.current)),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(14.dp))
+            val zone = ZoneId.systemDefault()
+            Text(
+                f.dayLabel(Insights.dayOf(stats.start, zone), LocalDate.now(zone)) + "  ·  " + f.time(stats.start) + " – " + f.time(stats.end),
+                style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                stringResource(R.string.section_part_of, tripTitle(trip, f, LocalPlaces.current)), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            )
+        },
+    ) {
+        if (stats == null || trip == null) return@SheetPage
+        item(key = "figures") {
+            Column {
                 StatRow {
                     StatTile(stringResource(R.string.stat_distance), f.distance(stats.distanceM), Modifier.weight(1f))
-                    StatTile(stringResource(R.string.stat_duration), f.duration(stats.totalMs), Modifier.weight(1f))
+                    StatTile(stringResource(R.string.stat_duration), f.exact(stats.totalMs), Modifier.weight(1f))
                 }
                 StatRow {
                     StatTile(stringResource(R.string.stat_avg_speed), f.speed(stats.avgMovingSpeed), Modifier.weight(1f))
@@ -224,36 +206,45 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
                     Text(stringResource(R.string.section_open_trip))
                 }
             }
-            item(key = "chart") {
-                SectionTitle(stringResource(R.string.detail_speed_over_time))
-                SpeedChart(
-                    state.chart.speeds, selected, onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null; state.chart.times.getOrNull(it)?.let(::showWayAt) }, formatter = f,
-                    description = stringResource(R.string.detail_chart_description, f.speed(stats.avgMovingSpeed), f.speed(stats.maxSpeed)),
-                )
-                Text(
-                    if (selected in 0 until state.chart.size) f.time(state.chart.times[selected]) else stringResource(R.string.detail_chart_hint),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            if (state.timeline.size > 2) {
-                item(key = "timeline") {
-                    val names by vm.timelineNames.names.collectAsStateWithLifecycle()
-                    val lookups = timelineLookups(state.timeline, null, null)
-                    LaunchedEffect(lookups) { vm.timelineNames.lookUp(lookups) }
-                    SectionTitle(stringResource(R.string.detail_timeline))
-                    TripTimeline(state.timeline, names, null, null, f) { points, at, time ->
-                        haptics.tick()
-                        showWayAt(time)
-                        focus = points
-                        spot = at
-                    }
-                }
-            }
-            item(key = "stats") { StatsSections(
-                    stats, state.baro, f, passenger = state.trip?.passenger == true,
-                    unset = state.trip?.vehicleId == com.canis.hejje.domain.Vehicle.UNSET_ID,
-                ) }
-            state.obd?.let { obd -> item(key = "obd") { ObdSections(obd, f) } }
+        }
+        sectionItems(
+            state, vm.timelineNames, f, selected,
+            onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null; state.chart.times.getOrNull(it)?.let(::showWayAt) },
+            onPlace = { points, at, time -> haptics.tick(); showWayAt(time); focus = points; spot = at },
+        )
+    }
+}
+
+/** What follows a part's figures: its speed, timeline, the sections of a whole trip, and the car's data. */
+internal fun LazyListScope.sectionItems(
+    state: SectionState, timelineNames: TimelineNames, f: Formatter, selected: Int, onSelect: (Int) -> Unit,
+    onPlace: (points: List<Pair<Double, Double>>, at: Pair<Double, Double>?, time: Long) -> Unit,
+) {
+    val stats = state.stats ?: return
+    item(key = "speed-chart") {
+        Column {
+            SectionTitle(stringResource(R.string.detail_speed_over_time))
+            SpeedChart(
+                state.chart.speeds, selected, onSelect = onSelect, formatter = f,
+                description = stringResource(R.string.detail_chart_description, f.speed(stats.avgMovingSpeed), f.speed(stats.maxSpeed)),
+            )
+            Text(
+                if (selected in 0 until state.chart.size) f.time(state.chart.times[selected]) else stringResource(R.string.detail_chart_hint),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
+            )
         }
     }
+    if (state.timeline.size > 2) item(key = "timeline") {
+        val names by timelineNames.names.collectAsStateWithLifecycle()
+        val lookups = timelineLookups(state.timeline, null, null)
+        LaunchedEffect(lookups) { timelineNames.lookUp(lookups) }
+        Column {
+            SectionTitle(stringResource(R.string.detail_timeline))
+            TripTimeline(state.timeline, names, null, null, f, onFocus = onPlace)
+        }
+    }
+    item(key = "stats") {
+        StatsSections(stats, state.baro, f, passenger = state.trip?.passenger == true, unset = state.trip?.vehicleId == Vehicle.UNSET_ID)
+    }
+    state.obd?.let { obd -> item(key = "obd") { ObdSections(obd, f) } }
 }

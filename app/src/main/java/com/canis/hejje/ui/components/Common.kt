@@ -120,7 +120,8 @@ fun rememberHaptics(): Haptics {
 @Composable
 fun HejjeTopBar(title: String, onBack: (() -> Unit)? = null, titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleLarge, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
-        title = { Text(title, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // Without a back button the bar starts its title at 16 dp: moved onto the page's edge.
+        title = { Text(title, Modifier.padding(start = if (onBack == null) ScreenPadding - 16.dp else 0.dp), style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
             if (onBack != null) IconButton(onClick = onBack) { Icon(HejjeIcons.Back, stringResource(R.string.action_back)) }
         },

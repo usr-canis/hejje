@@ -67,6 +67,22 @@ class StretchesTest {
         assertTrue(s.passes.first().start > s.passes.last().start) // newest first
     }
 
+    @Test fun aDraggedEnd_followsTheRoad_andStaysOnItsOwnPass() {
+        // North, a stop, and back south on the same road.
+        val sim = DriveSim().apply { heading = 0.0 }.drive(120, 15f).drive(10, 0f, accel = 3f).idle(30)
+        sim.heading = 180.0
+        sim.drive(130, 15f)
+        val track = TripTrack(1, listOf(sim.segment()))
+        val out = Stretches.find(north(300.0), lon0, north(1_300.0), lon0, listOf(track)).single()
+        val back = Stretches.find(north(1_300.0), lon0, north(300.0), lon0, listOf(track)).single()
+        // Held beside the road, 100 m before the end: the drive was there 100 m earlier, on its way out.
+        val beside = lon0 + 60 / 108_000.0
+        assertEquals(out.end - 6_700.0, Stretches.timeAlong(track, north(1_200.0), beside, out.end)!!.toDouble(), 1_500.0)
+        // The same place held while dragging the start of the way back is the way back.
+        assertEquals(back.start + 6_700.0, Stretches.timeAlong(track, north(1_200.0), beside, back.start)!!.toDouble(), 1_500.0)
+        assertNull(Stretches.timeAlong(TripTrack(2, emptyList()), lat0, lon0, 0))
+    }
+
     @Test fun snap_findsTheNearestDrivenRoad_withinReach() {
         val tracks = listOf(northbound(1))
         val off = lon0 + 20 / (111_320.0 * Math.cos(Math.toRadians(lat0))) // 20 m east of the road

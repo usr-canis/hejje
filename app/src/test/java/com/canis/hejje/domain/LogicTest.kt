@@ -186,6 +186,10 @@ class LogicTest {
         assertEquals("1 h 24 min", f.duration(84 * 60_000L + 20_000))
         assertEquals("12 min", f.duration(12 * 60_000L))
         assertEquals("45 s", f.duration(45_000))
+        // With seconds, to compare drives that took about as long.
+        assertEquals("12 min 25 s", f.exact(12 * 60_000L + 25_000))
+        assertEquals("45 s", f.exact(45_000))
+        assertEquals("1 h 24 min", f.exact(84 * 60_000L + 20_000))
         assertEquals("72 km/h", f.speed(20f))
         assertEquals("30–60", f.band(1))
         assertEquals("120+", f.band(4))

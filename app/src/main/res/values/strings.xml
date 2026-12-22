@@ -133,6 +133,7 @@
     <string name="search_tag_any">Any tag</string>
     <string name="search_near_none_short">No trips</string>
     <string name="search_none">No trips match</string>
+    <string name="search_clear_filters">Clear filters</string>
     <string name="search_ended_near">Ended near %1$s</string>
     <string name="search_started_near">Started near %1$s</string>
     <string name="search_passed">Passed %1$s from %2$s</string>
@@ -307,7 +308,6 @@
     <string name="tile_idle">Tap to start</string>
     <string name="tile_recording">Recording · tap to stop</string>
     <string name="tile_recording_distance">%1$s · tap to stop</string>
-    <string name="section_title">Segment</string>
     <string name="section_part_of">Part of %1$s</string>
     <string name="section_open_trip">Open the whole trip</string>
     <string name="section_missing">This trip was edited or deleted, so this part of it is no longer available.</string>
@@ -315,7 +315,7 @@
     <string name="stretch_intro">Tap a road you\'ve driven to set the start, then tap where the segment ends. Hejje finds every drive from the first point to the second and compares them.</string>
     <string name="stretch_pick_start">Tap where the segment starts</string>
     <string name="stretch_pick_end">Now tap where it ends</string>
-    <string name="stretch_tap_again">Tap the map to pick another segment</string>
+    <string name="stretch_drag">Drag either end on the map to adjust it</string>
     <string name="stretch_not_on_road">Tap on a road you\'ve driven (the coloured lines)</string>
     <string name="stretch_too_close">Pick an end point further from the start</string>
     <string name="stretch_loading">Loading your drives…</string>
@@ -333,7 +333,8 @@
     <string name="stretch_avg">%1$s average</string>
     <string name="stretch_waited">waited %1$s</string>
     <string name="stretch_map_description">Map of the roads you have driven. Tap to choose where a segment starts and ends.</string>
-    <string name="stretch_chart_description">Each drive along this segment by time of day and how long it took.</string>
+    <string name="stretch_chart_description">Each drive along this segment by time of day and how long it took. The same drives are listed below.</string>
+    <string name="stretch_typical_line">typical</string>
     <string name="cornering_gentle">Gentle</string>
     <string name="cornering_moderate">Moderate</string>
     <string name="cornering_firm">Firm</string>
@@ -374,10 +375,8 @@
     <string name="detail_export_gpx">Export as GPX</string>
     <string name="part_intro">Tap where the segment starts on the trip\'s route, then where it ends. The order does not matter.</string>
     <string name="part_pick_start">Tap where the segment starts</string>
-    <string name="part_tap_again">Tap the map to pick another segment</string>
-    <string name="part_none">The trip does not go between these two points. Tap the map to pick again.</string>
-    <string name="part_show">Show stats</string>
-    <string name="part_fine_tune">Drag either end to fine-tune the segment</string>
+    <string name="part_none">The trip does not go between these two points. Tap Clear to pick again.</string>
+    <string name="part_fine_tune">Drag either end, here or on the map</string>
 
     <string name="settings_github">GitHub backup</string>
     <string name="settings_github_off">Off · after every trip, to your own private repository</string>
@@ -515,6 +514,7 @@
     <string name="map_full">Full screen map</string>
     <string name="map_shrink">Shrink map</string>
     <string name="sheet_more">Show more of the trip</string>
+    <string name="sheet_more_segment">Show more of the segment</string>
     <string name="sheet_less">Show more of the map</string>
     <string name="way_earlier">Earlier</string>
     <string name="way_later">Later</string>
@@ -945,6 +945,8 @@
     <string name="segment_select">Select a segment</string>
     <string name="segment_save">Save segment</string>
     <string name="segment_unsave">Remove from saved segments</string>
+    <string name="segment_rename">Rename</string>
+    <string name="segment_removed">Segment removed</string>
     <string name="segment_name_hint">e.g. Hosur Road to office</string>
     <string name="segment_this_drive">This drive</string>
     <string name="segment_all_drives">All drives</string>

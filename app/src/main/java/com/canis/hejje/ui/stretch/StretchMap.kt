@@ -1,9 +1,18 @@
 package com.canis.hejje.ui.stretch
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.graphics.PointF
+import android.view.MotionEvent
 import android.view.Gravity
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag as followDrag
+import androidx.compose.ui.unit.Dp
+import com.canis.hejje.ui.theme.LocalReduceMotion
+import org.maplibre.android.style.layers.CircleLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +81,8 @@ private val TAP_REACH = 28.dp
 /**
  * Map for measuring a stretch: every road driven (faint, darker where driven often), the chosen
  * stretch highlighted, and the start and end points. A tap reports its position and how many
- * metres the tap reach covers at the current zoom.
+ * metres the tap reach covers at the current zoom. Once both ends are set, either can be dragged:
+ * [onDrag] says which (0 the start, 1 the end) and where to. With [hold] the camera stays put.
  */
 @Composable
 fun StretchMap(
@@ -85,6 +95,14 @@ fun StretchMap(
     modifier: Modifier = Modifier,
     description: String = "",
     size: MapFrame? = null,
+    onDrag: (end: Int, lat: Double, lon: Double) -> Unit = { _, _, _ -> },
+    onDragEnd: () -> Unit = {},
+    dragging: Int = -1,
+    hold: Boolean = false,
+    /** A moment picked in the page below. */
+    highlight: Pair<Double, Double>? = null,
+    /** What the map moves to: one point, or a part of the route. */
+    focus: List<Pair<Double, Double>>? = null,
 ) {
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -92,6 +110,10 @@ fun StretchMap(
     val density = LocalDensity.current
     val inspection = LocalInspectionMode.current
     val tap by rememberUpdatedState(onTap)
+    val drag by rememberUpdatedState(onDrag)
+    val dragEnd by rememberUpdatedState(onDragEnd)
+    val ends by rememberUpdatedState(a to b)
+    val reduceMotion = LocalReduceMotion.current
     val mapView = remember {
         if (inspection) null else try {
             MapEngine.init(context, container)
@@ -106,15 +128,41 @@ fun StretchMap(
         }
     }
     if (mapView == null) {
-        StretchCanvas(lines, frame, a, b, stretch, onTap, modifier, description)
+        StretchCanvas(lines, frame, a, b, stretch, onTap, onDrag, onDragEnd, dragging, highlight, size?.cover ?: 0.dp, modifier, description)
         return
     }
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    // Moved by hand: the sheet over the map no longer frames it again.
+    var moved by remember { mutableStateOf(false) }
     val flags = rememberFlags(palette)
     val reachPx = with(density) { TAP_REACH.toPx() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // An end taken hold of is dragged; every other touch is the map's own.
+    @SuppressLint("ClickableViewAccessibility") // The slider below does the same without a drag.
+    DisposableEffect(mapView, map) {
+        val m = map
+        var end = -1
+        var off = Offset.Zero
+        if (m != null) mapView.setOnTouchListener { _, e ->
+            fun at(p: Pair<Double, Double>) = m.projection.toScreenLocation(LatLng(p.first, p.second)).let { Offset(it.x, it.y) }
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val (s, t) = ends
+                    end = if (s == null || t == null) -1 else grabbed(Offset(e.x, e.y), at(s), at(t), density.density)
+                    if (end >= 0) off = at(if (end == 0) s!! else t!!) - Offset(e.x, e.y)
+                }
+                MotionEvent.ACTION_MOVE -> if (end >= 0) {
+                    val p = m.projection.fromScreenLocation(PointF(e.x + off.x, e.y + off.y))
+                    drag(end, p.latitude, p.longitude)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (end >= 0) { end = -1; dragEnd(); return@setOnTouchListener true }
+            }
+            end >= 0
+        }
+        onDispose { mapView.setOnTouchListener(null) }
+    }
     DisposableEffect(mapView, lifecycle) {
         var started = false
         var resumed = false
@@ -138,6 +186,7 @@ fun StretchMap(
                 tap(p.latitude, p.longitude, reach)
                 true
             }
+            m.addOnCameraMoveStartedListener { if (it == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) moved = true }
             map = m
         }
         onDispose {
@@ -171,29 +220,53 @@ fun StretchMap(
         }
     }
 
-    // Frame the starting view once; later, frame the chosen stretch.
-    var framed by remember { mutableStateOf(false) }
-    LaunchedEffect(map, frame) {
+    // Frames the chosen stretch, or first the roads. When the sheet over the map moves they are framed
+    // again, unless one had moved the map; after dragging an end the map stays as it is.
+    var framed by remember { mutableStateOf<Any?>(null) }
+    LaunchedEffect(map, frame, stretch, hold, size) {
         val m = map ?: return@LaunchedEffect
-        if (framed || frame.isEmpty()) return@LaunchedEffect
-        bounds(frame.flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } })?.let {
-            val pad = with(density) { 40.dp.roundToPx() }
-            runCatching { m.moveCamera(CameraUpdateFactory.newLatLngBounds(it, pad, pad + with(density) { FLAG_ROOM.roundToPx() }, pad, pad)) }
+        val target: Any = stretch ?: frame
+        if (stretch == null && frame.isEmpty()) return@LaunchedEffect
+        val first = framed == null
+        val fresh = framed !== target
+        if (hold || (fresh && !first && stretch == null)) { framed = target; moved = true; return@LaunchedEffect }
+        if (!fresh && moved) return@LaunchedEffect
+        val box = bounds((stretch?.let(::listOf) ?: frame).flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } }) ?: return@LaunchedEffect
+        val pad = with(density) { 44.dp.roundToPx() }
+        val under = (size?.cover ?: 0.dp) / 2
+        val top = with(density) { (maxOf(44.dp + FLAG_ROOM, (size?.top ?: 0.dp) + 16.dp) + under).roundToPx() }
+        val bottom = with(density) { (64.dp + under).roundToPx() }
+        runCatching {
+            val update = CameraUpdateFactory.newLatLngBounds(box, pad, top, pad, bottom)
+            if (first || reduceMotion) m.moveCamera(update) else if (fresh) m.animateCamera(update, 600) else m.easeCamera(update, 320)
         }
-        framed = true
+        framed = target
+        moved = false
     }
-    LaunchedEffect(map, stretch) {
+    LaunchedEffect(map, focus) {
         val m = map ?: return@LaunchedEffect
-        val s = stretch ?: return@LaunchedEffect
-        bounds((0 until s.size).mapNotNull { latLngOrNull(s.lat[it], s.lon[it]) })?.let {
-            val pad = with(density) { 56.dp.roundToPx() }
-            runCatching { m.animateCamera(CameraUpdateFactory.newLatLngBounds(it, pad, pad + with(density) { FLAG_ROOM.roundToPx() }, pad, pad), 600) }
+        val points = focus?.mapNotNull { latLngOrNull(it.first, it.second) }?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        val pad = with(density) { 48.dp.roundToPx() }
+        val under = (size?.cover ?: 0.dp) / 2
+        val top = with(density) { (maxOf(48.dp + FLAG_ROOM, (size?.top ?: 0.dp) + 16.dp) + under).roundToPx() }
+        moved = true
+        runCatching {
+            val box = bounds(points)
+            m.animateCamera(
+                if (box == null) CameraUpdateFactory.newLatLngZoom(points[0], 15.0)
+                else CameraUpdateFactory.newLatLngBounds(box, pad, top, pad, pad + with(density) { under.roundToPx() }),
+                700,
+            )
         }
     }
 
     LaunchedEffect(style, lines) {
         val s = style ?: return@LaunchedEffect
         runCatching { Layers.lines(s, lines, palette) }
+    }
+    LaunchedEffect(style, highlight, dragging, if (dragging == 0) a else if (dragging == 1) b else null) {
+        val s = style ?: return@LaunchedEffect
+        runCatching { Layers.marks(s, highlight, if (dragging == 0) a else if (dragging == 1) b else null, palette) }
     }
     LaunchedEffect(style, a, b, stretch) {
         val s = style ?: return@LaunchedEffect
@@ -241,6 +314,29 @@ private object Layers {
         }
     }
 
+    /** The picked moment, and the ring around an end while it is dragged. */
+    fun marks(style: Style, spot: Pair<Double, Double>?, grip: Pair<Double, Double>?, palette: Palette) {
+        fun point(p: Pair<Double, Double>?) =
+            collection(listOfNotNull(p?.let { """{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[${num(it.second)},${num(it.first)}]}}""" }))
+        source(style, "spot", point(spot))
+        source(style, "grip", point(grip))
+        if (style.getLayer("spot") == null) {
+            val accent = palette.accent.toArgb()
+            style.addLayer(
+                CircleLayer("grip", "grip").withProperties(
+                    PropertyFactory.circleRadius(GRIP_DP), PropertyFactory.circleColor(accent), PropertyFactory.circleOpacity(0.16f),
+                    PropertyFactory.circleStrokeColor(accent), PropertyFactory.circleStrokeWidth(1.5f),
+                ),
+            )
+            style.addLayer(
+                CircleLayer("spot", "spot").withProperties(
+                    PropertyFactory.circleRadius(6f), PropertyFactory.circleColor(accent),
+                    PropertyFactory.circleStrokeColor(palette.routeCasing.toArgb()), PropertyFactory.circleStrokeWidth(3f),
+                ),
+            )
+        }
+    }
+
     fun stretch(style: Style, a: Pair<Double, Double>?, b: Pair<Double, Double>?, stretch: MapRoute?, palette: Palette, flags: Pair<Bitmap, Bitmap>) {
         source(style, "stretch", collection(listOfNotNull(stretch?.takeIf { it.size > 1 }?.let(::line))))
         val points = listOfNotNull(a?.let { Triple(it.first, it.second, 0) }, b?.let { Triple(it.first, it.second, 1) })
@@ -262,6 +358,18 @@ private object Layers {
     }
 }
 
+/**
+ * The end taken hold of by a touch at [at]: 0 the one at [a], 1 the one at [b], or -1. A flag stands up
+ * and to the right of its point, so that is where it is reached for. [dp] is the pixels in one dp.
+ */
+internal fun grabbed(at: Offset, a: Offset, b: Offset, dp: Float): Int {
+    fun far(p: Offset) = (at - p - Offset(8 * dp, -12 * dp)).getDistance()
+    val end = if (far(a) < far(b)) 0 else 1
+    return if (far(if (end == 0) a else b) <= 32 * dp) end else -1
+}
+
+private const val GRIP_DP = 24f
+
 /** Plain drawing used when the map engine is unavailable; taps still work. */
 @Composable
 private fun StretchCanvas(
@@ -271,12 +379,20 @@ private fun StretchCanvas(
     b: Pair<Double, Double>?,
     stretch: MapRoute?,
     onTap: (Double, Double, Double) -> Unit,
+    onDrag: (Int, Double, Double) -> Unit,
+    onDragEnd: () -> Unit,
+    dragging: Int,
+    highlight: Pair<Double, Double>?,
+    cover: Dp,
     modifier: Modifier,
     description: String,
 ) {
     val palette = LocalPalette.current
     val density = LocalDensity.current
     val tap by rememberUpdatedState(onTap)
+    val drag by rememberUpdatedState(onDrag)
+    val dragEnd by rememberUpdatedState(onDragEnd)
+    val ends by rememberUpdatedState(a to b)
     val flags = rememberFlags(palette)
     val flagImages = remember(flags) { flags.first.asImageBitmap() to flags.second.asImageBitmap() }
     val view = (frame.ifEmpty { lines })
@@ -291,19 +407,39 @@ private fun StretchCanvas(
     val spanX = max(1.0, Geo.x(lons.max(), lon0, lat0) - Geo.x(lons.min(), lon0, lat0))
     val spanY = max(1.0, Geo.y(lats.max(), lat0) - Geo.y(lats.min(), lat0))
     val pad = with(density) { 40.dp.toPx() }
+    val padY = with(density) { (72.dp + cover / 2).toPx() }
     val reachPx = with(density) { TAP_REACH.toPx() }
+    fun scaleIn(w: Float, h: Float) = min((w - 2 * pad) / spanX, max(1.0, h - 2.0 * padY) / spanY)
     Canvas(
-        modifier.semantics { contentDescription = description }.pointerInput(lat0, lon0, spanX, spanY) {
+        modifier.semantics { contentDescription = description }.pointerInput(lat0, lon0, spanX, spanY, padY) {
             detectTapGestures { o ->
-                val scale = min((size.width - 2 * pad) / spanX, (size.height - 2 * pad) / spanY)
+                val scale = scaleIn(size.width.toFloat(), size.height.toFloat())
                 val lat = lat0 + (size.height / 2 - o.y) / scale / 110_540.0
                 val lon = lon0 + (o.x - size.width / 2) / scale / (111_320.0 * Math.cos(Math.toRadians(lat0)))
                 tap(lat, lon, reachPx / scale)
             }
+        }.pointerInput(lat0, lon0, spanX, spanY, padY) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val scale = scaleIn(size.width.toFloat(), size.height.toFloat())
+                fun at(p: Pair<Double, Double>) = Offset((size.width / 2 + Geo.x(p.second, lon0, lat0) * scale).toFloat(), (size.height / 2 - Geo.y(p.first, lat0) * scale).toFloat())
+                val (s, t) = ends
+                if (s == null || t == null) return@awaitEachGesture
+                val end = grabbed(down.position, at(s), at(t), density.density)
+                if (end < 0) return@awaitEachGesture
+                down.consume()
+                val off = at(if (end == 0) s else t) - down.position
+                followDrag(down.id) {
+                    it.consume()
+                    val o = it.position + off
+                    drag(end, lat0 + (size.height / 2 - o.y) / scale / 110_540.0, lon0 + (o.x - size.width / 2) / scale / (111_320.0 * Math.cos(Math.toRadians(lat0))))
+                }
+                dragEnd()
+            }
         },
     ) {
         drawRect(palette.mapBackground)
-        val scale = min((size.width - 2 * pad) / spanX, (size.height - 2 * pad) / spanY).toFloat()
+        val scale = scaleIn(size.width, size.height).toFloat()
         fun at(lat: Double, lon: Double) = Offset(
             size.width / 2 + (Geo.x(lon, lon0, lat0) * scale).toFloat(),
             size.height / 2 - (Geo.y(lat, lat0) * scale).toFloat(),
@@ -320,5 +456,13 @@ private fun StretchCanvas(
         }
         a?.let { drawFlag(flagImages.first, at(it.first, it.second)) }
         b?.let { drawFlag(flagImages.second, at(it.first, it.second)) }
+        (if (dragging == 0) a else if (dragging == 1) b else null)?.let {
+            drawCircle(palette.accent.copy(alpha = 0.16f), GRIP_DP.dp.toPx(), at(it.first, it.second))
+            drawCircle(palette.accent, GRIP_DP.dp.toPx(), at(it.first, it.second), style = Stroke(1.5.dp.toPx()))
+        }
+        highlight?.let {
+            drawCircle(palette.routeCasing, 9.dp.toPx(), at(it.first, it.second))
+            drawCircle(palette.accent, 6.dp.toPx(), at(it.first, it.second))
+        }
     }
 }

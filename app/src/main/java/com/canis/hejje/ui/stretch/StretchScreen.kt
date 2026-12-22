@@ -1,6 +1,5 @@
 package com.canis.hejje.ui.stretch
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Arrangement
 import com.canis.hejje.ui.components.HejjeIcons
@@ -17,6 +16,26 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextOverflow
+import com.canis.hejje.data.db.TripEntity
+import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.SheetPage
+import com.canis.hejje.ui.components.rememberPullSheet
+import com.canis.hejje.ui.trips.tripTitle
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,12 +44,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
@@ -40,11 +55,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -61,7 +73,6 @@ import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.StretchPass
 import com.canis.hejje.domain.StretchSummary
 import com.canis.hejje.ui.components.HejjeCard
-import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
@@ -71,8 +82,6 @@ import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.detail.RouteShapeTiles
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapRoute
-import com.canis.hejje.ui.map.MapSizeControls
-import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
 import java.time.Instant
@@ -103,57 +112,89 @@ fun StretchScreen(
     val settings by LocalContainer.current.settings.data.collectAsStateWithLifecycle()
     val f = rememberFormatter(settings.miles)
     val haptics = rememberHaptics()
-    val density = LocalDensity.current
-    val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val mapHeight = (windowHeight * 0.42f).coerceIn(240.dp, 440.dp)
     val summary = state.summary
-    val shown = summary?.let { s -> s.passes.firstOrNull { it.tripId == state.fromTrip } ?: s.passes.first() }
+    val shown = state.shown
     val stretchLine = remember(shown) { shown?.let { MapRoute(it.lat, it.lon, FloatArray(it.lat.size)) } }
+    val part by vm.part.collectAsStateWithLifecycle()
+    val undo = LocalUndo.current
+    val scope = rememberCoroutineScope()
+    val removed = stringResource(R.string.segment_removed)
+    val undoLabel = stringResource(R.string.action_undo)
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var naming by remember { mutableStateOf(false) }
-    var full by rememberSaveable { mutableStateOf(false) }
-    val frame = mapFrame(full, topButtons = false)
-    BackHandler(full) { full = false }
-    Column(if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding()) {
-        if (!full) HejjeTopBar(stringResource(R.string.segment_title), onBack = onBack) {
-            if (state.a != null && state.b != null && summary != null) {
-                val saved = state.savedId != null
-                IconButton(onClick = { haptics.tick(); if (saved) vm.unsave() else naming = true }) {
-                    Icon(
-                        HejjeIcons.Star, stringResource(if (saved) R.string.segment_unsave else R.string.segment_save),
-                        tint = if (saved) LocalPalette.current.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        Box((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(mapHeight)).clipToBounds()) {
+    // A moment picked in the part's chart or timeline, shown on the map.
+    var selected by remember(part) { mutableIntStateOf(-1) }
+    var spot by remember(part) { mutableStateOf<Pair<Double, Double>?>(null) }
+    var focus by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
+    val picked = state.a != null && state.b != null
+    // Its own name once saved, else the places at its ends.
+    val known = segmentTitle(state.from, state.to) ?: suggestedName.takeIf { !state.hold && picked }
+    val title = state.saved?.name ?: known.takeIf { picked } ?: stringResource(R.string.segment_title)
+    SheetPage(
+        rememberPullSheet(), rememberLazyListState(), onBack,
+        map = { frame ->
             StretchMap(
                 lines = state.lines, frame = state.frame, a = state.a, b = state.b, stretch = stretchLine,
-                onTap = { lat, lon, reach -> haptics.tick(); vm.tap(lat, lon, reach) },
+                onTap = { lat, lon, reach -> if (!picked) { haptics.tick(); vm.tap(lat, lon, reach) } },
                 modifier = Modifier.fillMaxSize(), description = stringResource(R.string.stretch_map_description), size = frame,
+                onDrag = { end, lat, lon -> if (state.dragging < 0) haptics.tick(); vm.drag(end, lat, lon) }, onDragEnd = { haptics.tick(); vm.dragEnd() },
+                dragging = state.dragging, hold = state.hold, focus = focus,
+                highlight = if (state.dragging >= 0 || tab != 0) null else spot ?: part?.chart?.takeIf { selected in 0 until it.size }?.let { it.lat[selected] to it.lon[selected] },
             )
-            MapSizeControls(frame) { haptics.tick(); full = it }
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
-        }
-        Guide(state, partOfTrip, onSwap = { haptics.tick(); vm.swap() }, onClear = { haptics.tick(); vm.clear() })
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 32.dp)) {
+        },
+        middle = {
+            // While an end is dragged the finger may cover the page: how far and how long, up here.
+            if (state.dragging >= 0 && shown != null) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface) {
+                Text(
+                    f.distance(shown.distanceM) + " · " + f.exact(shown.durationMs), style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        },
+        end = {
+            if (picked && summary != null) {
+                val saved = state.saved != null
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f), shadowElevation = 1.dp) {
+                    IconButton(onClick = {
+                        haptics.tick()
+                        if (!saved) naming = true else scope.launch {
+                            val gone = vm.unsave() ?: return@launch
+                            if (undo.snackbar.showSnackbar(removed, undoLabel) == SnackbarResult.ActionPerformed) vm.put(gone)
+                        }
+                    }) {
+                        Icon(
+                            HejjeIcons.Star, stringResource(if (saved) R.string.segment_unsave else R.string.segment_save),
+                            tint = if (saved) LocalPalette.current.accent else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        },
+        head = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                if (state.saved != null) EdgeButton(R.string.segment_rename) { haptics.tick(); naming = true }
+            }
+            Guide(state, partOfTrip, part?.trip, f, onSwap = { haptics.tick(); vm.swap() }, onClear = { haptics.tick(); vm.clear() })
+        },
+    ) {
             when {
                 state.a == null || state.b == null -> item(key = "intro") {
                     Text(
                         stringResource(if (partOfTrip) R.string.part_intro else R.string.stretch_intro), style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 20.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp),
                     )
                 }
-                state.searching -> item(key = "searching") {
+                state.searching && summary == null -> item(key = "searching") {
                     Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
                 summary == null && partOfTrip -> item(key = "none") {
-                    Text(stringResource(R.string.part_none), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 20.dp))
+                    Text(stringResource(R.string.part_none), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 16.dp))
                 }
                 summary == null -> item(key = "none") {
-                    Column(Modifier.padding(top = 20.dp)) {
+                    Column(Modifier.padding(top = 16.dp)) {
                         Text(stringResource(R.string.stretch_none), style = MaterialTheme.typography.bodyLarge)
                         TextButton(onClick = { haptics.tick(); vm.swap() }, contentPadding = PaddingValues(0.dp)) {
                             Text(stringResource(R.string.stretch_swap))
@@ -162,8 +203,8 @@ fun StretchScreen(
                 }
                 partOfTrip && summary.passes.size == 1 -> {
                   item(key = "tabs") {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                        val all = state.others?.passes?.size
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        val all = state.others?.takeIf { !state.othersSearching }?.passes?.size
                         listOf(stringResource(R.string.segment_this_drive), if (all != null) stringResource(R.string.segment_all_drives_n, all) else stringResource(R.string.segment_all_drives))
                             .forEachIndexed { i, label ->
                                 SegmentedButton(
@@ -182,14 +223,14 @@ fun StretchScreen(
                             Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         }
                         others == null -> item(key = "others-none") {
-                            Text(stringResource(R.string.stretch_none), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 20.dp))
+                            Text(stringResource(R.string.stretch_none), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 16.dp))
                         }
                         else -> {
                             item(key = "others-summary") { SummaryCard(others, f) }
                             if (others.passes.size >= 3) {
                                 item(key = "others-chart") {
                                     SectionTitle(stringResource(R.string.stretch_by_time))
-                                    TimeOfDayChart(others.passes, state.fromTrip, f)
+                                    TimeOfDayChart(others, state.fromTrip, f) { haptics.tick(); onSection(it.tripId, it.start, it.end) }
                                 }
                             }
                             item(key = "others-each") { SectionTitle(stringResource(R.string.stretch_each)) }
@@ -198,22 +239,23 @@ fun StretchScreen(
                             }
                         }
                     }
-                  } else item(key = "part") {
+                  } else {
+                    item(key = "part") {
                     val p = summary.passes.single()
-                    Column(Modifier.padding(top = 20.dp)) {
-                        Text(f.distance(p.distanceM) + " · " + f.duration(p.durationMs), style = MaterialTheme.typography.titleLarge)
+                    Column(Modifier.padding(top = 16.dp)) {
+                        Text(f.distance(p.distanceM) + " · " + f.exact(p.durationMs), style = MaterialTheme.typography.titleLarge)
                         Text(
                             f.time(p.start) + " – " + f.time(p.end), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         // Against the usual time through here, once there are a few drives to compare.
-                        others?.takeIf { it.passes.size >= 3 }?.let { o ->
+                        others?.takeIf { it.passes.size >= 3 && !state.othersSearching }?.let { o ->
                             val diff = p.durationMs - o.typicalMs
                             Text(
                                 when {
                                     kotlin.math.abs(diff) < 30_000 -> stringResource(R.string.segment_usual_time)
-                                    diff < 0 -> stringResource(R.string.segment_faster, f.duration(-diff))
-                                    else -> stringResource(R.string.segment_slower, f.duration(diff))
+                                    diff < 0 -> stringResource(R.string.segment_faster, f.exact(-diff))
+                                    else -> stringResource(R.string.segment_slower, f.exact(diff))
                                 },
                                 style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.accentText, modifier = Modifier.padding(top = 4.dp),
                             )
@@ -223,7 +265,7 @@ fun StretchScreen(
                             val tune = stringResource(R.string.part_fine_tune)
                             Text(
                                 tune, style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp),
                             )
                             RangeSlider(
                                 value = (p.start - t0).coerceIn(0, t1 - t0).toFloat()..(p.end - t0).coerceIn(0, t1 - t0).toFloat(), valueRange = 0f..(t1 - t0).toFloat(),
@@ -232,9 +274,19 @@ fun StretchScreen(
                                 modifier = Modifier.semantics { contentDescription = tune },
                             )
                         }
-                        Button(onClick = { haptics.confirm(); onSection(p.tripId, p.start, p.end) }, modifier = Modifier.padding(top = 8.dp)) {
-                            Text(stringResource(R.string.part_show))
+                        StatRow {
+                            StatTile(stringResource(R.string.stat_avg_speed), part?.stats?.let { f.speed(it.avgMovingSpeed) } ?: "–", Modifier.weight(1f))
+                            StatTile(stringResource(R.string.stat_max_speed), f.speed(part?.stats?.let { maxOf(it.maxSpeed, it.avgMovingSpeed) } ?: p.maxSpeed), Modifier.weight(1f))
                         }
+                    }
+                    }
+                    // The same as for a whole trip, a moment after the ends rest.
+                    part?.let { section ->
+                        sectionItems(
+                            section, vm.timelineNames, f, selected,
+                            onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null },
+                            onPlace = { points, at, _ -> haptics.tick(); focus = points; spot = at },
+                        )
                     }
                   }
                 }
@@ -243,7 +295,7 @@ fun StretchScreen(
                     item(key = "times") {
                         Text(
                             pluralStringResource(R.plurals.part_several, summary.passes.size, summary.passes.size), style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(top = 20.dp),
+                            modifier = Modifier.padding(top = 16.dp),
                         )
                     }
                     items(summary.passes, key = { "${it.tripId}-${it.start}" }) { p ->
@@ -255,7 +307,7 @@ fun StretchScreen(
                     if (summary.passes.size >= 3) {
                         item(key = "chart") {
                             SectionTitle(stringResource(R.string.stretch_by_time))
-                            TimeOfDayChart(summary.passes, state.fromTrip, f)
+                            TimeOfDayChart(summary, state.fromTrip, f) { haptics.tick(); onSection(it.tripId, it.start, it.end) }
                         }
                     }
                     item(key = "each") { SectionTitle(stringResource(R.string.stretch_each)) }
@@ -264,21 +316,21 @@ fun StretchScreen(
                     }
                 }
             }
-        }
     }
     if (naming) {
-        var name by remember { mutableStateOf(suggestedName.orEmpty()) }
+        val saved = state.saved
+        var name by remember { mutableStateOf((saved?.name ?: known).orEmpty().take(NAME_MAX)) }
         val colors = MaterialTheme.colorScheme
         ModalBottomSheet(onDismissRequest = { naming = false }, containerColor = colors.surfaceContainerLow) {
             Column(Modifier.padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
-                Text(stringResource(R.string.segment_save), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(if (saved != null) R.string.segment_rename else R.string.segment_save), style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
-                    name, { name = it.take(40) }, singleLine = true, placeholder = { Text(stringResource(R.string.segment_name_hint)) },
+                    name, { name = it.take(NAME_MAX) }, singleLine = true, placeholder = { Text(stringResource(R.string.segment_name_hint)) },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { naming = false }) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) }
-                    TextButton(enabled = name.isNotBlank(), onClick = { haptics.confirm(); vm.save(name); naming = false }) {
+                    TextButton(enabled = name.isNotBlank(), onClick = { haptics.confirm(); if (saved != null) vm.rename(name) else vm.save(name); naming = false }) {
                         Text(stringResource(R.string.action_save), color = LocalPalette.current.accentText)
                     }
                 }
@@ -287,45 +339,53 @@ fun StretchScreen(
     }
 }
 
-/** One line under the map: what to do next, and swap / start over once both points are set. */
+private const val NAME_MAX = 60
+
+/** A text button whose text ends on the page's edge. */
 @Composable
-private fun Guide(state: StretchState, partOfTrip: Boolean, onSwap: () -> Unit, onClear: () -> Unit) {
+private fun EdgeButton(text: Int, onClick: () -> Unit) =
+    TextButton(onClick, Modifier.offset(x = 12.dp)) { Text(stringResource(text)) }
+
+/** One line under the name: what to do next, or what was picked, and swap / start over once both ends are set. */
+@Composable
+private fun Guide(state: StretchState, partOfTrip: Boolean, trip: TripEntity?, f: Formatter, onSwap: () -> Unit, onClear: () -> Unit) {
     val text = when {
         state.message != null -> stringResource(state.message)
         state.loading -> stringResource(R.string.stretch_loading)
         state.a == null -> stringResource(if (partOfTrip) R.string.part_pick_start else R.string.stretch_pick_start)
         state.b == null -> stringResource(R.string.stretch_pick_end)
-        else -> stringResource(if (partOfTrip) R.string.part_tap_again else R.string.stretch_tap_again)
+        partOfTrip && trip != null -> stringResource(R.string.section_part_of, tripTitle(trip, f, LocalPlaces.current))
+        partOfTrip -> ""
+        else -> stringResource(R.string.stretch_drag)
     }
-    Row(
-        Modifier.fillMaxWidth().height(52.dp).padding(start = ScreenPadding, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, modifier = Modifier.weight(1f),
+            text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             color = if (state.message != null) LocalPalette.current.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (state.a != null && state.b != null && !partOfTrip) TextButton(onClick = onSwap) { Text(stringResource(R.string.stretch_swap_short)) }
-        if (state.a != null) TextButton(onClick = onClear) { Text(stringResource(R.string.stretch_clear)) }
+        if (state.a != null && state.b != null && !partOfTrip) EdgeButton(R.string.stretch_swap_short, onClick = onSwap)
+        if (state.a != null) EdgeButton(R.string.stretch_clear, onClick = onClear)
     }
 }
 
 @Composable
 private fun SummaryCard(s: StretchSummary, f: Formatter) {
-    HejjeCard(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+    HejjeCard(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Text(
             pluralStringResource(R.plurals.stretch_drives, s.passes.size, s.passes.size) + " · " + f.distance(s.distanceM),
             style = MaterialTheme.typography.titleMedium,
         )
         StatRow {
-            StatTile(stringResource(R.string.stretch_typical), f.duration(s.typicalMs), Modifier.weight(1f))
-            StatTile(stringResource(R.string.stretch_fastest), f.duration(s.fastest.durationMs), Modifier.weight(1f))
-            StatTile(stringResource(R.string.stretch_slowest), f.duration(s.slowest.durationMs), Modifier.weight(1f))
+            // Small enough for minutes and seconds side by side.
+            val small = MaterialTheme.typography.titleSmall
+            StatTile(stringResource(R.string.stretch_typical), f.exact(s.typicalMs), Modifier.weight(1f), small)
+            StatTile(stringResource(R.string.stretch_fastest), f.exact(s.fastest.durationMs), Modifier.weight(1f), small)
+            StatTile(stringResource(R.string.stretch_slowest), f.exact(s.slowest.durationMs), Modifier.weight(1f), small)
         }
         RouteShapeTiles(s.shape)
         if (s.bestHour != null && s.worstHour != null) {
             Text(
-                stringResource(R.string.stretch_hours, hour(s.bestHour.first), f.duration(s.bestHour.second), hour(s.worstHour.first), f.duration(s.worstHour.second)),
+                stringResource(R.string.stretch_hours, hour(s.bestHour.first), f.exact(s.bestHour.second), hour(s.worstHour.first), f.exact(s.worstHour.second)),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -354,45 +414,71 @@ private fun PassRow(p: StretchPass, f: Formatter, thisTrip: Boolean, s: StretchS
             Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(f.duration(p.durationMs), style = MaterialTheme.typography.titleMedium)
+            Text(f.exact(p.durationMs), style = MaterialTheme.typography.titleMedium)
             if (mark != null) Text(mark, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText)
         }
     }
 }
 
-/** Each drive as a dot: when it passed (across the day) against how long it took. */
+/** Where drives of [times] ms sit between the quickest (0) and the slowest (1); close times are not blown up beyond a minute. */
+internal fun timeScale(times: List<Long>): (Long) -> Float {
+    val low = times.min()
+    val high = times.max()
+    val room = ((60_000 - (high - low)) / 2).coerceAtLeast(0)
+    val span = (high - low + 2 * room).toFloat()
+    return { (it - low + room) / span }
+}
+
+/** Each drive as a dot: when it passed (across the day) against how long it took. A tap opens the drive. */
 @Composable
-private fun TimeOfDayChart(passes: List<StretchPass>, fromTrip: Long?, f: Formatter) {
+private fun TimeOfDayChart(s: StretchSummary, fromTrip: Long?, f: Formatter, onPick: (StretchPass) -> Unit) {
     val palette = LocalPalette.current
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val grid = MaterialTheme.colorScheme.outlineVariant
+    val line = MaterialTheme.colorScheme.onSurfaceVariant
     val zone = ZoneId.systemDefault()
-    val maxMs = passes.maxOf { it.durationMs } * 1.15
     val description = stringResource(R.string.stretch_chart_description)
-    Canvas(Modifier.fillMaxWidth().height(150.dp).semantics { contentDescription = description }) {
+    val typical = stringResource(R.string.stretch_typical_line)
+    val pick by rememberUpdatedState(onPick)
+    val dots = remember(s) {
+        val at = timeScale(s.passes.map { it.durationMs })
+        s.passes.map { p -> Triple(p, Instant.ofEpochMilli(p.start).atZone(zone).let { (it.hour * 60 + it.minute) / 1440f }, at(p.durationMs)) }
+    }
+    val typicalAt = remember(s) { timeScale(s.passes.map { it.durationMs })(s.typicalMs) }
+    // Room above for the slowest time and below for the quickest, so no dot covers its label.
+    fun androidx.compose.ui.unit.Density.place(x: Float, y: Float, w: Float, h: Float) = Offset(w * x, h - 42.dp.toPx() - y * (h - 66.dp.toPx()))
+    Canvas(
+        Modifier.fillMaxWidth().height(176.dp).semantics { contentDescription = description }.pointerInput(dots) {
+            detectTapGestures { o ->
+                dots.map { (p, x, y) -> p to (place(x, y, size.width.toFloat(), size.height.toFloat()) - o).getDistance() }
+                    .minByOrNull { it.second }?.takeIf { it.second <= 28.dp.toPx() }?.let { pick(it.first) }
+            }
+        },
+    ) {
         val bottom = size.height - 18.dp.toPx()
-        val left = 0f
-        val width = size.width
         for (h in 0..24 step 6) {
-            val x = left + width * h / 24f
+            val x = size.width * h / 24f
             drawLine(grid, Offset(x, 0f), Offset(x, bottom), 1f)
             val label = measurer.measure(hour(h % 24).take(2), labelStyle)
             val lx = (x - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
             drawText(label, topLeft = Offset(lx, bottom + 4.dp.toPx()))
         }
         drawLine(grid, Offset(0f, bottom), Offset(size.width, bottom), 1f)
-        val top = measurer.measure(f.duration(maxMs.toLong()), labelStyle)
-        drawText(top, topLeft = Offset(4.dp.toPx(), 0f))
-        for (p in passes.sortedBy { it.tripId == fromTrip }) {
-            val t = Instant.ofEpochMilli(p.start).atZone(zone)
-            val x = left + width * ((t.hour * 60 + t.minute) / 1440f)
-            val y = bottom - (bottom - 16.dp.toPx()) * (p.durationMs / maxMs).toFloat()
+        drawText(measurer.measure(f.exact(s.slowest.durationMs), labelStyle), topLeft = Offset(4.dp.toPx(), 0f))
+        val low = measurer.measure(f.exact(s.fastest.durationMs), labelStyle)
+        drawText(low, topLeft = Offset(4.dp.toPx(), bottom - low.size.height - 2.dp.toPx()))
+        val y = place(0f, typicalAt, size.width, size.height).y
+        drawLine(line.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
+        val usual = measurer.measure(typical, labelStyle)
+        drawText(usual, topLeft = Offset(size.width - usual.size.width - 4.dp.toPx(), y - usual.size.height - 2.dp.toPx()))
+        for ((p, dx, dy) in dots.sortedBy { it.first.tripId == fromTrip }) {
+            val at = place(dx, dy, size.width, size.height)
             if (p.tripId == fromTrip) {
-                drawCircle(palette.accent, 6.dp.toPx(), Offset(x, y))
-                drawCircle(palette.routeCasing, 6.dp.toPx(), Offset(x, y), style = Stroke(2.dp.toPx()))
+                drawCircle(palette.accent, 6.dp.toPx(), at)
+                drawCircle(palette.routeCasing, 6.dp.toPx(), at, style = Stroke(2.dp.toPx()))
             } else {
-                drawCircle(palette.accent.copy(alpha = 0.55f), 4.5.dp.toPx(), Offset(x, y))
+                drawCircle(palette.accent.copy(alpha = 0.55f), 4.5.dp.toPx(), at)
             }
         }
     }

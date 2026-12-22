@@ -101,6 +101,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         if (map.value?.query?.trim()?.equals(text.trim(), true) == false) { mapJob?.cancel(); map.value = null }
     }
 
+    fun clearFilters() = filtersFlow.update { Filters() }
     fun setDate(date: DateFilter, from: LocalDate? = null, to: LocalDate? = null) = filtersFlow.update { it.copy(date = date, from = from, to = to) }
     fun setDistance(index: Int) = filtersFlow.update { it.copy(distance = index) }
     fun setTag(tag: String?) = filtersFlow.update { it.copy(tag = tag) }

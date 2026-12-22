@@ -97,6 +97,8 @@ import com.canis.hejje.ui.detail.cruisingText
 import com.canis.hejje.ui.detail.twistLabel
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
+import com.canis.hejje.ui.stretch.SegmentNames
+import com.canis.hejje.ui.stretch.segmentTitle
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.TripCard
 import kotlinx.coroutines.Dispatchers
@@ -189,12 +191,7 @@ class FoundRow(val points: DoubleArray, val from: String?, val to: String?, val 
 
 /** "Koramangala → Electronic City", "From Home", "To Office", "Around Koramangala" or "Segment 2". */
 @Composable
-fun FoundRow.title(): String = when {
-    from != null && to != null -> if (from == to) stringResource(R.string.segment_around, from) else stringResource(R.string.segment_from_to, from, to)
-    from != null -> stringResource(R.string.segment_from, from)
-    to != null -> stringResource(R.string.segment_to, to)
-    else -> stringResource(R.string.segment_untitled, number)
-}
+fun FoundRow.title(): String = segmentTitle(from, to) ?: stringResource(R.string.segment_untitled, number)
 
 class InsightsViewModel(private val container: AppContainer) : ViewModel() {
     /** The one-time note that distances now follow the roads has been read. */
@@ -273,8 +270,7 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
             if (segments.isEmpty()) { emit(emptyList()); return@transformLatest }
             val places = container.db.zones().all().map { it.toPlace() }
             suspend fun rows(lookUp: Boolean) = segments.mapIndexed { i, s ->
-                suspend fun name(lat: Double, lon: Double): String? = nearestPlace(lat, lon, places)
-                    ?: runCatching { if (lookUp) container.places.name(lat, lon) else container.places.cached(lat, lon) }.getOrNull()?.substringBefore(", ")
+                suspend fun name(lat: Double, lon: Double) = SegmentNames.end(lat, lon, places, container.places, lookUp)
                 FoundRow(
                     doubleArrayOf(s.aLat, s.aLon, s.bLat, s.bLon), name(s.aLat, s.aLon), name(s.bLat, s.bLon), i + 1,
                     s.summary.passes.size, s.summary.typicalMs, s.summary.fastest.durationMs,
@@ -283,15 +279,7 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
             emit(rows(lookUp = false))
             emit(rows(lookUp = true))
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** A saved place at or near this end (within [NAME_NEAR_M]), nearest first. */
-    private fun nearestPlace(lat: Double, lon: Double, places: List<NamedPlace>): String? =
-        places.map { it to Geo.distance(lat, lon, it.lat, it.lon) }
-            .filter { (p, d) -> d <= maxOf(p.radiusM, NAME_NEAR_M) }
-            .minByOrNull { it.second }?.first?.name
 }
-
-private const val NAME_NEAR_M = 500.0
 
 @Composable
 fun InsightsScreen(onTrip: (Long) -> Unit, onNewSegment: () -> Unit = {}, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> }) {
@@ -679,11 +667,11 @@ private fun SegmentRow(name: String, drives: Int, typicalMs: Long?, bestMs: Long
             Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
             Text(
                 pluralStringResource(R.plurals.stretch_drives, drives, drives) +
-                    (typicalMs?.let { "  ·  " + stringResource(R.string.segment_usual, f.duration(it)) } ?: ""),
+                    (typicalMs?.let { "  ·  " + stringResource(R.string.segment_usual, f.exact(it)) } ?: ""),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        bestMs?.let { Text(stringResource(R.string.segment_best, f.duration(it)), style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText) }
+        bestMs?.let { Text(stringResource(R.string.segment_best, f.exact(it)), style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText) }
         Icon(HejjeIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
     }
 }

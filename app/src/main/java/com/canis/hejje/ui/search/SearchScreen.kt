@@ -43,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -141,6 +142,9 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
                         modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 4.dp)
                             .semantics { heading(); liveRegion = LiveRegionMode.Polite },
                     )
+                    if (rows.isEmpty() && filters.any) OutlinedButton(onClick = vm::clearFilters, Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp)) {
+                        Text(stringResource(R.string.search_clear_filters))
+                    }
                 }
                 val words = TripSearch.parse(text, today, f.miles).words.filter { it.length >= 2 && it !in TripSearch.JOINERS }
                 items(rows, key = { it.trip.trip.id }) { row ->
