@@ -534,6 +534,7 @@ class ScreensTest {
     @Test @Config(qualifiers = "+night") fun dashboard_whileRecording_dark() = liveCluster("dashboard-live-dark")
 
     @Test fun stoppingByMistake_isTakenBackWithOneTap() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
         awaitTrips()
         rule.onNodeWithText("Start drive").performClick()
         rule.waitUntil(5_000) { app.container.controller.live.value != null }
@@ -548,17 +549,18 @@ class ScreensTest {
     }
 
     @Test fun theDate_opensTheMonths_andOneGoesThere() {
+        runBlocking { app.container.trips.insertTrip("old", drive(70 * 24 * 3_600_000L, 1), "", "Hampi", "Badami", emptyList()) }
         awaitTrips()
+        rule.onAllNodesWithText("Badami", substring = true).assertCountEquals(0)
         rule.onNodeWithText(newestDay()).performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Go to a month").fetchSemanticsNodes().isNotEmpty() }
-        val newest = runBlocking { app.container.trips.all().minOf { it.startTime } }
-        val name = java.time.Instant.ofEpochMilli(newest).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", java.util.Locale.getDefault()))
-        rule.mainClock.advanceTimeBy(1_500)
+        await("Go to a month")
+        val old = runBlocking { app.container.trips.all().minOf { it.startTime } }
+        val name = java.time.Instant.ofEpochMilli(old).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", java.util.Locale.getDefault()))
         rule.onNodeWithText(name).performClick()
-        rule.mainClock.advanceTimeBy(1_500)
-        rule.waitForIdle()
+        await("Badami")
         shot("trips-month")
-        rule.onAllNodesWithText("Start drive").assertCountEquals(0)
+        rule.onAllNodesWithText("Badami", substring = true).onFirst().assertIsDisplayed()
     }
 
     /** The Trips card grows into the live cluster, and its trip odometer counts the drive straight away. */
