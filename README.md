@@ -65,6 +65,7 @@
 - Read-only: Hejje never clears fault codes or changes anything in the car.
 
 ### Extras
+- **The map as it was:** a trip's map shows the light and weather of the drive: street lights at night, dawn, rain and mist where they were. A road driven in the dark and again by day gets an Out / Back switch, and any trip map opens full screen.
 - **Replay video:** a short vertical video of any trip or part of one, made on the phone: a 3D view over real terrain with the real sky and weather of that hour, road and town names along the way.
 - **Stop reminders:** name a stop after you park; later drives tell you when it's coming up.
 - **Parked car:** where you left each vehicle and how long ago.

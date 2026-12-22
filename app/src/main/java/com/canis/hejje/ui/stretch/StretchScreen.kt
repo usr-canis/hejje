@@ -1,5 +1,6 @@
 package com.canis.hejje.ui.stretch
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Arrangement
 import com.canis.hejje.ui.components.HejjeIcons
@@ -70,6 +71,8 @@ import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.detail.RouteShapeTiles
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapRoute
+import com.canis.hejje.ui.map.MapSizeControls
+import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
 import java.time.Instant
@@ -109,8 +112,11 @@ fun StretchScreen(
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var naming by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        HejjeTopBar(stringResource(R.string.segment_title), onBack = onBack) {
+    var full by rememberSaveable { mutableStateOf(false) }
+    val frame = mapFrame(full, topButtons = false)
+    BackHandler(full) { full = false }
+    Column(if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding()) {
+        if (!full) HejjeTopBar(stringResource(R.string.segment_title), onBack = onBack) {
             if (state.a != null && state.b != null && summary != null) {
                 val saved = state.savedId != null
                 IconButton(onClick = { haptics.tick(); if (saved) vm.unsave() else naming = true }) {
@@ -121,12 +127,13 @@ fun StretchScreen(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(mapHeight).clipToBounds()) {
+        Box((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(mapHeight)).clipToBounds()) {
             StretchMap(
                 lines = state.lines, frame = state.frame, a = state.a, b = state.b, stretch = stretchLine,
                 onTap = { lat, lon, reach -> haptics.tick(); vm.tap(lat, lon, reach) },
-                modifier = Modifier.fillMaxSize(), description = stringResource(R.string.stretch_map_description),
+                modifier = Modifier.fillMaxSize(), description = stringResource(R.string.stretch_map_description), size = frame,
             )
+            MapSizeControls(frame) { haptics.tick(); full = it }
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
         Guide(state, partOfTrip, onSwap = { haptics.tick(); vm.swap() }, onClear = { haptics.tick(); vm.clear() })

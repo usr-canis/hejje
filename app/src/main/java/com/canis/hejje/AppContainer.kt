@@ -47,6 +47,9 @@ class AppContainer(val app: Application) {
     /** Road map tiles for putting trips on the roads. */
     val roadTiles = com.canis.hejje.data.RoadTiles(http.newBuilder().cache(null).build(), File(app.filesDir, "road-tiles"))
 
+    /** The weather trips had, once looked up; the phone may clear it. */
+    val weatherDir = File(app.cacheDir, "weather")
+
     val places = PlaceRepository(db.places(), http, trips, settings, java.io.File(app.filesDir, "via-names.json"))
     val backup = BackupManager(app, db, trips, settings)
     val github by lazy { com.canis.hejje.data.GithubBackup(app, http, backup, notifier = notifier) }

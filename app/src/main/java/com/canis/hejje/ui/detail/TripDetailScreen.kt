@@ -7,6 +7,7 @@ import com.canis.hejje.ui.components.VehicleChip
 import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Places
 import com.canis.hejje.ui.share.TripReport
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.HorizontalDivider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -104,7 +106,15 @@ import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.components.countUp
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.hejjeViewModel
+import com.canis.hejje.ui.map.MapButton
+import com.canis.hejje.ui.map.MapEdge
+import com.canis.hejje.ui.map.MapLook
+import com.canis.hejje.ui.map.MapSizeButton
+import com.canis.hejje.ui.map.OverlayButton
+import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
+import com.canis.hejje.ui.map.WaySwitch
+import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.share.ShareCard
 import com.canis.hejje.ui.theme.LocalPalette
@@ -249,12 +259,22 @@ fun TripDetailScreen(
     // Naming a parked stop from the timeline.
     var naming by remember { mutableStateOf<TimelineEntry.Point?>(null) }
     var spot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    // The map can fill the screen; it shows the drive's own light, one way at a time on a road driven twice.
+    val sky by vm.sky.collectAsStateWithLifecycle()
+    var full by rememberSaveable { mutableStateOf(false) }
+    var way by rememberSaveable { mutableIntStateOf(0) }
+    var look by remember { mutableStateOf(MapLook()) }
+    val frame = mapFrame(full, topButtons = true)
+    BackHandler(full) { full = false }
+    StatusIcons(if (sky.scene != null) look.topDark else null)
+    // Showing a moment shows it the way it was then.
+    fun showWayAt(time: Long) { sky.scene?.takeIf { it.ways != null }?.let { way = it.wayOf(time) } }
     val highlightIndex = if (edit != null) editPoint else selected
     val highlight = spot ?: state.chart.takeIf { highlightIndex in 0 until it.size }?.let { it.lat[highlightIndex] to it.lon[highlightIndex] }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().height(mapHeight).clipToBounds().background(palette.mapBackground)) {
+            Box((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(mapHeight)).clipToBounds().background(palette.mapBackground)) {
                 // The map is heavy to create, so it waits until the screen has finished sliding in
                 // (no stutter during the transition), then fades in and draws the route.
                 var mapReady by rememberSaveable { mutableStateOf(false) }
@@ -265,7 +285,7 @@ fun TripDetailScreen(
                     }
                 }
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = mapReady && state.routes.isNotEmpty(),
+                    visible = mapReady && state.routes.isNotEmpty() && sky.ready,
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
                     exit = androidx.compose.animation.ExitTransition.None,
                 ) {
@@ -273,14 +293,19 @@ fun TripDetailScreen(
                         routes = state.routes, modifier = Modifier.fillMaxSize(),
                         bySpeed = bySpeed, byFuel = byFuel, markers = state.markers, highlight = highlight, dashed = state.startGapLine,
                         animate = true, description = stringResource(R.string.detail_map_description, title), focus = focus,
+                        light = sky.scene, way = way, frame = frame, onLook = { look = it },
                     )
                 }
                 // The route's colour: speed, then fuel economy (trips with OBD fuel figures), then plain;
                 // a small legend beside the chip shows the colour scale.
-                Row(
-                    Modifier.align(Alignment.BottomStart).padding(horizontal = ScreenPadding, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                MapSizeButton(full, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + frame.bottom)) { haptics.tick(); full = !full }
+                // Level with the button; a wide legend goes on a second line rather than under the map credit.
+                FlowRow(
+                    Modifier.align(Alignment.BottomStart).padding(start = ScreenPadding, end = ScreenPadding + MapButton + 48.dp, bottom = MapEdge + frame.bottom)
+                        .heightIn(min = MapButton),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
                         onClick = {
@@ -433,7 +458,7 @@ fun TripDetailScreen(
                 val stats = state.stats
                 if (stats != null) {
                     val chart = state.chart
-                    val pick: (Int) -> Unit = { if (it != selected) haptics.tick(); selected = it; spot = null; picked = null }
+                    val pick: (Int) -> Unit = { if (it != selected) haptics.tick(); selected = it; spot = null; picked = null; chart.times.getOrNull(it)?.let(::showWayAt) }
                     item(key = "timeline") {
                         TimeSection(stats, f) {
                             if (state.timeline.size > 2) {
@@ -444,8 +469,9 @@ fun TripDetailScreen(
                                 TripTimeline(
                                     state.timeline, names, trip.startPlace, trip.endPlace, f,
                                     onName = { naming = it }, onRemind = { haptics.tick(); vm.setRemind(it.id, it.rating < 0) },
-                                ) { points, at ->
+                                ) { points, at, time ->
                                     haptics.tick()
+                                    showWayAt(time)
                                     focus = points
                                     spot = at
                                 }
@@ -535,9 +561,14 @@ fun TripDetailScreen(
         }
 
         // Floating buttons over the map.
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = ScreenPadding, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back), onBack)
-            Row {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = ScreenPadding, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full) full = false else onBack() }
+            // Out and Back, only while a road driven both in the dark and in daylight is in view.
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                sky.scene?.ways?.takeIf { look.waysInView }?.let { w -> WaySwitch(w.returns, way) { haptics.tick(); way = it } }
+            }
+            // The way switch stays in the middle of the screen when there is nothing on the right.
+            if (full) Spacer(Modifier.width(MapButton)) else Row {
                 OverlayButton(HejjeIcons.Share, shareTitle) {
                     val t = trip ?: return@OverlayButton
                     haptics.confirm()
@@ -701,13 +732,6 @@ fun TripDetailScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun OverlayButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f), shadowElevation = 1.dp) {
-        IconButton(onClick = onClick) { Icon(icon, description, tint = MaterialTheme.colorScheme.onSurface) }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.canis.hejje.ui.stretch
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,9 +67,17 @@ import com.canis.hejje.ui.detail.TimelineNames
 import com.canis.hejje.ui.detail.TripTimeline
 import com.canis.hejje.ui.detail.timelineLookups
 import com.canis.hejje.ui.hejjeViewModel
+import com.canis.hejje.ui.map.DriveSky
+import com.canis.hejje.ui.map.MapButton
+import com.canis.hejje.ui.map.MapEdge
+import com.canis.hejje.ui.map.MapLook
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
+import com.canis.hejje.ui.map.MapSizeControls
+import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
+import com.canis.hejje.ui.map.WaySwitch
+import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.trips.tripTitle
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +108,10 @@ class SectionViewModel(container: AppContainer, tripId: Long, from: Long, to: Lo
     private val _state = MutableStateFlow(SectionState(settings = container.settings.current))
     val state: StateFlow<SectionState> = _state
 
+    /** The light that part of the drive had, for its map. */
+    private val _sky = MutableStateFlow(DriveSky())
+    val sky: StateFlow<DriveSky> = _sky
+
     /** Place names for the timeline's stops. */
     val timelineNames = TimelineNames(container.places, viewModelScope)
 
@@ -116,7 +129,7 @@ class SectionViewModel(container: AppContainer, tripId: Long, from: Long, to: Lo
                 val computed = StatsCalculator.compute(part, container.trips.vehicleOf(trip?.vehicleId))
                 // Measured between the two chosen points, so always against the straight line.
                 val shape = RouteShape.of(part.map { it.data.route.lat to it.data.route.lon }, computed.distanceM, roundTrips = false)
-                val routes = part.flatMap { s -> PrivacyZones.trim(s.data.route, hidden).map(MapRoute::of) }.filter { it.size > 0 }
+                val routes = part.flatMap { s -> PrivacyZones.trim(s.data.route, hidden).map { MapRoute.of(it, null, s.data.profile.stepMs, start = s.start) } }.filter { it.size > 0 }
                 val markers = buildList {
                     routes.firstOrNull()?.let { add(MapMarker(it.lat.first(), it.lon.first(), 0)) }
                     routes.lastOrNull()?.let { add(MapMarker(it.lat.last(), it.lon.last(), 1)) }
@@ -129,6 +142,7 @@ class SectionViewModel(container: AppContainer, tripId: Long, from: Long, to: Lo
                 )
             }
             _state.value = loaded ?: SectionState(loading = false, trip = trip, settings = settings)
+            DriveSky.of(container, TripEditor.trim(segments, from, to), hidden, settings.mapWeather, container.weatherDir).collect { _sky.value = it }
         }
     }
 }
@@ -148,14 +162,31 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
     val stats = state.stats
     val trip = state.trip
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        HejjeTopBar(stringResource(R.string.section_title), onBack = onBack)
-        Box(Modifier.fillMaxWidth().height(mapHeight).clipToBounds()) {
-            TripMap(
+    val sky by vm.sky.collectAsStateWithLifecycle()
+    var full by rememberSaveable { mutableStateOf(false) }
+    var way by rememberSaveable { mutableIntStateOf(0) }
+    var look by remember { mutableStateOf(MapLook()) }
+    val frame = mapFrame(full, topButtons = false)
+    BackHandler(full) { full = false }
+    StatusIcons(if (full && sky.scene != null) look.topDark else null)
+    // Showing a moment shows it the way it was then.
+    fun showWayAt(time: Long) { sky.scene?.takeIf { it.ways != null }?.let { way = it.wayOf(time) } }
+
+    Column(if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding()) {
+        if (!full) HejjeTopBar(stringResource(R.string.section_title), onBack = onBack)
+        Box((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(mapHeight)).clipToBounds()) {
+            if (sky.ready) TripMap(
                 state.routes, Modifier.fillMaxSize(), bySpeed = state.settings.routeBySpeed, markers = state.markers,
                 highlight = spot ?: state.chart.takeIf { selected in 0 until it.size }?.let { it.lat[selected] to it.lon[selected] },
                 description = stringResource(R.string.section_map_description), focus = focus,
+                light = sky.scene, way = way, frame = frame, onLook = { look = it },
             )
+            MapSizeControls(frame) { full = it }
+            sky.scene?.ways?.takeIf { look.waysInView }?.let { w ->
+                Box(Modifier.align(Alignment.TopCenter).padding(top = if (full) frame.top - MapButton else MapEdge)) {
+                    WaySwitch(w.returns, way) { haptics.tick(); way = it }
+                }
+            }
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
         LazyColumn(
@@ -196,7 +227,7 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
             item(key = "chart") {
                 SectionTitle(stringResource(R.string.detail_speed_over_time))
                 SpeedChart(
-                    state.chart.speeds, selected, onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null }, formatter = f,
+                    state.chart.speeds, selected, onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null; state.chart.times.getOrNull(it)?.let(::showWayAt) }, formatter = f,
                     description = stringResource(R.string.detail_chart_description, f.speed(stats.avgMovingSpeed), f.speed(stats.maxSpeed)),
                 )
                 Text(
@@ -210,8 +241,9 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
                     val lookups = timelineLookups(state.timeline, null, null)
                     LaunchedEffect(lookups) { vm.timelineNames.lookUp(lookups) }
                     SectionTitle(stringResource(R.string.detail_timeline))
-                    TripTimeline(state.timeline, names, null, null, f) { points, at ->
+                    TripTimeline(state.timeline, names, null, null, f) { points, at, time ->
                         haptics.tick()
+                        showWayAt(time)
                         focus = points
                         spot = at
                     }

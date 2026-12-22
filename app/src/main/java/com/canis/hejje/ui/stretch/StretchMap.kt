@@ -39,13 +39,17 @@ import com.canis.hejje.ui.map.FLAG_ROOM
 import com.canis.hejje.ui.map.Flags
 import com.canis.hejje.ui.map.MapEngine
 import com.canis.hejje.ui.map.MapRoute
+import com.canis.hejje.ui.map.MapFrame
 import com.canis.hejje.ui.map.MapStyle
+import com.canis.hejje.ui.map.holdArea
 import com.canis.hejje.ui.map.addFlags
 import com.canis.hejje.ui.map.drawFlag
 import com.canis.hejje.ui.map.flagLayer
 import com.canis.hejje.ui.map.rememberFlags
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.Palette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -80,6 +84,7 @@ fun StretchMap(
     onTap: (lat: Double, lon: Double, reachM: Double) -> Unit,
     modifier: Modifier = Modifier,
     description: String = "",
+    size: MapFrame? = null,
 ) {
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -91,7 +96,7 @@ fun StretchMap(
         if (inspection) null else try {
             MapEngine.init(context, container)
             val options = MapLibreMapOptions.createFromAttributes(context)
-                .logoEnabled(false).compassEnabled(false).attributionGravity(Gravity.BOTTOM or Gravity.END).attributionMargins(MapStyle.creditMargins(context))
+                .logoEnabled(false).compassEnabled(false).attributionGravity(Gravity.BOTTOM or Gravity.END).attributionMargins(MapStyle.creditMargins(context, size))
                 .attributionTintColor(if (palette.isDark) 0xFFA39E99.toInt() else 0xFF68625D.toInt())
                 .foregroundLoadColor(MapStyle.backgroundColor(palette.isDark).toColorInt())
                 .textureMode(true)
@@ -147,6 +152,23 @@ fun StretchMap(
         val m = map ?: return@LaunchedEffect
         style = null
         m.setStyle(Style.Builder().fromJson(MapStyle.json(palette.isDark))) { style = it }
+    }
+
+    LaunchedEffect(map, size) {
+        val c = MapStyle.creditMargins(context, size)
+        map?.uiSettings?.setAttributionMargins(c[0], c[1], c[2], c[3])
+    }
+
+    // The middle of the map stays around the roads driven; the whole of them fits when zoomed out.
+    LaunchedEffect(map, lines, frame) {
+        val m = map ?: return@LaunchedEffect
+        val points = withContext(Dispatchers.Default) { (lines + frame).flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } } }
+        bounds(points)?.let { box ->
+            runCatching {
+                m.setMinZoomPreference(0.0)
+                m.getCameraForLatLngBounds(box)?.let { holdArea(m, box, it.zoom) }
+            }
+        }
     }
 
     // Frame the starting view once; later, frame the chosen stretch.

@@ -10,6 +10,13 @@ Android app (Kotlin, Jetpack Compose) that records drives, with a map and guidan
 - Every left and right edge on a page sits on `ScreenPadding`: text, chips, icons (the icon, not its touch area), the map credit.
 - Reuse the shared pieces (`SectionTitle`, `InfoTitle`, `StatTile`) before making new ones.
 
+## Trip maps
+- A drive's own map shows the light and weather it had (`DriveLight`), not the app's theme. No time or weather pill on it.
+- The whole map is lit, at every zoom, by the sun's true height at each place at the moment the drive was nearest. No fade to a plain map, no edges.
+- The way switch sits in the top row, only while a road driven both in the dark and in daylight is in view: Out / Back when the trip ends where it began, else Earlier / Later.
+- Full screen is one button, bottom right, that also shrinks it. The map credit stays just left of it.
+- Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
+
 ## Android Auto
 - Nothing is shown twice. The navigation notification appears only while another app is on the car screen, and pops up once per turn.
 - A place is one tap from starting guidance. No buttons that are only for show; at most four in the strip.

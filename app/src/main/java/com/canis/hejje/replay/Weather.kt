@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -29,12 +30,36 @@ object Weather {
     class Hour(val time: Long, val cloud: Double, val rain: Double, val visibility: Double, val code: Int)
 
     private const val RECENT_DAYS = 80L
+    private const val SETTLED_MS = 3 * 3_600_000L
     private const val MAX_PLACES = 30
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun hourly(http: OkHttpClient, pts: List<Replay.Pt>): List<Hour>? = withContext(Dispatchers.IO) {
         runCatching { fetch(http, pts) }.getOrNull()
     }
+
+    private fun file(dir: File, url: String) = File(dir, java.util.UUID.nameUUIDFromBytes(url.substringAfter('?').toByteArray()).toString() + ".json")
+
+    /** The trip's weather when it was looked up before (kept in [dir]), without going online. */
+    fun saved(dir: File, pts: List<Replay.Pt>): List<Hour>? = runCatching {
+        val (url, perHour) = plan(pts) ?: return null
+        file(dir, url).takeIf { it.exists() }?.let { parse(it.readText(), perHour) }
+    }.getOrNull()
+
+    /** As [hourly], and kept in [dir], so each trip is asked for once. */
+    suspend fun keep(http: OkHttpClient, dir: File, pts: List<Replay.Pt>): List<Hour>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val (url, perHour) = plan(pts) ?: return@runCatching null
+            val body = get(http, url) ?: return@runCatching null
+            parse(body, perHour)?.also {
+                // Just after a drive the last hours are still a forecast: ask again next time.
+                if (System.currentTimeMillis() - pts.last().time > SETTLED_MS) runCatching { dir.mkdirs(); file(dir, url).writeText(body) }
+            }
+        }.getOrNull()
+    }
+
+    private fun get(http: OkHttpClient, url: String): String? =
+        http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body?.string() else null }
 
     /** Where the car was in the middle of each hour, rounded; the request; and which place each hour uses. */
     fun plan(pts: List<Replay.Pt>, nowMs: Long = System.currentTimeMillis()): Pair<String, List<Pair<Long, Int>>>? {
@@ -62,7 +87,7 @@ object Weather {
 
     private fun fetch(http: OkHttpClient, pts: List<Replay.Pt>): List<Hour>? {
         val (url, perHour) = plan(pts) ?: return null
-        val body = http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body?.string() else null } ?: return null
+        val body = get(http, url) ?: return null
         return parse(body, perHour)
     }
 

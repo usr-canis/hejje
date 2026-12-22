@@ -17,6 +17,7 @@ import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TripStats
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.obd.FuelScale
+import com.canis.hejje.ui.map.DriveSky
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
 import kotlinx.coroutines.CoroutineStart
@@ -30,7 +31,9 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -197,7 +200,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         val hidden = if (settings.zonesInApp) zones.filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList()
         hiddenNow = hidden
         val routes = loaded.segments.withIndex().flatMap { (k, s) ->
-            PrivacyZones.trim(s.data.route, hidden).map { MapRoute.of(it, loaded.economy[k], s.data.profile.stepMs, loaded.fuelScale) }
+            PrivacyZones.trim(s.data.route, hidden).map { MapRoute.of(it, loaded.economy[k], s.data.profile.stepMs, loaded.fuelScale, s.start) }
         }.filter { it.size > 0 }
         val markers = ArrayList<MapMarker>()
         routes.firstOrNull()?.let { markers += MapMarker(it.lat.first(), it.lon.first(), 0) }
@@ -225,6 +228,14 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         )
     }.flowOn(Dispatchers.Default) // trimming the route to private places stays off the main thread
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
+
+    /** The light of the drive for its map: worked out again only when the trip, the hidden places or the weather switch change. */
+    val sky: StateFlow<DriveSky> = combine(
+        loaded, container.settings.data.map { it.zonesInApp to it.mapWeather }.distinctUntilChanged(), container.db.zones().observe(),
+    ) { loaded, (hide, weather), zones -> Triple(loaded, if (hide) zones.filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList(), weather) }
+        .transformLatest { (loaded, hidden, weather) ->
+            if (loaded != null) emitAll(DriveSky.of(container, loaded.segments, hidden, weather, container.weatherDir))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DriveSky())
 
     fun setTag(name: String, on: Boolean) = viewModelScope.launch { trips.setTag(tripId, name, on) }
 

@@ -106,8 +106,8 @@ class ScreensTest {
             com.canis.hejje.data.db.LogEntity(0, h, "TRIP_SAVED", "20700", c.trips.all().last().id),
         ).forEach { c.db.log().insert(it) }
         c.settings.update {
-            // No place-name lookups over the internet in tests.
-            it.copy(onboardingDone = true, placeLookup = false, parkedLat = 12.975, parkedLon = 77.605, parkedAt = System.currentTimeMillis() - 2 * hour, carName = "My Car", carAddress = "00:11:22:33:44:55", obdEnabled = false, zonesInApp = false, miles = false)
+            // No place-name or weather lookups over the internet in tests.
+            it.copy(onboardingDone = true, placeLookup = false, mapWeather = false, parkedLat = 12.975, parkedLon = 77.605, parkedAt = System.currentTimeMillis() - 2 * hour, carName = "My Car", carAddress = "00:11:22:33:44:55", obdEnabled = false, zonesInApp = false, miles = false)
         }
     }
 
@@ -254,6 +254,57 @@ class ScreensTest {
         val restored = runBlocking { app.container.trips.all().first { it.uuid == "t2" } }
         assertEquals(2, restored.segmentCount)
         assertEquals(listOf("Commute", "Work"), runBlocking { app.container.trips.tagNames(restored.id) }.sorted())
+    }
+
+    /** A road north driven from [out], and back on it from [back] (hours, India time, a few days ago); [endShort] stops before home. */
+    private fun thereAndBack(out: Int, back: Int?, endShort: Boolean = false): List<Segment> {
+        val day = java.time.LocalDate.now().minusDays(5).atStartOfDay(java.time.ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()
+        val a = DriveSim(t = day + out * 3_600_000L, lat = 13.03, lon = 77.65)
+        a.heading = 10.0
+        a.drive(900, 20f).drive(20, 0f, accel = 2f)
+        if (back == null) return listOf(a.segment())
+        val b = DriveSim(t = day + back * 3_600_000L, lat = a.lat, lon = a.lon)
+        b.heading = 190.0
+        b.drive(if (endShort) 600 else 900, 20f).drive(20, 0f, accel = 2f)
+        return listOf(a.segment(), b.segment())
+    }
+
+    private fun openDrive(segments: List<Segment>) {
+        runBlocking { app.container.trips.insertTrip("light", segments, "", "Sadashivanagar", "Yelahanka", emptyList()) }
+        awaitTrips()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Yelahanka", substring = true))
+        rule.onAllNodesWithText("Yelahanka", substring = true).onFirst().performClick()
+        await("Distance")
+    }
+
+    @Test fun roadDrivenInTheDarkAndByDay_offersOutAndBack_andTheMapFillsTheScreen() {
+        openDrive(thereAndBack(4, 9))
+        await("Out")
+        shot("detail-ways")
+        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithContentDescription("Full screen map").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Shrink map").assertExists()
+        rule.onNodeWithContentDescription("More options").assertDoesNotExist()
+        shot("detail-full")
+        // The back gesture shrinks the map first; the page is still there.
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Full screen map").assertExists()
+        rule.onNodeWithContentDescription("More options").assertExists()
+        await("Distance")
+    }
+
+    @Test fun roadDrivenBothWays_butEndingElsewhere_saysEarlierAndLater() {
+        openDrive(thereAndBack(4, 9, endShort = true))
+        await("Earlier")
+        rule.onNodeWithText("Later").assertExists()
+    }
+
+    @Test fun oneWayOrTheSameLight_hasNoSwitch() {
+        openDrive(thereAndBack(10, 14))
+        rule.onNodeWithText("Out").assertDoesNotExist()
+        rule.onNodeWithText("Earlier").assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "+night") fun tripDetail_dark() {

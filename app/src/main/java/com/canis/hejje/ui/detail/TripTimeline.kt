@@ -112,7 +112,7 @@ internal fun TripTimeline(
     onName: ((TimelineEntry.Point) -> Unit)? = null,
     /** Switch a saved stop's reminder on or off. */
     onRemind: ((NamedPlace) -> Unit)? = null,
-    onFocus: (points: List<Pair<Double, Double>>, spot: Pair<Double, Double>?) -> Unit,
+    onFocus: (points: List<Pair<Double, Double>>, spot: Pair<Double, Double>?, time: Long) -> Unit,
 ) {
     val places = LocalPlaces.current
     Column(Modifier.fillMaxWidth()) {
@@ -128,11 +128,11 @@ internal fun TripTimeline(
                         ?: (if (e.kind == Kind.START) startName else null)
                         ?: (if (e.kind == Kind.END) endName else null)
                         ?: names[PlaceRepository.keyOf(e.lat, e.lon)]
-                    PointRow(e, name, first = i == 0, last = i == entries.size - 1, f, nameIt, (here?.rating ?: 0) >= 0, remindIt) { onFocus(listOf(e.lat to e.lon), e.lat to e.lon) }
+                    PointRow(e, name, first = i == 0, last = i == entries.size - 1, f, nameIt, (here?.rating ?: 0) >= 0, remindIt) { onFocus(listOf(e.lat to e.lon), e.lat to e.lon, e.time) }
                 }
                 is TimelineEntry.Leg -> LegRow(e, f) {
                     val step = (e.lat.size / 60).coerceAtLeast(1)
-                    onFocus(e.lat.indices.step(step).map { e.lat[it] to e.lon[it] } + (e.lat.last() to e.lon.last()), null)
+                    onFocus(e.lat.indices.step(step).map { e.lat[it] to e.lon[it] } + (e.lat.last() to e.lon.last()), null, (e.start + e.end) / 2)
                 }
             }
         }

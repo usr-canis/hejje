@@ -161,7 +161,8 @@ object Replay {
 
 /** Where the sun is (NOAA's formulas): elevation and compass azimuth in degrees. Offline. */
 object Sun {
-    fun position(lat: Double, lon: Double, epochMs: Long): Pair<Double, Double> {
+    /** The sun's declination (degrees) and the equation of time (minutes). */
+    private fun orbit(epochMs: Long): Pair<Double, Double> {
         val jd = epochMs / 86_400_000.0 + 2440587.5
         val t = (jd - 2451545.0) / 36525.0
         val l0 = (280.46646 + t * (36000.76983 + t * 0.0003032)).mod(360.0)
@@ -176,6 +177,22 @@ object Sun {
             y * sin(2 * l0) - 2 * e * sin(m) + 4 * e * y * sin(m) * cos(2 * l0) -
                 0.5 * y * y * sin(4 * l0) - 1.25 * e * e * sin(2 * m),
         )
+        return Pair(decl, eqTime)
+    }
+
+    /**
+     * The direction of the sun as a unit vector fixed to the earth. Its dot product with the upward
+     * direction of any place, (cos lat cos lon, cos lat sin lon, sin lat), is the sine of the sun's
+     * height there.
+     */
+    fun direction(epochMs: Long): DoubleArray {
+        val (decl, eqTime) = orbit(epochMs)
+        val lon = (720 - epochMs.mod(86_400_000L) / 60_000.0 - eqTime) / 4
+        return doubleArrayOf(cos(decl) * cos(lon), cos(decl) * sin(lon), sin(decl))
+    }
+
+    fun position(lat: Double, lon: Double, epochMs: Long): Pair<Double, Double> {
+        val (decl, eqTime) = orbit(epochMs)
         val minutes = (epochMs.mod(86_400_000L)) / 60_000.0
         val trueSolar = (minutes + eqTime + 4 * lon).mod(1440.0)
         val hourAngle = trueSolar / 4 - 180
