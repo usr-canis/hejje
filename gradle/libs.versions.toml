@@ -64,6 +64,7 @@ junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 robolectric-android = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroid" }
 car-app = { module = "androidx.car.app:app", version.ref = "carApp" }
+car-app-projected = { module = "androidx.car.app:app-projected", version.ref = "carApp" }
 car-app-testing = { module = "androidx.car.app:app-testing", version.ref = "carApp" }
 
 [plugins]

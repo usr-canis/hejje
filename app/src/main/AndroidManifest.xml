@@ -36,6 +36,8 @@
     <!-- Android Auto: the live cluster is drawn by the app beside Android Auto's own card. -->
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+    <!-- The car's own speed, for tunnels; asked for once, on Android Auto only. -->
+    <uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
 
     <application
         tools:ignore="PictureInPictureIssue"

@@ -65,6 +65,9 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
     private var zoomSave: Job? = null
     internal val guidance = CarGuidance(carContext, container, lifecycleScope)
     private val roadLine = LiveRoadLine()
+    private val wheels = CarSpeed(carContext) { drive(); refreshOverlay() }
+    /** When the vehicle was last put where the GPS said (elapsed time). */
+    private var placedAt = SystemClock.elapsedRealtime()
     private var roadJob: Job? = null
     private var placeJob: Job? = null
     private var arrivedAt = 0L
@@ -125,7 +128,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
                     if (styleChanged) applyStyle()
                     if (turnChanged) { map.tilt = s.settings.carTilt.toDouble(); map.northUp = s.settings.carNorthUp; invalidate() }
                     if (traceChanged) place()
-                    s.live?.let { carSpeed(it, System.currentTimeMillis()) }?.let(map::setSpeed)
+                    drive()
                     refreshOverlay()
                 }
         }
@@ -322,9 +325,19 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             }
             map.setRoute(line.points)
             // GPS not to be believed: the vehicle drives on along the road meanwhile.
-            if (l != null && !line.held) map.setFix(fixOf(l, line))
+            if (l != null && !line.held) {
+                map.setFix(fixOf(l, line))
+                placedAt = SystemClock.elapsedRealtime()
+            }
         }
     }
+
+    /** The speed to go by; the car's own while there is no GPS. */
+    private fun speedNow(time: Long): Float? =
+        CarSpeed.choose(now.live?.let { carSpeed(it, time) }, wheels.now(), SystemClock.elapsedRealtime() - placedAt)
+
+    /** Tells the moving arrow the speed. */
+    private fun drive() { speedNow(System.currentTimeMillis())?.let(map::setSpeed) }
 
     /** The vehicle's position with the way ahead: along the trip being followed, else along the road it is on. */
     private fun fixOf(l: Location, line: LiveRoadLine.Line): CarFix {
@@ -356,6 +369,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
     }
 
     private fun startLocation() {
+        wheels.start()
         val client = location ?: return
         if (ContextCompat.checkSelfPermission(carContext, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             fallbackCentre()
@@ -370,6 +384,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
     }
 
     private fun stopLocation() {
+        wheels.stop()
         location?.removeLocationUpdates(onLocation)
     }
 
@@ -386,6 +401,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
         if (!believable(l, lastFix)) return
         lastFix = l
         val speed = if (l.hasSpeed()) l.speed else 0f
+        if (l.hasSpeed() && speed < 0.3f && simJob?.isActive != true) wheels.askOnce()
         loadRoads(l.latitude, l.longitude)
         if (guidance.active) {
             guidance.onFix(l.latitude, l.longitude, speed)
@@ -406,7 +422,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
         val time = System.currentTimeMillis()
         val live = now.live
         val fix = lastFix
-        val speed = live?.let { carSpeed(it, time) }
+        val speed = speedNow(time)
             ?: fix?.takeIf { time - it.time <= FIX_FRESH_MS && it.hasSpeed() }?.speed
         val obdLive = live != null && now.obd.status == ObdStatus.LIVE
         val sample = now.obd.sample.takeIf { obdLive }

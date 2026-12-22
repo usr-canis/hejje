@@ -363,4 +363,19 @@ class CarMapTest {
         assertTrue(believable(fix(30f, 5_000), good))
         assertTrue(believable(fix(300f, 200_000), good))
     }
+
+    @Test fun theCarsOwnSpeed_isUsedOnlyWithoutGps() {
+        fun value(v: Float, status: Int = androidx.car.app.hardware.common.CarValue.STATUS_SUCCESS) = androidx.car.app.hardware.common.CarValue(v, 0L, status)
+        fun speed() = androidx.car.app.hardware.info.Speed.Builder()
+        assertEquals(10f, CarSpeed.read(speed().setRawSpeedMetersPerSecond(value(10f)).setDisplaySpeedMetersPerSecond(value(11f)).build()))
+        assertEquals(11f, CarSpeed.read(speed().setDisplaySpeedMetersPerSecond(value(11f)).build()))
+        assertNull(CarSpeed.read(speed().build())) // a car that does not share it
+        // GPS is there: as before. Lost: the car's speed, also when it stands in a jam in the tunnel.
+        assertEquals(12f, CarSpeed.choose(12f, 0f, 1_000))
+        assertEquals(0f, CarSpeed.choose(12f, 0f, 5_000))
+        assertEquals(12f, CarSpeed.choose(12f, null, 5_000))
+        // Nothing is asked or read on a car without the feature, and nothing breaks.
+        CarSpeed(car(CarAppApiLevels.LEVEL_1)) {}.run { askOnce(); start(); assertNull(now()); stop() }
+        CarSpeed(car()) {}.run { start(); assertNull(now()); stop() }
+    }
 }

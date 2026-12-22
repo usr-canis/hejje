@@ -133,6 +133,7 @@ dependencies {
     implementation(libs.work)
     implementation(libs.glance.appwidget)
     implementation(libs.car.app)
+    implementation(libs.car.app.projected)
     implementation(libs.core.ktx)
     implementation(libs.core.splashscreen)
     implementation(libs.documentfile)

@@ -102,4 +102,14 @@ class GlideTest {
         assertEquals(200.0, g.x(), 2.0)
         assertFalse(g.step(frame))
     }
+
+    @Test fun inATunnel_theCarsSpeed_stopsAndRestartsIt() {
+        val g = Glide()
+        g.fix(listOf(p(0.0, 0.0), p(0.0, 500.0)), 0f, 20f, tunnel = true)
+        g.run(5.0)
+        g.speed(0f); g.run(20.0)
+        assertEquals(100.0, g.y(), 2.0)
+        g.speed(10f); g.run(5.0)
+        assertEquals(150.0, g.y(), 3.0)
+    }
 }

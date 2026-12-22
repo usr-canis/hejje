@@ -83,7 +83,9 @@ even when no trip is being recorded; it is not stored unless a trip is recorded.
 OpenFreeMap (and, for the Terrain style, elevation tiles from Amazon Web Services' public terrain
 tiles), the same services the phone's maps and the replay already use. Road and area names are read
 from those map tiles on the phone; no address lookup is made for them. Spoken directions use the
-phone's own text-to-speech.
+phone's own text-to-speech. If you allow it, the app also reads the car's own speed over Android Auto
+while its map is open, to move the arrow in tunnels where there is no GPS; it is used on the phone
+only and never stored or sent.
 
 **Follow roads.** To fit trip lines to the roads, the app downloads OpenFreeMap map tiles of the
 area each trip covers (after the trip, on any network, and once for older trips). Only tile numbers

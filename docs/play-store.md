@@ -158,7 +158,8 @@ automatically when the phone connects to the car, with an ongoing notification",
 same video.
 
 Other permissions need no form: notifications, Bluetooth "nearby devices" (to see the car
-connect), companion device (to link the car) and boot (to resume after a restart). Data safety is unchanged: none of it is collected or shared.
+connect), companion device (to link the car), boot (to resume after a restart) and the car's speed on
+Android Auto (`CAR_SPEED`, for the arrow in tunnels; asked for once, standing still). Data safety is unchanged: none of it is collected or shared.
 
 ## 5. Signing and your current install
 
