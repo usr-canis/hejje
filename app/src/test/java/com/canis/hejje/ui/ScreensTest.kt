@@ -492,6 +492,42 @@ class ScreensTest {
         shot("detail-dark-elevation")
     }
 
+    @Test fun allRoads_openFromInsights_andARoadListsItsDrives() = allRoads("roads")
+
+    @Test @Config(qualifiers = "+night") fun allRoads_dark() = allRoads("roads-dark")
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun allRoads_onASmallPhone() = allRoads("roads-small")
+
+    private fun allRoads(name: String) {
+        awaitTrips()
+        rule.onNodeWithText("Insights").performClick()
+        await("Per trip")
+        rule.onNodeWithText("All").performClick()
+        await("Since")
+        scrollTo("All roads driven")
+        rule.waitUntil(15_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithText(" of roads", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("insights-$name")
+        rule.onNodeWithText("All roads driven").performClick()
+        await("How often")
+        shot(name)
+        rule.onNodeWithContentDescription("Show more about the roads").performClick()
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitForIdle()
+        shot("$name-up")
+        if (name != "roads") return
+        // Every seeded drive leaves Home on the same road.
+        rule.onNodeWithContentDescription("Show more of the map").performClick()
+        rule.mainClock.advanceTimeBy(1_500)
+        val map = rule.onNodeWithContentDescription("Map of all roads driven", substring = true)
+        val drive = runBlocking { app.container.trips.segments(app.container.trips.all().first().id) }.first().data.route
+        val at = mapPoint(runBlocking { app.container.trips.tracks() }.flatMap { t -> t.segments.map { it.data.route } }, "Map of all roads driven")(drive.lat[drive.size / 4], drive.lon[drive.size / 4])
+        map.performTouchInput { click(at) }
+        await("This road")
+        shot("$name-picked")
+        rule.onNodeWithText("Clear").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("This road").fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun insights_showsTotalsCalendarAndTags() {
         awaitTrips()
         rule.onNodeWithText("Insights").performClick()
@@ -972,16 +1008,16 @@ class ScreensTest {
      * Where a point is drawn on the plain map canvas (used when the map engine is unavailable, as
      * in tests), which frames [routes] the same way.
      */
-    private fun mapPoint(routes: List<com.canis.hejje.domain.Route>): (Double, Double) -> Offset {
+    private fun mapPoint(routes: List<com.canis.hejje.domain.Route>, map: String = "Map of the roads"): (Double, Double) -> Offset {
         val lats = routes.flatMap { it.lat.asList() }
         val lons = routes.flatMap { it.lon.asList() }
         val lat0 = (lats.min() + lats.max()) / 2
         val lon0 = (lons.min() + lons.max()) / 2
         val spanX = maxOf(1.0, Geo.x(lons.max(), lon0, lat0) - Geo.x(lons.min(), lon0, lat0))
         val spanY = maxOf(1.0, Geo.y(lats.max(), lat0) - Geo.y(lats.min(), lat0))
-        val size = rule.onNodeWithContentDescription("Map of the roads", substring = true).fetchSemanticsNode().size
+        val size = rule.onNodeWithContentDescription(map, substring = true).fetchSemanticsNode().size
         // Touches are measured from the part of the map on the screen; its top is above it.
-        val hidden = rule.onNodeWithContentDescription("Map of the roads", substring = true).fetchSemanticsNode().let { it.boundsInRoot.top - it.positionInRoot.y }
+        val hidden = rule.onNodeWithContentDescription(map, substring = true).fetchSemanticsNode().let { it.boundsInRoot.top - it.positionInRoot.y }
         val pad = with(rule.density) { 40.dp.toPx() }
         // The sheet covers 45% of the map, which is framed in what is left.
         val padY = with(rule.density) { 72.dp.toPx() } + size.height * 0.225f

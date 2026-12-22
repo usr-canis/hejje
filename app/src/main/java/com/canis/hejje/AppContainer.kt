@@ -34,6 +34,8 @@ class AppContainer(val app: Application) {
     val settings = SettingsStore(app, scope)
     val db = HejjeDb.create(app)
     val trips = TripRepository(db) { settings.current.vehicles }
+    /** The lines of all drives, for the map of every road driven. */
+    val roadLines by lazy { com.canis.hejje.ui.insights.RoadLines(this) }
     val notifier = Notifier(app)
 
     /** Identifies the app to map-tile and place-name servers, as their usage policies ask. */

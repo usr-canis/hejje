@@ -32,6 +32,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -159,7 +160,7 @@ internal fun InsightsState.only(who: String): InsightsState {
 
 /** My vehicles · each vehicle · Passenger. Hidden while there is only one vehicle and no passenger trips. */
 @Composable
-private fun WhoChips(all: InsightsState, who: String, onPick: (String) -> Unit) {
+internal fun WhoChips(all: InsightsState, who: String, edge: androidx.compose.ui.unit.Dp = ScreenPadding, onPick: (String) -> Unit) {
     val used = all.summaries.filter { !it.passenger }.map { it.vehicleId }.toSet()
     val vehicles = all.settings.vehicles.filter { it.id in used || (!it.archived && all.settings.vehicles.count { v -> !v.archived } > 1) }
     val anyPassenger = all.summaries.any { it.passenger }
@@ -167,7 +168,7 @@ private fun WhoChips(all: InsightsState, who: String, onPick: (String) -> Unit) 
     if (vehicles.size <= 1 && !anyPassenger && !anyUnset) return
     val palette = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(top = 4.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = edge).padding(bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         @Composable
@@ -194,9 +195,26 @@ class FoundRow(val points: DoubleArray, val from: String?, val to: String?, val 
 @Composable
 fun FoundRow.title(): String = segmentTitle(from, to) ?: stringResource(R.string.segment_untitled, number)
 
+/** What Insights needs to know of each trip. */
+internal fun tripSummaries(trips: List<TripWithTags>, settings: SettingsData, zones: List<com.canis.hejje.data.db.ZoneEntity>): List<TripSummary> {
+    val places = zones.map { it.toPlace() }
+    return trips.map { t ->
+        val e = t.trip
+        TripSummary(
+            e.id, e.startTime, e.endTime, e.distanceM, e.movingMs, e.maxSpeed,
+            Places.placeAt(e.endLat, e.endLon, places)?.name ?: e.endPlace, t.tags.map { it.name }, e.circuity, e.twistiness,
+            altMax = e.altMax, nightShare = e.nightShare, idleMs = e.idleMs,
+            bandsMs = e.bands.split(',').map { it.trim().toLongOrNull() ?: 0L }, cruising = e.cruising, hardEvents = e.hardBrakes + e.hardAccels,
+            vehicleId = Garage.of(settings.vehicles, e.vehicleId).id, kind = settings.vehicle(e.vehicleId).kind, passenger = e.passenger,
+        )
+    }
+}
+
 class InsightsViewModel(private val container: AppContainer) : ViewModel() {
     /** The one-time note that distances now follow the roads has been read. */
     fun roadsNoteSeen() { viewModelScope.launch { container.settings.update { it.copy(roadsNote = 2) } } }
+
+    suspend fun roads(trips: List<TripWithTags>, ids: Set<Long>) = container.roadLines.roads(trips, ids)
 
     /** RPM bands of each trip that has OBD data, worked out from its stored segments once. */
     private val rpm = MutableStateFlow<Map<Long, TripRpm>>(emptyMap())
@@ -232,18 +250,8 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     val state: StateFlow<InsightsState> = combine(container.trips.trips, container.settings.data, container.db.zones().observe(), rpm, engine) { trips, settings, zones, rpmBands, engines ->
-        val places = zones.map { it.toPlace() }
         val zone = ZoneId.systemDefault()
-        val summaries = trips.map { t ->
-            val e = t.trip
-            TripSummary(
-                e.id, e.startTime, e.endTime, e.distanceM, e.movingMs, e.maxSpeed,
-                Places.placeAt(e.endLat, e.endLon, places)?.name ?: e.endPlace, t.tags.map { it.name }, e.circuity, e.twistiness,
-                altMax = e.altMax, nightShare = e.nightShare, idleMs = e.idleMs,
-                bandsMs = e.bands.split(',').map { it.trim().toLongOrNull() ?: 0L }, cruising = e.cruising, hardEvents = e.hardBrakes + e.hardAccels,
-                vehicleId = Garage.of(settings.vehicles, e.vehicleId).id, kind = settings.vehicle(e.vehicleId).kind, passenger = e.passenger,
-            )
-        }
+        val summaries = tripSummaries(trips, settings, zones)
         InsightsState(
             false, summaries, trips, settings, LocalDate.now(zone),
             summaries.groupBy { Insights.dayOf(it.start, zone) }.mapValues { (_, l) -> l.sumOf { it.distanceM } }, rpmBands, engines,
@@ -283,7 +291,10 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun InsightsScreen(onTrip: (Long) -> Unit, onNewSegment: () -> Unit = {}, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> }) {
+fun InsightsScreen(
+    onTrip: (Long) -> Unit, onNewSegment: () -> Unit = {}, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> },
+    onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> },
+) {
     val vm = hejjeViewModel { InsightsViewModel(it) }
     val all by vm.state.collectAsStateWithLifecycle()
     // Whose drives: yours in every vehicle (the default), one vehicle, or the ones you were a passenger on.
@@ -309,20 +320,24 @@ fun InsightsScreen(onTrip: (Long) -> Unit, onNewSegment: () -> Unit = {}, onSegm
         val period = Period.of(kind, state.today, back, first)
         val data = remember(state.summaries, period, state.today) { Periods.compute(state.summaries, period, state.today, zone) }
         val oldest = first ?: state.today
+        // The roads of the chosen time; the ones before stay until these are drawn.
+        val ids = remember(state.summaries, period) { state.summaries.filter { Insights.dayOf(it.start, zone) in period }.mapTo(HashSet()) { it.id } }
+        var driven by remember { mutableStateOf<Driven?>(null) }
+        LaunchedEffect(all.trips, ids) { driven = vm.roads(all.trips, ids) }
         val canGoBack = kind != PeriodKind.ALL && Period.of(kind, state.today, back + 1, first).to >= oldest
         fun tripsOf(ids: Collection<Long>) = state.trips.filter { it.trip.id in ids }
         fun toggle(key: String) { haptics.tick(); open = if (open == key) null else key }
 
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-            item(key = "who") { WhoChips(all, who) { haptics.tick(); who = it; open = null } }
             item(key = "period") {
                 PeriodPicker(
-                    kind, period, state.today, canGoBack,
+                    kind, period, state.today, canGoBack, Modifier.padding(horizontal = ScreenPadding),
                     onKind = { haptics.tick(); kind = it; back = 0; open = null },
                     onBack = { haptics.tick(); back++; open = null },
                     onForward = { haptics.tick(); back--; open = null },
                 )
             }
+            item(key = "who") { WhoChips(all, who) { haptics.tick(); who = it; open = null } }
             if (state.settings.roadsNote == 1 && state.settings.followRoads) item(key = "roads-note") {
                 Row(
                     Modifier.padding(horizontal = ScreenPadding).padding(bottom = 8.dp).fillMaxWidth(),
@@ -428,7 +443,6 @@ fun InsightsScreen(onTrip: (Long) -> Unit, onNewSegment: () -> Unit = {}, onSegm
                         }
                         Text(stringResource(R.string.detail_speed_bands), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
                         BandBars(data.bandsMs.toList(), f, label = { "${f.band(it, data.bandsKind)} ${f.speedUnit}" })
-                        val ids = state.summaries.filter { Insights.dayOf(it.start, zone) in period }.map { it.id }
                         val rpms = ids.mapNotNull { state.rpm[it] }
                         if (rpms.isNotEmpty()) {
                             val sum = LongArray(ObdStats.RPM_BAND_COUNT) { i -> rpms.sumOf { it.ms[i] } }
@@ -444,8 +458,9 @@ fun InsightsScreen(onTrip: (Long) -> Unit, onNewSegment: () -> Unit = {}, onSegm
                 item(key = "where") {
                     Column(Modifier.padding(horizontal = ScreenPadding)) {
                         SectionTitle(stringResource(R.string.insights_where))
+                        RoadsCard(driven, f) { haptics.tick(); onRoads(kind, back, who) }
                         if (data.places.isNotEmpty()) {
-                            Text(stringResource(R.string.insights_places), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                            Text(stringResource(R.string.insights_places), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                             val top = data.places.maxOf { it.ids.size }
                             data.places.forEach { g ->
                                 BarRow(g.name, pluralStringResource(R.plurals.trip_count, g.ids.size, g.ids.size), g.ids.size.toFloat() / top, open == "place:${g.name}") { toggle("place:${g.name}") }
@@ -525,11 +540,11 @@ fun InsightsScreen(onTrip: (Long) -> Unit, onNewSegment: () -> Unit = {}, onSegm
 
 /** Week / Month / Year / All, and ‹ › to step to earlier periods. */
 @Composable
-private fun PeriodPicker(
-    kind: PeriodKind, period: Period, today: LocalDate, canGoBack: Boolean,
+internal fun PeriodPicker(
+    kind: PeriodKind, period: Period, today: LocalDate, canGoBack: Boolean, modifier: Modifier, sinceToo: Boolean = true,
     onKind: (PeriodKind) -> Unit, onBack: () -> Unit, onForward: () -> Unit,
 ) {
-    Column(Modifier.padding(horizontal = ScreenPadding)) {
+    Column(modifier) {
         val labels = listOf(R.string.period_week, R.string.period_month, R.string.period_year, R.string.period_all)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             PeriodKind.entries.forEachIndexed { i, k ->
@@ -542,7 +557,7 @@ private fun PeriodPicker(
                 ) { Text(stringResource(labels[i]), maxLines = 1) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (sinceToo || kind != PeriodKind.ALL) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val stepper = kind != PeriodKind.ALL
             IconButton(onClick = onBack, enabled = stepper && canGoBack, modifier = Modifier.graphicsLayer { alpha = if (stepper) 1f else 0f }) {
                 Icon(HejjeIcons.ChevronRight, stringResource(R.string.period_earlier), Modifier.graphicsLayer { rotationZ = 180f })
@@ -559,7 +574,7 @@ private fun PeriodPicker(
 }
 
 @Composable
-private fun periodLabel(p: Period, today: LocalDate): String {
+internal fun periodLabel(p: Period, today: LocalDate): String {
     val locale = LocalConfiguration.current.locales[0]
     return when (p.kind) {
         PeriodKind.WEEK -> when (p.back) {

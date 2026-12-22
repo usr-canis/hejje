@@ -23,7 +23,7 @@
 | **Any vehicle** | A Garage for cars, motorbikes, scooters and bicycles, each with its own Bluetooth devices and settings. Mark a trip as passenger. |
 | **Honest figures** | Anything that can only be estimated is marked ≈, and figures that don't fit the vehicle are flagged instead of shown as fact. |
 | **Every trip in detail** | Route map coloured by speed, a timeline of stops, linked speed, elevation and braking charts, cruising and top speed. |
-| **Insights** | Week, month, year or all time: totals, highlights, a driving calendar, speed, idle and RPM bands, and Segments you drive often. |
+| **Insights** | Week, month, year or all time: totals, highlights, a driving calendar, speed, idle and RPM bands, a map of all roads driven, and Segments you drive often. |
 | **Car data (optional)** | A Bluetooth OBD-II adapter adds engine speed, coolant, fuel use and economy. Read-only. |
 | **Share** | A picture of the trip, a PDF report, or a replay video of the route in 3D, with private places cut out. |
 
@@ -52,6 +52,7 @@
 - **Search:** places (start, end and on the way), notes, tags, dates ("12 oct", "last week") and distances ("over 50 km"), typos allowed, best match first. Press Search on the keyboard to find a place on the map and list the trips that went near it.
 
 ### Insights and segments
+- **All roads driven** is one map of every road you took in the chosen time, stronger where you drove more often. Each road counts once. Tap a road to see its drives.
 - Pick a period and step back through earlier ones; every section follows it. Filter by vehicle.
 - Overview compared with the last period, highlights, a calendar, and when, how and where you drive.
 - **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it, to the second. Drag either end on the map to adjust it. Hejje also suggests stretches you've driven three or more times.

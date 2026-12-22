@@ -49,6 +49,11 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Another drive counts when it passes near enough to both ends: 5% of the segment's length, at least 40 m and at most 120 m (`Stretches.reach`).
 - Times being compared show seconds under an hour (`Formatter.exact`). Removing one can be undone.
 
+## Insights
+- The time is chosen first, the vehicle below it. Everything on the page follows both.
+- All roads driven (`RoadsScreen`): each road is drawn once (`DrivenRoads`), in three strengths: once, 2 to 4 drives, 5 or more. It takes over the time and vehicle chosen in Insights.
+- The card in Insights is drawn without a map under it: no map engine inside a page that scrolls.
+
 ## Live map
 - It comes up by itself when a drive starts, and when the app is opened during one. Back goes to the trips, and it stays closed until the app is opened anew.
 - The recording card on Trips has a small map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording bar on the page.

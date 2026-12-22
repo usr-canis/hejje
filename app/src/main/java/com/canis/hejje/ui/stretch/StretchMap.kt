@@ -57,6 +57,8 @@ import com.canis.hejje.ui.map.latLngOrNull
 import com.canis.hejje.ui.map.rememberFlags
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
+import com.canis.hejje.ui.insights.ROAD_DP
+import com.canis.hejje.ui.insights.roadColor
 import com.canis.hejje.ui.theme.Palette
 import java.util.Locale
 import kotlin.math.max
@@ -70,6 +72,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -96,6 +99,8 @@ fun StretchMap(
     onTap: (lat: Double, lon: Double, reachM: Double) -> Unit,
     modifier: Modifier = Modifier,
     description: String = "",
+    /** How often each of [lines] was driven ([com.canis.hejje.domain.DrivenRoads.Road.level]); without it they are all drawn alike. */
+    often: List<Int>? = null,
     size: MapFrame? = null,
     onDrag: (end: Int, lat: Double, lon: Double) -> Unit = { _, _, _ -> },
     onDragEnd: () -> Unit = {},
@@ -131,7 +136,7 @@ fun StretchMap(
         }
     }
     if (mapView == null) {
-        StretchCanvas(lines, frame, a, b, stretch, onTap, onDrag, onDragEnd, dragging, highlight, size?.cover ?: 0.dp, modifier, description)
+        StretchCanvas(lines, often, frame, a, b, stretch, onTap, onDrag, onDragEnd, dragging, highlight, size?.cover ?: 0.dp, modifier, description)
         return
     }
 
@@ -266,10 +271,10 @@ fun StretchMap(
 
     LaunchedEffect(style, lines) {
         val s = style ?: return@LaunchedEffect
-        runCatching { Layers.lines(s, lines, palette, stretch != null) }
+        runCatching { Layers.lines(s, lines, often, palette, stretch != null) }
     }
     LaunchedEffect(style, stretch != null) {
-        runCatching { style?.getLayer("driven")?.setProperties(PropertyFactory.lineOpacity(drivenAlpha(stretch != null))) }
+        runCatching { style?.getLayer("driven")?.setProperties(PropertyFactory.lineOpacity(if (often != null) 1f else drivenAlpha(stretch != null))) }
     }
     LaunchedEffect(style, highlight, dragging, if (dragging == 0) a else if (dragging == 1) b else null) {
         val s = style ?: return@LaunchedEffect
@@ -291,8 +296,8 @@ private fun bounds(points: List<LatLng>): LatLngBounds? {
 private object Layers {
     private fun num(v: Double) = String.format(Locale.US, "%.6f", v)
 
-    private fun line(r: MapRoute): String = buildString {
-        append("""{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[""")
+    private fun line(r: MapRoute, level: Int = 0): String = buildString {
+        append("""{"type":"Feature","properties":{"n":$level},"geometry":{"type":"LineString","coordinates":[""")
         for (i in 0 until r.size) {
             if (i > 0) append(',')
             append('[').append(num(r.lon[i])).append(',').append(num(r.lat[i])).append(']')
@@ -309,8 +314,8 @@ private object Layers {
 
     private val round = arrayOf(PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND))
 
-    fun lines(style: Style, lines: List<MapRoute>, palette: Palette, chosen: Boolean) {
-        source(style, "driven", collection(lines.map(::line)))
+    fun lines(style: Style, lines: List<MapRoute>, often: List<Int>?, palette: Palette, chosen: Boolean) {
+        source(style, "driven", collection(lines.mapIndexed { i, r -> line(r, often?.getOrNull(i) ?: 0) }))
         if (style.getLayer("driven") == null) {
             style.addLayer(
                 LineLayer("driven", "driven").withProperties(
@@ -318,6 +323,13 @@ private object Layers {
                     PropertyFactory.lineWidth(3f), *round,
                 ),
             )
+            if (often != null) {
+                fun by(values: List<Expression>) = Expression.match(Expression.get("n"), values[0], Expression.stop(1, values[1]), Expression.stop(2, values[2]))
+                style.getLayer("driven")?.setProperties(
+                    PropertyFactory.lineColor(by((0..2).map { Expression.color(roadColor(palette, it).toArgb()) })), PropertyFactory.lineOpacity(1f),
+                    PropertyFactory.lineWidth(by((0..2).map { Expression.literal(ROAD_DP[it]) })), PropertyFactory.lineSortKey(Expression.get("n")),
+                )
+            }
         }
     }
 
@@ -345,7 +357,7 @@ private object Layers {
     }
 
     fun stretch(style: Style, a: Pair<Double, Double>?, b: Pair<Double, Double>?, stretch: MapRoute?, palette: Palette, flags: Pair<Bitmap, Bitmap>) {
-        source(style, "stretch", collection(listOfNotNull(stretch?.takeIf { it.size > 1 }?.let(::line))))
+        source(style, "stretch", collection(listOfNotNull(stretch?.takeIf { it.size > 1 }?.let { line(it) })))
         val points = listOfNotNull(a?.let { Triple(it.first, it.second, 0) }, b?.let { Triple(it.first, it.second, 1) })
         source(
             style, "ends",
@@ -384,6 +396,7 @@ private fun drivenAlpha(chosen: Boolean) = if (chosen) 0.12f else 0.32f
 @Composable
 private fun StretchCanvas(
     lines: List<MapRoute>,
+    often: List<Int>?,
     frame: List<MapRoute>,
     a: Pair<Double, Double>?,
     b: Pair<Double, Double>?,
@@ -458,7 +471,11 @@ private fun StretchCanvas(
             for (i in 0 until r.size) at(r.lat[i], r.lon[i]).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
         }
         fun stroke(width: Float) = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        for (r in lines) drawPath(path(r), palette.accent.copy(alpha = drivenAlpha(stretch != null)), style = stroke(3.dp.toPx()))
+        lines.forEachIndexed { i, r ->
+            val n = often?.getOrNull(i)
+            if (n != null) drawPath(path(r), roadColor(palette, n), style = stroke(ROAD_DP[n].dp.toPx()))
+            else drawPath(path(r), palette.accent.copy(alpha = drivenAlpha(stretch != null)), style = stroke(3.dp.toPx()))
+        }
         stretch?.let { r ->
             val p = path(r)
             drawPath(p, palette.routeCasing, style = stroke(9.dp.toPx()))

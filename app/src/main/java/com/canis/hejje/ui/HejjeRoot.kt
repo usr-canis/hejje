@@ -224,6 +224,7 @@ object Routes {
     fun found(points: DoubleArray, name: String) = "found?pts=${points.joinToString(",")}&name=${android.net.Uri.encode(name)}"
     fun sighting(tripId: Long, id: Long) = "sighting/$tripId?id=$id"
     fun similar(tripId: Long) = "similar/$tripId"
+    fun roads(kind: String, back: Int, who: String) = "roads/$kind/$back/$who"
     fun replay(tripId: Long) = "replay/$tripId"
     val TOP = setOf(TRIPS, INSIGHTS, SETTINGS)
 }
@@ -406,7 +407,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                         ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
                     }
                     composable(Routes.INSIGHTS) {
-                        ScreenBackground { InsightsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }) }
+                        ScreenBackground { InsightsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }) }
                     }
                     composable(Routes.SETTINGS) { ScreenBackground { SettingsScreen(onOpen = { nav.navigate(it) }) } }
                     composable("trip/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
@@ -426,6 +427,14 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                     ) { back ->
                         ScreenBackground {
                             com.canis.hejje.ui.detail.SightingScreen(back.arguments?.getLong("trip") ?: -1L, back.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
+                        }
+                    }
+                    composable("roads/{kind}/{back}/{who}", arguments = listOf(navArgument("back") { type = NavType.IntType })) { at ->
+                        ScreenBackground {
+                            com.canis.hejje.ui.insights.RoadsScreen(
+                                com.canis.hejje.domain.PeriodKind.valueOf(at.arguments?.getString("kind") ?: "ALL"), at.arguments?.getInt("back") ?: 0,
+                                at.arguments?.getString("who") ?: com.canis.hejje.ui.insights.WHO_MINE, onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) },
+                            )
                         }
                     }
                     composable("similar/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->

@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
@@ -132,7 +133,7 @@ fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Mod
         bandsMs.forEachIndexed { i, ms ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    label(i), Modifier.width(112.dp),
+                    label(i), Modifier.width(maxOf(112f, 100 * LocalDensity.current.fontScale + 8).dp).padding(end = 8.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 )
                 val share = ms.toFloat() / total
