@@ -63,6 +63,39 @@ class WildlifeTest {
         assertTrue(Geo.distance(found.stretch.lat, found.stretch.lon, tiger.lat, tiger.lon) > 5_000)
     }
 
+    @Test fun marks_standLooselyInTheForest_whereverTheRecordsAre() {
+        val s = Wildlife.stretches(listOf(drive(11.62, 11.70, 76.63)), reserves) { _, _ -> LandCover.Kind.DECIDUOUS }.first { it.reserve == "Bandipur" }
+        val forest = Forest.of(s, reserves) { _, _ -> null }!!
+        val spots = forest.places(5, emptyList())
+        assertEquals(5, spots.size)
+        assertEquals("the same each time", spots, forest.places(5, emptyList()))
+        for ((lat, lon) in spots) {
+            assertEquals("Bandipur", Reserves.at(lat, lon, reserves)?.name)
+            assertTrue("off the road", s.points.minOf { Geo.distance(it.lat, it.lon, lat, lon) } > 700)
+        }
+        for (a in spots) for (b in spots) if (a !== b) assertTrue("apart", Geo.distance(a.first, a.second, b.first, b.second) > 1_000)
+    }
+
+    @Test fun theForestAroundTheRoad_isWildLandOnly_andStripedWithSoftEdges() {
+        val s = Wildlife.stretches(listOf(drive(13.0, 13.2, 77.0)), reserves) { _, _ -> LandCover.Kind.SAVANNA }.single()
+        // Fields east of the road.
+        val f = Forest.of(s, reserves) { _, lon -> if (lon > 77.02) LandCover.Kind.CROPS else LandCover.Kind.SAVANNA }!!
+        assertTrue(f.at(13.1, 76.98) > 0.95f); assertEquals(0f, f.at(13.1, 77.04), 0f); assertEquals("too far off", 0f, f.at(13.1, 76.93), 0.01f)
+        assertTrue(f.places(5, emptyList()).all { it.second < 77.02 })
+        val p = f.stripes(dark = false)
+        val seen = p.argb.filter { it ushr 24 > 60 }
+        assertTrue("stripes", seen.count { it shr 16 and 255 < 60 } > seen.size / 12); assertTrue("and fur between", seen.count { it shr 16 and 255 > 200 } > seen.size / 4)
+        assertTrue("no hard edge", (0 until p.width).all { p.argb[it] ushr 24 < 40 })
+        assertNull(Forest.of(s, reserves) { _, _ -> LandCover.Kind.CROPS })
+    }
+
+    @Test fun theTigerIsTheMark_whereverOneWasRecorded_andItsForestIsStriped() {
+        val s = Wildlife.stretches(listOf(drive(13.0, 13.1, 77.0)), reserves) { _, _ -> LandCover.Kind.MIXED }
+        val with = Wildlife.found(s, List(4) { record("Elephas maximus", 13.05, 77.0) } + record("Panthera tigris", 13.05, 77.0, hidden = true)).single()
+        assertEquals(Animal.TIGER, with.mark); assertEquals(listOf(Animal.TIGER, Animal.ELEPHANT), Wildlife.shown(with)); assertTrue(Wildlife.tigers(with))
+        assertFalse(Wildlife.tigers(Wildlife.found(s, listOf(record("Elephas maximus", 13.05, 77.0))).single()))
+    }
+
     @Test fun marksDiffer_whereTheRecordsAllowIt() {
         val s = Wildlife.stretches(listOf(drive(13.0, 13.1, 77.0), drive(13.5, 13.6, 77.0, 9_000_000)), reserves) { _, _ -> LandCover.Kind.GRASS }
         val r = listOf(13.05, 13.55).flatMap { la -> List(3) { record("Elephas maximus", la, 77.0) } + record("Melursus ursinus", la, 77.0) + List(9) { record("Pavo cristatus", la, 77.0, group = 'A') } }

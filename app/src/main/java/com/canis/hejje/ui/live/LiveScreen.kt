@@ -203,7 +203,7 @@ internal fun LiveScreen(onBack: () -> Unit, onStyle: () -> Unit) {
                 Text(stringResource(R.string.stop_drive))
             }
         }
-        val told = soFar
+        val told = soFar?.takeIf { it.drive == live.startedAt }
         if (told == null) {
             if (System.currentTimeMillis() - live.startedAt < 90_000) item(key = "soon") {
                 Text(

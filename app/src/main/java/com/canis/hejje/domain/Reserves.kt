@@ -11,6 +11,8 @@ class Reserve(val name: String, val rings: List<DoubleArray>) {
     private val south = rings.minOf { r -> r.filterIndexed { i, _ -> i % 2 == 1 }.min() }
     private val north = rings.maxOf { r -> r.filterIndexed { i, _ -> i % 2 == 1 }.max() }
 
+    val bounds get() = DriveLight.Box(south, west, north, east)
+
     fun contains(lat: Double, lon: Double): Boolean =
         lon in west..east && lat in south..north && rings.count { DriveLight.contains(it, lon, lat) } % 2 == 1
 }

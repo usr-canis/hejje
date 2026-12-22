@@ -35,6 +35,7 @@ import com.canis.hejje.data.db.SightingEntity
 import com.canis.hejje.domain.Animal
 import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.Forest
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.domain.LandCover
@@ -54,7 +55,11 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** A wild part of the drive with what was recorded there, and the name of a place in it once known. */
-class WildPlace(val found: Wildlife.Found, val near: String?)
+class WildPlace(
+    val found: Wildlife.Found, val near: String?,
+    /** What it covers, once the land is known, and where its animals' marks stand: loosely in it, as in [Wildlife.shown]. */
+    val forest: Forest? = null, val spots: List<Pair<Double, Double>> = emptyList(),
+)
 
 /** The wild parts of the drive, as they are looked up one after another. [month] is the drive's own. */
 class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1) {
@@ -73,13 +78,22 @@ class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1) {
             // Without the land only the reserves are known to be wild.
             val kind = (if (land) container.landTiles.kinds(all.map { it.lat to it.lon }, time) else null) ?: { _, _ -> null }
             val stretches = Wildlife.stretches(pieces, container.reserves, kind)
+            // The land around the wild parts too, for what the forests cover.
+            val around = (if (land && stretches.isNotEmpty()) container.landTiles.kinds(stretches.flatMap(Forest::reach), time) else null) ?: { _, _ -> null }
+            val forests = HashMap<Wildlife.Stretch, Forest?>()
             val records = LinkedHashMap<Wildlife.Cell, List<Wildlife.Record>>()
             val names = HashMap<Int, String?>()
             for (i in stretches.indices) {
                 for (c in Wildlife.cells(stretches[i])) if (c !in records) container.wildlife.of(c, month)?.let { records[c] = it }
                 if (stretches[i].reserve == null) names[i] = runCatching { container.places.name(stretches[i].lat, stretches[i].lon) }.getOrNull()?.substringBefore(',')
                 val done = stretches.take(i + 1)
-                emit(WildState(Wildlife.found(done, records.values.flatten()).map { f -> WildPlace(f, names[stretches.indexOf(f.stretch)]) }, month))
+                val taken = ArrayList<Pair<Double, Double>>()
+                emit(WildState(Wildlife.found(done, records.values.flatten()).map { f ->
+                    val forest = forests.getOrPut(f.stretch) { Forest.of(f.stretch, container.reserves, around) }
+                    val spots = forest?.places(Wildlife.shown(f).size, taken).orEmpty()
+                    taken += spots
+                    WildPlace(f, names[stretches.indexOf(f.stretch)], forest, spots)
+                }, month))
             }
         }.flowOn(Dispatchers.Default)
     }

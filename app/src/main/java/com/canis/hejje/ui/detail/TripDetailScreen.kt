@@ -87,6 +87,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.R
 import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Formatter
@@ -130,6 +131,7 @@ import com.canis.hejje.ui.map.RecentreButton
 import com.canis.hejje.ui.map.RouteSketch
 import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
+import com.canis.hejje.ui.map.TigerLand
 import com.canis.hejje.ui.map.WildMark
 import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
@@ -279,11 +281,16 @@ fun TripDetailScreen(
     val mine by vm.mine.collectAsStateWithLifecycle()
     val hiding by vm.hiding.collectAsStateWithLifecycle()
     var wildPlace by rememberSaveable { mutableIntStateOf(-1) }
-    // One mark for each wild part of the drive, in the middle of the road driven through it, and the user's own.
+    // The animals of each wild part of the drive, loosely in it (without the land, one on the road), and the user's own.
     val marks = remember(wild, mine, hiding) {
-        wild.places.mapIndexedNotNull { i, p -> p.found.mark?.let { WildMark("w$i", p.found.stretch.lat, p.found.stretch.lon, it, false, p.found.stretch.time) } } +
+        wild.places.flatMapIndexed { i, p ->
+            val s = p.found.stretch
+            if (p.spots.isEmpty()) listOfNotNull(p.found.mark?.let { WildMark("w$i", s.lat, s.lon, it, false, s.time, beside = true) })
+            else Wildlife.shown(p.found).zip(p.spots).mapIndexed { n, (animal, at) -> WildMark("w$i", at.first, at.second, animal, false, s.time, rank = n) }
+        } +
             mine.filterNot { PrivacyZones.inside(it.entity.lat, it.entity.lon, hiding) }.map { WildMark("m${it.entity.id}", it.entity.lat, it.entity.lon, it.animal, true, it.passed) }
     }
+    val tigerLand = remember(wild) { wild.places.mapNotNull { p -> p.forest?.takeIf { Wildlife.tigers(p.found) }?.let { TigerLand(it, p.found.stretch.time) } } }
     val sky by vm.sky.collectAsStateWithLifecycle()
     val sheet = rememberPullSheet()
     val list = rememberLazyListState()
@@ -338,7 +345,7 @@ fun TripDetailScreen(
                         bySpeed = bySpeed, byFuel = byFuel, markers = state.markers, highlight = highlight, dashed = state.startGapLine,
                         description = stringResource(R.string.detail_map_description, title), focus = focus,
                         light = sky.scene, ground = sky.ground, part = part, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
-                        wild = marks, onWild = { id -> haptics.tick(); id.drop(1).toLong().let { if (id[0] == 'w') wildPlace = it.toInt() else onSighting(it) } },
+                        wild = marks, tigerLand = tigerLand, onWild = { id -> haptics.tick(); id.drop(1).toLong().let { if (id[0] == 'w') wildPlace = it.toInt() else onSighting(it) } },
                     )
                 }
                 // The route itself is there from the first moment; the map comes in behind it.

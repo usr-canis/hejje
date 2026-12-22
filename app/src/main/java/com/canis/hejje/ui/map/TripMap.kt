@@ -240,6 +240,8 @@ fun TripMap(
     /** Animals along the drive; [onWild] is told the id of the one tapped. */
     wild: List<WildMark> = emptyList(),
     onWild: (String) -> Unit = {},
+    /** Where tigers live, in tiger stripes. */
+    tigerLand: List<TigerLand> = emptyList(),
     /** A mark that is dragged; [onPin] is told where the finger is. */
     pin: WildMark? = null,
     onPin: ((Double, Double) -> Unit)? = null,
@@ -271,7 +273,7 @@ fun TripMap(
     if (mapView == null) {
         LaunchedEffect(palette.isDark) { lookCallback?.invoke(MapLook(topDark = palette.isDark)) }
         LaunchedEffect(Unit) { onDrawn() }
-        RouteCanvas(routes, modifier, bySpeed, markers, byFuel, dashed, frame?.cover ?: 0.dp, wild + listOfNotNull(pin))
+        RouteCanvas(routes, modifier, bySpeed, markers, byFuel, dashed, frame?.cover ?: 0.dp, wild + listOfNotNull(pin), tigerLand)
         return
     }
 
@@ -320,7 +322,7 @@ fun TripMap(
             m.addOnMapClickListener { p ->
                 val at = m.projection.toScreenLocation(p)
                 val reach = 14 * density.density
-                val id = runCatching { m.queryRenderedFeatures(android.graphics.RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach), "wild").firstOrNull()?.getStringProperty("id") }.getOrNull()
+                val id = runCatching { m.queryRenderedFeatures(android.graphics.RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach), "wild-mine", "wild").firstOrNull()?.getStringProperty("id") }.getOrNull()
                 if (id != null) wildTap(id)
                 id != null
             }
@@ -494,6 +496,14 @@ fun TripMap(
         m.addOnCameraIdleListener(idle)
         settled()
         onDispose { m.removeOnCameraMoveListener(move); m.removeOnCameraIdleListener(idle) }
+    }
+    // Last too, and again after a part's light has come, which would lie over them.
+    LaunchedEffect(style, tigerLand, part, light, pictured, palette.isDark) {
+        val s = style ?: return@LaunchedEffect
+        if (light != null && pictured?.first !== s) return@LaunchedEffect
+        val shown = if (light == null) tigerLand else tigerLand.filter { light.within(part.coerceIn(0, light.parts.size), it.time, it.time) }
+        val drawn = withContext(Dispatchers.Default) { shown.map { t -> t.forest.stripes(palette.isDark).let { it to WildLayers.bitmap(it) } } }
+        runCatching { WildLayers.stripes(s, drawn) }
     }
     // After the lines are drawn: the marks stay on top of them.
     LaunchedEffect(style, wild, pin, part, light, lines) {
@@ -842,13 +852,14 @@ internal fun RouteSketch(routes: List<MapRoute>, markers: List<MapMarker>, frame
 @Composable
 fun RouteCanvas(
     routes: List<MapRoute>, modifier: Modifier = Modifier, bySpeed: Boolean = true, markers: List<MapMarker> = emptyList(), byFuel: Boolean = false,
-    dashed: List<MapRoute> = emptyList(), cover: Dp = 0.dp, wild: List<WildMark> = emptyList(),
+    dashed: List<MapRoute> = emptyList(), cover: Dp = 0.dp, wild: List<WildMark> = emptyList(), tigerLand: List<TigerLand> = emptyList(),
 ) {
     val palette = LocalPalette.current
     val flags = rememberFlags(palette)
     val flagImages = remember(flags) { flags.first.asImageBitmap() to flags.second.asImageBitmap() }
     val density = LocalDensity.current.density
     val animals = remember(wild, palette.isDark) { wild.map { AnimalIcons.mark(it.animal, it.mine, palette.isDark, density).asImageBitmap() } }
+    val stripes = remember(tigerLand, palette.isDark) { tigerLand.map { t -> t.forest.stripes(palette.isDark).let { it.box to WildLayers.bitmap(it).asImageBitmap() } } }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(palette.mapBackground)
@@ -868,6 +879,11 @@ fun RouteCanvas(
                 size.width / 2 + (Geo.x(lon, lon0, lat0) * scale).toFloat(),
                 midY - (Geo.y(lat, lat0) * scale).toFloat(),
             )
+            for ((b, image) in stripes) {
+                val a = at(b.north, b.west)
+                val z = at(b.south, b.east)
+                drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset(a.x.toInt(), a.y.toInt()), dstSize = androidx.compose.ui.unit.IntSize((z.x - a.x).toInt(), (z.y - a.y).toInt()))
+            }
             for (r in routes) {
                 for (i in 1 until r.size) {
                     drawLine(palette.routeCasing, at(r.lat[i - 1], r.lon[i - 1]), at(r.lat[i], r.lon[i]), 7.5.dp.toPx(), StrokeCap.Round)
@@ -885,7 +901,7 @@ fun RouteCanvas(
                     drawLine(palette.accent.copy(alpha = 0.7f), at(r.lat[i - 1], r.lon[i - 1]), at(r.lat[i], r.lon[i]), 3.dp.toPx(), StrokeCap.Butt, dash)
                 }
             }
-            wild.forEachIndexed { i, m -> at(m.lat, m.lon).let { drawImage(animals[i], Offset(it.x - if (m.mine) animals[i].width / 2f else animals[i].width + 10.dp.toPx(), it.y - animals[i].height / 2)) } }
+            wild.forEachIndexed { i, m -> at(m.lat, m.lon).let { drawImage(animals[i], Offset(it.x - if (m.beside) animals[i].width + 10.dp.toPx() else animals[i].width / 2f, it.y - animals[i].height / 2)) } }
             val round = roundTrip(routes, markers)
             for (m in markers) {
                 val p = at(m.lat, m.lon)

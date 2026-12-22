@@ -21,7 +21,7 @@ object Wildlife {
 
     class Species(val name: String, val sci: String, val animal: Animal, val count: Int)
 
-    /** A wild part of the drive. [lat], [lon] is the middle of it, on the road: where its mark stands. */
+    /** A wild part of the drive. [lat], [lon] is the middle of it, on the road. */
     class Stretch(val points: List<DriveLight.At>, val km: Double, val kind: LandCover.Kind, val reserve: String?) {
         private val mid = points[points.size / 2]
         val lat get() = mid.lat
@@ -37,9 +37,17 @@ object Wildlife {
         val all: List<Species> = (near + hidden).groupBy { it.sci }.map { (_, l) -> Species(l[0].name, l[0].sci, l[0].animal, l.sumOf { it.count }) }.sortedWith(compareBy<Species> { it.animal != mark }.then(ORDER))
     }
 
+    /** The animals of [f] that get a mark on the map: one for each kind of drawing, the place's own first. */
+    fun shown(f: Found): List<Animal> = f.all.map { it.animal }.distinct().take(SHOWN)
+
+    /** Tigers live here: a tiger reserve, or a forest where one was recorded. */
+    fun tigers(f: Found): Boolean = f.stretch.reserve != null || f.all.any { it.animal == Animal.TIGER }
+
     private val WILD = setOf(
         LandCover.Kind.EVERGREEN, LandCover.Kind.DECIDUOUS, LandCover.Kind.MIXED, LandCover.Kind.SHRUB, LandCover.Kind.SAVANNA, LandCover.Kind.GRASS, LandCover.Kind.WETLAND,
     )
+
+    fun wild(kind: LandCover.Kind?) = kind in WILD
 
     /** Points about [STEP_KM] apart along the drive, with how far each stands for. */
     private class Step(val at: DriveLight.At, val km: Double, val key: String?, val kind: LandCover.Kind?)
@@ -106,8 +114,9 @@ object Wildlife {
             val b = species(hidden)
             val years = (near + hidden).map { it.year }.filter { it > 0 }
             val all = (a + b).groupBy { it.sci }.values.map { l -> Species(l[0].name, l[0].sci, l[0].animal, l.sumOf { it.count }) }
-                .sortedWith(compareBy<Species> { !(s.reserve != null && it.animal == Animal.TIGER) }.then(ORDER))
-            val mark = (all.firstOrNull { it.animal !in used } ?: all.first()).animal
+                .sortedWith(compareBy<Species> { it.animal != Animal.TIGER }.then(ORDER))
+            // The tiger wherever there is one; else an animal no other place has yet.
+            val mark = (all.first().takeIf { it.animal == Animal.TIGER } ?: all.firstOrNull { it.animal !in used } ?: all.first()).animal
             used += mark
             Found(s, a, b, if (years.isEmpty()) IntRange.EMPTY else years.min()..years.max(), mark)
         }
@@ -177,6 +186,7 @@ object Wildlife {
     private fun away(lat: Double, lon: Double, lat2: Double, lon2: Double) = hypot((lat2 - lat) * 110.57, (lon2 - lon) * 111.32 * cos(Math.toRadians(lat)))
 
     const val NEAR_KM = 2.0
+    private const val SHOWN = 5
     private const val STEP_KM = 0.25
     private const val GAP_KM = 3.0
     private const val MIN_KM = 2.0

@@ -68,7 +68,7 @@
 ### Extras
 - **The map as it was:** a trip's map shows the light and weather of the drive: street lights at night, dawn, rain and mist where they were. A drive through day and night gets a slider that steps through each day and night of it. The trip page is a sheet over it: pull it up to read, down to fill the screen with the map.
 - **Compared to usual:** once you've made a similar drive before, a trip says how it went against the others: longer or shorter, how much of that was standing still, the normal range, the best time to leave and the other routes you take.
-- **Wildlife:** where a drive went through forest, scrub, grassland or wetland, it lists the animals people recorded near there at that time of year, and names the tiger reserves of Karnataka, Kerala and Tamil Nadu. Rare animals are shown for the whole forest, never at an exact point. You can add what you saw yourself; that stays on your phone and in your backups.
+- **Wildlife:** where a drive went through forest, scrub, grassland or wetland, it lists the animals people recorded near there at that time of year, and names the tiger reserves of Karnataka, Kerala and Tamil Nadu. On the map the animals stand loosely in their forest, never where they were recorded, and tiger country is drawn in tiger stripes. You can add what you saw yourself; that stays on your phone and in your backups.
 - **Replay video:** a short vertical video of any trip or part of one, made on the phone: a 3D view over real terrain with the real sky and weather of that hour, road and town names along the way.
 - **Stop reminders:** name a stop after you park; later drives tell you when it's coming up.
 - **Parked car:** where you left each vehicle and how long ago.

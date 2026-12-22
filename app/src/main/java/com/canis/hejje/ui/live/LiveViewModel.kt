@@ -38,7 +38,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The drive until a moment ago, told as on a trip's page. */
-internal class SoFar(val stats: TripStats, val chart: ChartSeries, val timeline: List<TimelineEntry>, val baro: Boolean)
+internal class SoFar(
+    /** When the drive it tells of began. */
+    val drive: Long,
+    val stats: TripStats, val chart: ChartSeries, val timeline: List<TimelineEntry>, val baro: Boolean)
 
 /**
  * The drive being recorded, for the live page: its line on the roads and where the vehicle is on it.
@@ -78,11 +81,12 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
 
     private suspend fun place(n: Now, scope: CoroutineScope) {
         if (n.drive != null && n.drive != drive) {
-            // The next drive: nothing of the one before stays.
+            // The next drive: nothing of the one before stays. What [tell] says knows its own drive, and may
+            // have come before this.
             drive = n.drive
             last = null
             roadLine.reset()
-            _line.value = emptyList(); _fix.value = null; _reserve.value = null; _soFar.value = null
+            _line.value = emptyList(); _fix.value = null; _reserve.value = null
         }
         val p = n.at ?: return
         if (believable(p, last)) last = p
@@ -150,7 +154,7 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
         ) ?: return null
         val all = listOf(seg)
         val stats = StatsCalculator.compute(all, vehicle)
-        return SoFar(stats, ChartSeries.of(all), Timeline.of(all, stats.stops), seg.data.baro)
+        return SoFar(l.startedAt, stats, ChartSeries.of(all), Timeline.of(all, stats.stops), seg.data.baro)
     }
 
     fun update(change: (com.canis.hejje.data.SettingsData) -> com.canis.hejje.data.SettingsData) {

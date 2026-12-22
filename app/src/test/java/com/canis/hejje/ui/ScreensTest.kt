@@ -44,6 +44,7 @@ import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.food.NextStop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -723,6 +724,24 @@ class ScreensTest {
         rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Full screen map").fetchSemanticsNodes().isNotEmpty() }
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun theDriveSoFar_staysWhenThePositionComesAfterIt() {
+        awaitTrips()
+        val controller = app.container.controller
+        rule.runOnUiThread { controller.manualStart() }
+        val sim = DriveSim(t = System.currentTimeMillis(), lat = 13.05, lon = 77.7).drive(120, 14f)
+        rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }
+        val vm = com.canis.hejje.ui.live.LiveViewModel(app.container)
+        fun until(work: suspend () -> Unit, done: () -> Boolean) {
+            val job = app.container.scope.launch { work() }
+            rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(100); done() }
+            runBlocking { job.cancel(); job.join() }
+        }
+        until({ vm.tell() }) { vm.soFar.value != null }
+        until({ vm.follow() }) { vm.fix.value != null }
+        assertEquals(controller.live.value!!.startedAt, vm.soFar.value?.drive)
+        rule.runOnUiThread { controller.manualStop() }
     }
 
     @Test fun openingTheAppDuringADrive_bringsTheMapUpAgain() {
