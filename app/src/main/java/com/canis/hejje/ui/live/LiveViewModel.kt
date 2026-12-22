@@ -56,6 +56,7 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
     private val roadLine = LiveRoadLine()
     private var net: Job? = null
     private var last: RawPoint? = null
+    private var drive: Long? = null
     private val _line = MutableStateFlow<List<Pair<Double, Double>>>(emptyList())
     val line = _line.asStateFlow()
     private val _fix = MutableStateFlow<LiveFix?>(null)
@@ -67,15 +68,22 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
     val soFar = _soFar.asStateFlow()
     private val newRoads = MutableStateFlow(0)
 
-    private class Now(val at: RawPoint?, val trace: TraceState, val roads: Boolean)
+    private class Now(val drive: Long?, val at: RawPoint?, val trace: TraceState, val roads: Boolean)
 
     suspend fun follow() = coroutineScope {
-        val now = combine(live.map { it?.last }.distinctUntilChanged(), container.controller.trace.state, settings.map { it.followRoads }.distinctUntilChanged(), newRoads) { p, t, r, _ -> Now(p, t, r) }
+        val now = combine(live.map { it?.startedAt to it?.last }.distinctUntilChanged(), container.controller.trace.state, settings.map { it.followRoads }.distinctUntilChanged(), newRoads) { p, t, r, _ -> Now(p.first, p.second, t, r) }
         // One after another, always the newest: a slow phone falls behind by a moment, never further.
         now.conflate().collect { place(it, this) }
     }
 
     private suspend fun place(n: Now, scope: CoroutineScope) {
+        if (n.drive != null && n.drive != drive) {
+            // The next drive: nothing of the one before stays.
+            drive = n.drive
+            last = null
+            roadLine.reset()
+            _line.value = emptyList(); _fix.value = null; _reserve.value = null; _soFar.value = null
+        }
         val p = n.at ?: return
         if (believable(p, last)) last = p
         val at = last ?: return

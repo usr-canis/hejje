@@ -192,6 +192,7 @@ class ScreensTest {
         awaitTrips()
         val controller = app.container.controller
         rule.runOnUiThread { controller.manualStart() }
+        fromLiveToTrips()
         val sim = DriveSim(t = System.currentTimeMillis(), lat = 13.05, lon = 77.7).apply { heading = 30.0 }.drive(60, 14f)
         rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("This trip, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -684,8 +685,10 @@ class ScreensTest {
         rule.runOnUiThread { controller.manualStart() }
         val sim = DriveSim(t = System.currentTimeMillis(), lat = 12.03, lon = 76.12).apply { heading = 20.0 }.drive(60, 9f).idle(100).drive(60, 9f, turnPerSec = 1.0)
         rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }
-        await("Live map")
-        rule.onNodeWithText("Live map").performClick()
+        // The drive brought its map up by itself. Back goes to the trips and stays there; the card opens it again.
+        fromLiveToTrips()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.onNodeWithContentDescription("Live map").performClick()
         await("Tiger Reserve · drive gently")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Elevation").fetchSemanticsNodes().isNotEmpty() }
         shot(name)
@@ -698,6 +701,11 @@ class ScreensTest {
             rule.onNodeWithContentDescription("Full screen map").performClick()
             rule.waitForIdle()
             shot("$name-down")
+            // Also from the full map, back is the trips.
+            rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithContentDescription("Live map").performClick()
+            await("Tiger Reserve · drive gently")
             // The view button goes round, and the choice is kept.
             rule.onNodeWithContentDescription("Flat map, turning with the vehicle").performClick()
             rule.waitUntil(5_000) { app.container.settings.current.liveTilt == 0f }
@@ -708,6 +716,23 @@ class ScreensTest {
         rule.runOnUiThread { controller.manualStop() }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("This week", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         runBlocking { app.container.settings.update { it.copy(mapSkin = "auto", liveTilt = 50f, liveNorthUp = false) } }
+    }
+
+    /** A drive that starts brings up its live map; back goes to the trips, with the recording card on top. */
+    private fun fromLiveToTrips() {
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Full screen map").fetchSemanticsNodes().isNotEmpty() }
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun openingTheAppDuringADrive_bringsTheMapUpAgain() {
+        awaitTrips()
+        rule.runOnUiThread { app.container.controller.manualStart() }
+        fromLiveToTrips()
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        fromLiveToTrips()
+        rule.runOnUiThread { app.container.controller.manualStop() }
     }
 
     @Test fun about_endsInTheGraveyard() = graveyard("graveyard")
@@ -763,6 +788,7 @@ class ScreensTest {
         val controller = app.container.controller
         app.container.food.showNext(NextStop("Café Coffee Day, Hosur Road Highway Outlet", "coffee", 4_200.0, 0.0))
         rule.runOnUiThread { controller.manualStart() }
+        fromLiveToTrips()
         val sim = DriveSim(t = System.currentTimeMillis(), lat = 13.05, lon = 77.7).apply { heading = 10.0 }.drive(60, 15f)
             .apply { heading = 40.0 }.drive(60, 24f, turnPerSec = 0.4)
         rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }

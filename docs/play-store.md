@@ -25,7 +25,7 @@ GitHub release), and the privacy policy is published.
 >
 > MADE FOR REAL TRAFFIC
 > • Measures crawling and stop-and-go traffic with your phone's motion sensors as well as GPS
-> • A calm drive card: one big speed figure, distance, time and only what matters now
+> • A calm drive card: your route on a small map, speed, distance, time and only what matters now
 >
 > SEE EVERY TRIP CLEARLY
 > • Speed, elevation and braking charts linked to the map; average, cruising and top speed

@@ -1,5 +1,10 @@
 package com.canis.hejje.ui.components
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -108,4 +113,14 @@ fun rememberPullSheet(): PullSheet {
     val scope = rememberCoroutineScope()
     val still = LocalReduceMotion.current
     return remember(still) { PullSheet(scope, saved, still) }
+}
+
+/**
+ * Down, only the page's first item ([headPx] tall) is to be read: what comes after it fades out, or its
+ * cut-off top would show under it, behind the navigation bar.
+ */
+fun Modifier.onlyHeadWhenDown(sheet: PullSheet, headPx: Int, page: Color): Modifier = drawWithContent {
+    drawContent()
+    val hidden = 1f - (sheet.at(PullSheet.Stop.DOWN) - sheet.top) / 48.dp.toPx()
+    if (headPx > 0 && hidden > 0f) drawRect(page, Offset(0f, headPx.toFloat()), Size(size.width, size.height - headPx), hidden.coerceAtMost(1f))
 }

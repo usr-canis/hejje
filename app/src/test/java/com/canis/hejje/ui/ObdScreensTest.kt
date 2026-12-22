@@ -7,6 +7,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -368,6 +369,7 @@ class ObdScreensTest {
         runBlocking { app.container.settings.update { it.copy(obdAuto = false) } }
         val controller = app.container.controller
         rule.runOnUiThread { controller.manualStart() }
+        fromLiveToTrips()
         val sim = DriveSim(t = System.currentTimeMillis(), lat = 13.05, lon = 77.7).apply { heading = 30.0 }.drive(60, 24f)
         rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }
         val sample = ObdSample(System.currentTimeMillis(), 0, speed = 86f, rpm = 2140f, coolant = 88f, maf = 9f, volts = 14.1f)
@@ -380,5 +382,12 @@ class ObdScreensTest {
         shot("$name-lost")
         assertTrue(app.container.obd.live.value.status == ObdStatus.LOST)
         rule.runOnUiThread { controller.manualStop() }
+    }
+
+    /** A drive that starts brings up its live map; back goes to the trips, with the recording card on top. */
+    private fun fromLiveToTrips() {
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Full screen map").fetchSemanticsNodes().isNotEmpty() }
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
     }
 }

@@ -4,13 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -48,7 +47,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
@@ -63,6 +61,7 @@ import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.Totals
 import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.food.NextStop
+import com.canis.hejje.ui.live.LivePreview
 import com.canis.hejje.obd.EngineLimits
 import com.canis.hejje.obd.ObdLive
 import com.canis.hejje.obd.ObdStatus
@@ -192,8 +191,8 @@ internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?
 }
 
 /**
- * Driving: one big number for a two-second glance, distance and time under it, and a single line
- * of context. With the adapter, revs as a thin bar and fuel use now; coolant, battery and the check
+ * Driving, on the trips page: the drive so far on its map, the speed, distance and time under it, and a
+ * single line of context. The live page has the rest. With the adapter, revs as a thin bar and fuel use now; coolant, battery and the check
  * engine light speak up only when something is wrong.
  */
 @Composable
@@ -217,7 +216,7 @@ internal fun DriveCard(
     val open by rememberUpdatedState(onMap)
     Column(
         // A tap anywhere opens the map. Plain taps only: a clickable would make one thing of all its
-        // parts for a screen reader, which has the button below.
+        // parts for a screen reader, which has the map below.
         Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { open() } }
             .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 16.dp),
     ) {
@@ -241,15 +240,34 @@ internal fun DriveCard(
             // "OBD" only when the speed shown is the car's own (some adapters give no speed).
             Signal(shown.car, live.hasFix && !uncertain)
         }
+        // The drive so far on its map. It opens the live page and takes no fingers itself, so the list scrolls.
+        val label = stringResource(R.string.live_open)
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(168.dp).clip(RoundedCornerShape(16.dp)).background(Drive.window)) {
+            LivePreview(Modifier.fillMaxSize().clearAndSetSemantics {})
+            Text(
+                stringResource(R.string.live_credit), Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(4.dp))
+                    .background(Drive.panel.copy(alpha = 0.6f)).padding(horizontal = 4.dp), style = TextStyle(fontSize = 10.sp, lineHeight = 14.sp), color = Drive.text, maxLines = 1,
+            )
+            Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onMap).semantics { contentDescription = label })
+        }
         val described = shown.said(f)
-        Text(
-            speed?.let { f.speedValue(it) } ?: "–",
-            Modifier.fillMaxWidth().padding(top = 4.dp).semantics { contentDescription = described },
-            style = TextStyle(fontSize = 72.sp, lineHeight = 76.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = (-1.5).sp, textAlign = TextAlign.Center),
-            color = if (uncertain || speed == null) Drive.muted else Drive.text, maxLines = 1,
-        )
-        // The unit is already in the speed's description.
-        Text(f.speedUnit, Modifier.fillMaxWidth().clearAndSetSemantics {}, style = TextStyle(fontSize = 13.sp, textAlign = TextAlign.Center), color = Drive.muted)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The unit is already in the speed's description.
+            Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = described }) {
+                Text(
+                    speed?.let { f.speedValue(it) } ?: "–", Modifier.alignByBaseline(),
+                    style = TextStyle(fontSize = 56.sp, lineHeight = 60.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = (-1).sp),
+                    color = if (uncertain || speed == null) Drive.muted else Drive.text, maxLines = 1,
+                )
+                Text(f.speedUnit, Modifier.alignByBaseline().padding(start = 8.dp), style = TextStyle(fontSize = 13.sp), color = Drive.muted, maxLines = 1)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                val trip = f.distance(live.distanceM)
+                val tripText = stringResource(R.string.cluster_trip_description, trip)
+                Text(trip, Modifier.semantics { contentDescription = tripText }, style = figure(16.sp, FontWeight.SemiBold), color = Drive.text, maxLines = 1)
+                Text(elapsed(now - live.startedAt), Modifier.padding(top = 4.dp), style = figure(16.sp, FontWeight.SemiBold), color = Drive.text, maxLines = 1)
+            }
+        }
         if (engine != null) {
             val s = engine.sample!!
             // Only what the car reports: no rev bar without RPM, no fuel line without a way to work it out.
@@ -267,12 +285,6 @@ internal fun DriveCard(
                     fuel?.let { Text(stringResource(R.string.drive_fuel_now, it), style = figure(13.sp, FontWeight.Medium), color = Drive.muted, maxLines = 1) }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-            val trip = f.distance(live.distanceM)
-            val tripText = stringResource(R.string.cluster_trip_description, trip)
-            Text(trip, Modifier.weight(1f).semantics { contentDescription = tripText }, style = figure(16.sp, FontWeight.SemiBold), color = Drive.text, maxLines = 1)
-            Text(elapsed(now - live.startedAt), style = figure(16.sp, FontWeight.SemiBold), color = Drive.text, maxLines = 1)
         }
         val alert = engine?.let(::engineAlert)
         when {
@@ -292,26 +304,13 @@ internal fun DriveCard(
                 Line(icon, null, stringResource(R.string.cluster_next_stop) + " · " + next.name, warn = false, end = f.distance(left))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val label = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            val inside = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-            OutlinedButton(
-                onClick = onStop, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = inside,
-                border = BorderStroke(1.5.dp, Drive.text), colors = ButtonDefaults.outlinedButtonColors(contentColor = Drive.text),
-            ) {
-                Icon(HejjeIcons.Stop, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.stop_drive), style = label, maxLines = 1)
-            }
-            // The whole card opens it too; this says so.
-            Button(
-                onClick = onMap, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = inside,
-                colors = ButtonDefaults.buttonColors(containerColor = Drive.window, contentColor = Drive.text),
-            ) {
-                Icon(HejjeIcons.Navigate, null, Modifier.size(16.dp), tint = Drive.accent)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.live_open), style = label, maxLines = 1)
-            }
+        OutlinedButton(
+            onClick = onStop, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
+            border = BorderStroke(1.5.dp, Drive.text), colors = ButtonDefaults.outlinedButtonColors(contentColor = Drive.text),
+        ) {
+            Icon(HejjeIcons.Stop, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.stop_drive), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
         }
     }
 }

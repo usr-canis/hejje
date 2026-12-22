@@ -104,4 +104,19 @@ class LiveMapTest {
         assertEquals(0, tailStart(emptyList()))
         assertEquals(0, tailStart(all.take(3)))
     }
+
+    @Test fun theSmallPicture_holdsTheWholeDrive() {
+        for (line in listOf(listOf(12.97 to 77.59, 12.31 to 76.65, 11.41 to 76.70), listOf(12.90 to 77.64, 12.9004 to 77.6403))) {
+            val w = 320f; val h = 168f
+            val v = Overview.of(Overview.box(line)!!, w, h)!!
+            val world = 512 * Math.pow(2.0, v[2])
+            fun y(lat: Double) = .5 - Math.log(Math.tan(Math.PI / 4 + Math.toRadians(lat) / 2)) / (2 * Math.PI)
+            for ((lat, lon) in line) {
+                org.junit.Assert.assertTrue(Math.abs((lon + 180) / 360 - v[0]) * world <= w / 2 - 27)
+                org.junit.Assert.assertTrue(Math.abs(y(lat) - v[1]) * world <= h / 2 - 27)
+            }
+            org.junit.Assert.assertEquals(v[1], y(Overview.lat(v[1])), 1e-9)
+        }
+        org.junit.Assert.assertNull(Overview.of(Overview.with(null, 12.9, 77.6), 0f, 0f))
+    }
 }

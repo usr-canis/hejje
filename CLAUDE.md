@@ -49,7 +49,9 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Times being compared show seconds under an hour (`Formatter.exact`). Removing one can be undone.
 
 ## Live map
-- A tap on the recording card opens it: the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, elevation, Stop. Up: the drive so far.
+- It comes up by itself when a drive starts, and when the app is opened during one. Back goes to the trips, and it stays closed until the app is opened anew.
+- The recording card on Trips has a small map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording bar on the page.
+- The page is the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, elevation, Stop. Up: the drive so far.
 - No navigation, and no Android Auto: both are gone for good.
 - Movement is continuous: the arrow, the camera and the end of the drive line move together, never in jumps.
 - It works only while looked at, and only there the screen stays on. It uses the recording's own positions.

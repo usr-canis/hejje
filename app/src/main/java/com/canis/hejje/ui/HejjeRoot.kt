@@ -1,5 +1,13 @@
 package com.canis.hejje.ui
 
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.compose.LocalActivity
 import com.canis.hejje.ui.components.LocalGarage
 import androidx.activity.BackEventCompat
 import androidx.compose.animation.AnimatedContentScope
@@ -306,6 +314,37 @@ private fun AnimatedContentScope.ScreenBackground(content: @Composable () -> Uni
     ) { content() }
 }
 
+/**
+ * A drive being recorded brings its live map up: when it starts, and when the app is opened during it.
+ * Only from the tabs or a trip, never out of something being set up or edited; gone back to the trips,
+ * it stays closed until the app is opened anew. [elsewhere]: the app was opened to show something else.
+ */
+@Composable
+private fun OpenLiveMap(container: AppContainer, nav: NavHostController, elsewhere: Boolean) {
+    val owner = LocalLifecycleOwner.current
+    val activity = LocalActivity.current
+    var seen by rememberSaveable { mutableLongStateOf(0L) }
+    var away by rememberSaveable { mutableStateOf(true) }
+    var other by remember { mutableStateOf(elsewhere) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) away = true }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(owner) {
+        nav.currentBackStackEntryFlow.first()
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            container.controller.live.map { it?.startedAt ?: 0L }.distinctUntilChanged().collect { drive ->
+                val route = nav.currentDestination?.route
+                if (drive != 0L && (away || drive != seen) && !other && (route in Routes.TOP || route == "trip/{id}")) {
+                    nav.navigate(Routes.LIVE) { popUpTo(Routes.TRIPS); launchSingleTop = true }
+                }
+                seen = drive; away = false; other = false
+            }
+        }
+    }
+}
+
 @Composable
 private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay: Boolean, onTripOpened: () -> Unit) {
     val nav = rememberNavController()
@@ -329,6 +368,8 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
             onTripOpened()
         }
     }
+
+    OpenLiveMap(container, nav, openTripId != null)
 
     val placesFlow = remember { container.db.zones().observe().map { list -> list.map { it.toPlace() } } }
     val places by placesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -482,7 +523,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                     composable(Routes.ABOUT) { ScreenBackground { AboutScreen(onBack = { nav.popBackStack() }) } }
                 }
                 // Thin accent bar across the top while a drive is being recorded.
-                AnimatedVisibility(recording, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.statusBarsPadding()) {
+                AnimatedVisibility(recording && route != Routes.LIVE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.statusBarsPadding()) {
                     Box(Modifier.fillMaxWidth().height(3.dp).background(LocalPalette.current.accent))
                 }
             }

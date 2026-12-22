@@ -102,6 +102,8 @@ import com.canis.hejje.ui.trips.engineAlert
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 
@@ -159,7 +161,7 @@ internal fun LiveScreen(onBack: () -> Unit, onStyle: () -> Unit) {
 
     SheetPage(
         sheet, rememberLazyListState(), onBack, centre,
-        map = { frame -> LiveMapView(vm, sheet, frame, centre, place, look, Modifier.fillMaxSize()) },
+        map = { frame -> LiveMapView(vm, Modifier.fillMaxSize(), frame, sheet, centre, place, look) },
         end = {
             // One button for the view, showing what a tap gives.
             val next = LiveView.of(settings.liveNorthUp, settings.liveTilt).next()
@@ -176,6 +178,7 @@ internal fun LiveScreen(onBack: () -> Unit, onStyle: () -> Unit) {
             LiveHead(live, obd, place.road, area, f)
         },
         more = R.string.live_more,
+        backLeaves = true,
     ) {
         item(key = "figures") {
             val time = rememberNow()
@@ -274,9 +277,25 @@ private fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive, road: St
     }
 }
 
-/** The map under the sheet. Where the map engine is missing, the line and the arrow alone. */
+/** The recording card's picture of the drive so far: the whole route, and where the vehicle is on it. */
 @Composable
-private fun LiveMapView(vm: LiveViewModel, sheet: PullSheet, frame: MapFrame, centre: MapCentre, place: LivePlaceNames, look: List<Pair<Double, Double>>?, modifier: Modifier) {
+internal fun LivePreview(modifier: Modifier = Modifier) {
+    val vm = hejjeViewModel { LiveViewModel(it) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.follow() } }
+    LiveMapView(vm, modifier)
+}
+
+/**
+ * The map, under the page's [sheet], or without one as a small picture of the whole drive. Where the map
+ * engine is missing, the line and the arrow alone.
+ */
+@Composable
+private fun LiveMapView(
+    vm: LiveViewModel, modifier: Modifier, frame: MapFrame = MapFrame(false, 0.dp, 0.dp), sheet: PullSheet? = null,
+    centre: MapCentre = remember { MapCentre() }, place: LivePlaceNames = remember { LivePlaceNames() }, look: List<Pair<Double, Double>>? = null,
+) {
+    val overview = sheet == null
     val context = LocalContext.current
     val container = LocalContainer.current
     val density = LocalDensity.current
@@ -292,7 +311,8 @@ private fun LiveMapView(vm: LiveViewModel, sheet: PullSheet, frame: MapFrame, ce
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         // The map slides half as far as the sheet: what of it is free moves with it.
-        fun free(top: Float): Rect {
+        fun free(top: Float?): Rect {
+            if (top == null) return Rect(0, 0, width, height)
             val off = (height - top) / 2
             return with(density) { Rect(0, (off + frame.top.toPx()).roundToInt(), width, (off + top - 12.dp.toPx()).roundToInt()) }
         }
@@ -303,18 +323,20 @@ private fun LiveMapView(vm: LiveViewModel, sheet: PullSheet, frame: MapFrame, ce
                     context,
                     MapLibreMapOptions.createFromAttributes(context).logoEnabled(false).compassEnabled(false).textureMode(true)
                         .attributionGravity(android.view.Gravity.BOTTOM or android.view.Gravity.END).attributionMargins(MapStyle.creditMargins(context, frame))
-                        .foregroundLoadColor(colors.background.toColorInt()),
+                        .foregroundLoadColor(colors.background.toColorInt())
+                        // Where the vehicle was last parked, until the first position.
+                        .apply { val la = settings.parkedLat; val lo = settings.parkedLon; if (la != null && lo != null) camera(CameraPosition.Builder().target(LatLng(la, lo)).zoom(15.0).build()) },
                 )
             } catch (_: Throwable) {
                 null
             }
         }
         if (mapView == null) {
-            LiveCanvas(line, fix, colors, settings.liveNorthUp, free(sheet.top), Modifier.fillMaxSize())
+            LiveCanvas(line, fix, colors, settings.liveNorthUp || overview, free(sheet?.top), overview, Modifier.fillMaxSize())
             return@BoxWithConstraints
         }
         val puck = remember { PuckView(context) }
-        val map = remember { LiveMap(mapView, puck, density.density) }
+        val map = remember { LiveMap(mapView, puck, density.density, overview) }
         val names by rememberUpdatedState(place)
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         DisposableEffect(mapView, lifecycle) {
@@ -344,12 +366,12 @@ private fun LiveMapView(vm: LiveViewModel, sheet: PullSheet, frame: MapFrame, ce
                 mapView.onDestroy()
             }
         }
-        LaunchedEffect(map, width, height, frame.top) { snapshotFlow { sheet.top }.collect { map.visible = free(it) } }
+        LaunchedEffect(map, width, height, frame.top) { snapshotFlow { sheet?.top }.collect { map.visible = free(it) } }
         LaunchedEffect(map, skin, dark, settings.live3d) {
             puck.colors = colors
-            map.setStyle("${skin.key}:$dark:${settings.live3d}", LiveMapStyle.json(colors, settings.live3d))
+            map.setStyle("${skin.key}:$dark:${settings.live3d}", LiveMapStyle.json(colors, settings.live3d && !overview))
         }
-        LaunchedEffect(map, frame) {
+        if (!overview) LaunchedEffect(map, frame) {
             mapView.getMapAsync { m ->
                 val (l, t, r, b) = MapStyle.creditMargins(context, frame)
                 m.uiSettings.setAttributionMargins(l, t, r, b)
@@ -376,18 +398,21 @@ private fun LiveMapView(vm: LiveViewModel, sheet: PullSheet, frame: MapFrame, ce
 
 /** The drive so far and the arrow, without a map. */
 @Composable
-private fun LiveCanvas(line: List<Pair<Double, Double>>, fix: LiveFix?, c: SkinColors, northUp: Boolean, free: Rect, modifier: Modifier) {
+private fun LiveCanvas(line: List<Pair<Double, Double>>, fix: LiveFix?, c: SkinColors, northUp: Boolean, free: Rect, overview: Boolean, modifier: Modifier) {
     val density = LocalDensity.current.density
     val fill = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val path = remember { Path() }
     Canvas(modifier.background(Color(c.background.toColorInt()))) {
         val at = fix ?: return@Canvas
         val (above, below) = framing(free, density, northUp)
-        val px = Offset(size.width / 2, ((free.top + above + free.bottom - below) / 2).toFloat())
+        val whole = if (overview) Overview.of(Overview.with(Overview.box(line), at.lat, at.lon), size.width / density, size.height / density) else null
         val turn = Math.toRadians(if (northUp) 0.0 else (at.heading ?: 0f).toDouble())
-        val scale = 0.9f * density
         val kx = Geo.distance(at.lat, at.lon, at.lat, at.lon + 0.01) / 0.01
         val ky = 110_540.0
+        // Pixels to a metre.
+        val scale = if (whole != null) (512 * Math.pow(2.0, whole[2]) * density / (360 * kx)).toFloat() else 0.9f * density
+        val px = if (whole != null) Offset((size.width / 2 + (at.lon - Overview.lon(whole[0])) * kx * scale).toFloat(), (size.height / 2 - (at.lat - Overview.lat(whole[1])) * ky * scale).toFloat())
+        else Offset(size.width / 2, ((free.top + above + free.bottom - below) / 2).toFloat())
         val pts = line.map { (la, lo) ->
             val x = (lo - at.lon) * kx; val y = (la - at.lat) * ky
             Offset(px.x + ((x * cos(turn) - y * kotlin.math.sin(turn)) * scale).toFloat(), px.y - ((x * kotlin.math.sin(turn) + y * cos(turn)) * scale).toFloat())

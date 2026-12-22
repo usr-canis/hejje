@@ -189,6 +189,7 @@
     <string name="skin_arctic">Arctic</string>
     <string name="skin_terrain">Terrain</string>
     <string name="skin_tiger">Tiger</string>
+    <string name="live_credit">© OpenMapTiles © OpenStreetMap</string>
     <string name="live_open">Live map</string>
     <string name="live_map_description">Live map of the drive</string>
     <string name="live_more">Show more of the drive</string>

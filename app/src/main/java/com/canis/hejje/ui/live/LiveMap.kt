@@ -16,9 +16,15 @@ import androidx.core.graphics.toColorInt
 import androidx.core.graphics.withRotation
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Glide
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.log2
+import kotlin.math.pow
+import kotlin.math.tan
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -57,7 +63,15 @@ internal data class LiveFix(
  * [puckView]), the camera behind it and the end of the drive line. It stops when nothing moves any
  * more, and while the page is not looked at ([running] false between [stop] and [start]).
  */
-internal class LiveMap(private val view: MapView, private val puckView: PuckView, private val density: Float) {
+internal class LiveMap(
+    private val view: MapView, private val puckView: PuckView, private val density: Float,
+    /** A small picture of the whole drive, north up, that takes no fingers. */
+    private val overview: Boolean = false,
+) {
+    /** What the drive covers so far: south, west, north, east. */
+    private var box: DoubleArray? = null
+    /** The overview as it is, easing: middle (as [Overview] has it) and zoom. */
+    private var over: DoubleArray? = null
     private var map: MapLibreMap? = null
     private var style: Style? = null
     private var styleKey: String? = null
@@ -117,8 +131,15 @@ internal class LiveMap(private val view: MapView, private val puckView: PuckView
             isQuickZoomGesturesEnabled = false
             isScaleVelocityAnimationEnabled = false
         }
-        m.setMinZoomPreference(MIN_ZOOM)
+        m.setMinZoomPreference(if (overview) 0.0 else MIN_ZOOM)
         m.setMaxZoomPreference(MAX_ZOOM)
+        if (overview) {
+            m.uiSettings.setAllGesturesEnabled(false)
+            m.uiSettings.isAttributionEnabled = false
+            pending?.let { (key, json) -> load(key, json) }
+            wake()
+            return
+        }
         view.addOnDidFinishRenderingFrameListener { _, _, _ -> if (browsing || held) showPuck() }
         m.addOnMoveListener(object : MapLibreMap.OnMoveListener {
             override fun onMoveBegin(detector: MoveGestureDetector) { if (!held && detector.pointersCount == 1) browsing = true }
@@ -178,6 +199,7 @@ internal class LiveMap(private val view: MapView, private val puckView: PuckView
     }
 
     fun setRoute(points: List<Pair<Double, Double>>) {
+        if (overview) { box = Overview.box(points); wake() }
         // Split where the last stretch begins, on a round number of metres, so that the long line
         // (and a skin's stripes) seldom starts anew. Both parts have that point: the line is unbroken.
         val at = tailStart(points)
@@ -262,15 +284,31 @@ internal class LiveMap(private val view: MapView, private val puckView: PuckView
         val m = map
         if (m == null) { running = false; return }
         val dt = if (lastFrame == 0L) 1.0 / 60 else (now - lastFrame) / 1e9
-        // 60 frames a second at most, also on a phone with a faster screen.
-        if (dt < 0.012) { Choreographer.getInstance().postFrameCallback(ticker); return }
+        // 60 frames a second at most, also on a phone with a faster screen; the small picture needs only 20.
+        if (dt < if (overview) 0.045 else 0.012) { Choreographer.getInstance().postFrameCallback(ticker); return }
         lastFrame = now
         var moving = glide.step(dt.coerceAtMost(0.25))
-        if (!browsing && !held) moving = moveCamera(m, dt.coerceAtMost(0.25)) || moving
+        if (overview) moving = moveOver(m, dt.coerceAtMost(0.25)) || moving
+        else if (!browsing && !held) moving = moveCamera(m, dt.coerceAtMost(0.25)) || moving
         showPuck()
         // Ten times a second is enough for the line: its end is under the arrow.
         if (tail.isNotEmpty() && (now - tipAt >= TIP_NS || !moving)) { tipAt = now; pushTip() }
         if (moving) Choreographer.getInstance().postFrameCallback(ticker) else running = false
+    }
+
+    /** The camera over the whole drive, easing as it grows. True while it still moves. */
+    private fun moveOver(m: MapLibreMap, dt: Double): Boolean {
+        val want = Overview.of(Overview.with(box, glide.lat, glide.lon), view.width / density, view.height / density) ?: return false
+        val now = over ?: want.copyOf().also { over = it }
+        val scale = 512 * 2.0.pow(want[2])
+        var left = 0.0
+        for (i in want.indices) {
+            val d = want[i] - now[i]
+            now[i] += d * (1 - exp(-dt / OVER_S))
+            left = maxOf(left, abs(d) * if (i == 2) 100.0 else scale)
+        }
+        m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(Overview.lat(now[1]), Overview.lon(now[0]))).zoom(now[2]).tilt(0.0).bearing(0.0).build()))
+        return left > 0.3
     }
 
     /** The camera on the vehicle, easing to the zoom, tilt, turn and framing it should have. True while it still moves. */
@@ -315,7 +353,7 @@ internal class LiveMap(private val view: MapView, private val puckView: PuckView
     private fun readPlace() {
         val m = map ?: return
         val f = fix ?: return
-        if (style == null) return
+        if (style == null || overview) return
         val (pt, _) = puck() ?: return
         val r = 20f * density
         val roads = runCatching { m.queryRenderedFeatures(RectF(pt.x - r, pt.y - r, pt.x + r, pt.y + r), LiveMapStyle.ROAD_QUERY) }.getOrNull().orEmpty()
@@ -357,6 +395,7 @@ internal class LiveMap(private val view: MapView, private val puckView: PuckView
         /** The camera's own easing, seconds: turning, and everything else. */
         const val TURN_S = 0.45
         const val VIEW_S = 0.18
+        const val OVER_S = 0.5
         const val ZOOM = 0
         const val TILTED = 1
         const val BEARING = 2
@@ -386,6 +425,33 @@ internal fun tailStart(points: List<Pair<Double, Double>>): Int {
     for (i in 1 until points.size) along[i] = along[i - 1] + Geo.distance(points[i - 1].first, points[i - 1].second, points[i].first, points[i].second)
     val from = floor((along.last() - TAIL_M) / TAIL_STEP_M) * TAIL_STEP_M
     return along.indexOfLast { it <= from }.coerceAtLeast(0)
+}
+
+/** The view that holds a whole drive, in the map's own flat square (0 to 1 from west to east and from north to south). */
+internal object Overview {
+    /** Room around the drive, dp. */
+    private const val EDGE = 28f
+    private const val CLOSEST = 16.0
+
+    fun box(points: List<Pair<Double, Double>>): DoubleArray? = if (points.isEmpty()) null
+    else doubleArrayOf(points.minOf { it.first }, points.minOf { it.second }, points.maxOf { it.first }, points.maxOf { it.second })
+
+    fun with(box: DoubleArray?, lat: Double, lon: Double): DoubleArray =
+        box?.let { doubleArrayOf(minOf(it[0], lat), minOf(it[1], lon), maxOf(it[2], lat), maxOf(it[3], lon)) } ?: doubleArrayOf(lat, lon, lat, lon)
+
+    private fun x(lon: Double) = (lon + 180) / 360
+    private fun y(lat: Double) = .5 - ln(tan(PI / 4 + Math.toRadians(lat) / 2)) / (2 * PI)
+    fun lon(x: Double) = x * 360 - 180
+    fun lat(y: Double) = Math.toDegrees(2 * atan(exp((.5 - y) * 2 * PI)) - PI / 2)
+
+    /** Middle x and y, and the zoom, for a view of [w] by [h] dp; null before it has a size. */
+    fun of(b: DoubleArray, w: Float, h: Float): DoubleArray? {
+        if (w <= 2 * EDGE || h <= 2 * EDGE) return null
+        val dx = maxOf(x(b[3]) - x(b[1]), 1e-9)
+        val dy = maxOf(y(b[0]) - y(b[2]), 1e-9)
+        val zoom = log2(minOf((w - 2 * EDGE) / dx, (h - 2 * EDGE) / dy) / 512).coerceIn(0.0, CLOSEST)
+        return doubleArrayOf((x(b[1]) + x(b[3])) / 2, (y(b[0]) + y(b[2])) / 2, zoom)
+    }
 }
 
 private const val TAIL_M = 80.0

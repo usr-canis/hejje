@@ -115,6 +115,7 @@ import com.canis.hejje.ui.components.VehicleLabel
 import com.canis.hejje.ui.components.countUp
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.components.onlyHeadWhenDown
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.components.tripLabel
 import com.canis.hejje.ui.hejjeViewModel
@@ -426,7 +427,7 @@ fun TripDetailScreen(
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = colors.background, shadowElevation = 4.dp,
             ) {
             LazyColumn(
-                Modifier.fillMaxSize().imePadding(), list,
+                Modifier.fillMaxSize().imePadding().onlyHeadWhenDown(sheet, headPx, colors.background), list,
                 contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 32.dp + navigation),
             ) {
                 if (trip == null) return@LazyColumn

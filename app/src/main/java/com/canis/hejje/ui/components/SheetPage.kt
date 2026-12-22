@@ -80,6 +80,8 @@ fun SheetPage(
     end: @Composable () -> Unit = {},
     /** What pulling it up shows, for a screen reader. */
     more: Int = R.string.sheet_more_segment,
+    /** Whether back leaves at once, also while the map fills the screen (else it brings the sheet back first). */
+    backLeaves: Boolean = false,
     head: @Composable ColumnScope.() -> Unit,
     content: LazyListScope.() -> Unit,
 ) {
@@ -88,7 +90,7 @@ fun SheetPage(
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val full = sheet.rest == PullSheet.Stop.DOWN
-    BackHandler(full) { sheet.go(PullSheet.Stop.MIDDLE) }
+    BackHandler(full && !backLeaves) { sheet.go(PullSheet.Stop.MIDDLE) }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(LocalPalette.current.mapBackground)) {
         val height = constraints.maxHeight.toFloat()
         val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -121,7 +123,7 @@ fun SheetPage(
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = colors.background, shadowElevation = 4.dp,
         ) {
             LazyColumn(
-                Modifier.fillMaxSize(), list,
+                Modifier.fillMaxSize().onlyHeadWhenDown(sheet, headPx, colors.background), list,
                 contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 32.dp + navigation),
             ) {
                 item(key = "head") {
@@ -144,7 +146,7 @@ fun SheetPage(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = ScreenPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full) sheet.go(PullSheet.Stop.MIDDLE) else onBack() }
+            OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full && !backLeaves) sheet.go(PullSheet.Stop.MIDDLE) else onBack() }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { middle() }
             // As wide as the back button also when empty, so the middle stays in the middle.
             Box(Modifier.size(MapButton)) { end() }

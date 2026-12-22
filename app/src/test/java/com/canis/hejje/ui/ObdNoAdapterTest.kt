@@ -121,6 +121,9 @@ class ObdNoAdapterTest {
 
         driveUntil(6)
         rule.waitUntil(10_000) { obd.live.value.status == ObdStatus.LOST }
+        // The drive brought its live map up; the adapter's state is on the trips page's card.
+        await("Stop drive")
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         await("OBD adapter not found")
         rule.onAllNodesWithText("is the adapter switched on", substring = true, useUnmergedTree = true).onFirst().assertExists()
         shot("1-drive-start")
