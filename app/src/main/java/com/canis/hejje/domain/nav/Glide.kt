@@ -25,6 +25,9 @@ class Glide {
     /** Metres driven since the last position, as estimated. */
     private var ahead = 0.0
     private var sinceFix = 0.0
+    /** How long and how far it may drive on without a new position. */
+    private var coast = COAST
+    private var reach = Double.MAX_VALUE
     private var x = 0.0
     private var y = 0.0
 
@@ -37,9 +40,10 @@ class Glide {
 
     /**
      * A new position: [path] is the way ahead starting there (just the position when unknown),
-     * [age] how many seconds ago it was measured.
+     * [age] how many seconds ago it was measured. With a [tunnel] ahead it drives on through it
+     * without GPS, to the end of [path] at most.
      */
-    fun fix(path: List<Pair<Double, Double>>, heading: Float?, speed: Float, age: Double = 0.0) {
+    fun fix(path: List<Pair<Double, Double>>, heading: Float?, speed: Float, age: Double = 0.0, tunnel: Boolean = false) {
         val (la, lo) = path.firstOrNull() ?: return
         val first = !placed
         if (first) { lat0 = la; lon0 = lo; kx = KY * cos(Math.toRadians(la)) }
@@ -54,6 +58,8 @@ class Glide {
             xs += xs[0] + sin(h) * 10; ys += ys[0] + cos(h) * 10
         }
         px = xs.toDoubleArray(); py = ys.toDoubleArray()
+        coast = if (tunnel) COAST_TUNNEL else COAST
+        reach = if (tunnel) (1 until px.size).sumOf { hypot(px[it] - px[it - 1], py[it] - py[it - 1]) } else Double.MAX_VALUE
         this.speed = speed.toDouble().takeIf { it.isFinite() && it >= STILL } ?: 0.0
         sinceFix = age.coerceIn(0.0, MAX_AGE)
         ahead = this.speed * sinceFix
@@ -73,7 +79,7 @@ class Glide {
     fun step(dt: Double): Boolean {
         if (!placed || dt <= 0) return false
         val (ax, ay) = at(ahead)
-        val driving = speed > 0 && sinceFix < COAST
+        val driving = speed > 0 && sinceFix < coast && ahead < reach
         sinceFix += dt
         if (driving) ahead += speed * dt
         val (bx, by) = at(ahead)
@@ -129,6 +135,7 @@ class Glide {
         private const val JUMP = 120.0
         /** Without a new position it drives on this long, seconds. */
         private const val COAST = 3.0
+        private const val COAST_TUNNEL = 180.0
         private const val MAX_AGE = 1.5
         /** How fast an error is blended out and the heading follows, seconds. */
         private const val BLEND = 0.5

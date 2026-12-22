@@ -283,4 +283,32 @@ class RoadMatcherTest {
         assertTrue("right length: $good of $drives", good >= 34)
         assertTrue("off-road $off of $all", off < all * 0.03)
     }
+
+    /** A road into a 600 m bending tunnel and on. */
+    private fun tunnel() = net(
+        piece(0, line(0.0, 500.0), line(0.0, 0.0)), piece(1, line(500.0, 900.0, 900.0), line(0.0, 0.0, 200.0), level = -1),
+        piece(2, line(900.0, 900.0), line(200.0, 800.0)),
+    )
+
+    @Test
+    fun driftInATunnel_isNotDrawn_alsoWithoutKnownAccuracy() {
+        val net = tunnel()
+        for (acc in listOf(40f, Float.NaN)) {
+            val a = drive(net, listOf(0.0 to 0.0, 490.0 to 0.0), noise = 2.0, acc = acc)
+            // Inside, the positions wander off 150 m the wrong way.
+            val lost = drive(net, listOf(520.0 to -70.0, 700.0 to -150.0, 800.0 to -120.0), noise = 5.0, acc = acc)
+            val b = drive(net, listOf(900.0 to 210.0, 900.0 to 780.0), noise = 2.0, acc = acc)
+            val m = RoadMatcher.match((a + lost + b).mapIndexed { i, p -> MatchPoint(p.lat, p.lon, i.toDouble(), p.v, p.acc) }, net)
+            assertOnRoads(net, m, "accuracy $acc")
+            assertEquals("accuracy $acc", 1680.0, m.lengths().first, 25.0)
+        }
+    }
+
+    @Test
+    fun goodGpsAboveATunnel_isTheRealPath() {
+        val net = tunnel()
+        val pts = drive(net, listOf(0.0 to 0.0, 490.0 to 0.0, 520.0 to -70.0, 700.0 to -150.0, 1000.0 to -100.0, 1000.0 to 210.0, 900.0 to 300.0, 900.0 to 780.0), noise = 2.0, acc = 5f)
+        val m = RoadMatcher.match(pts, net)
+        assertTrue(m.pieceOf.count { it == -1 } > 30)
+    }
 }

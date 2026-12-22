@@ -92,4 +92,14 @@ class GlideTest {
         assertEquals(tail + p(0.0, 70.0), Glide.tip(tail, p(0.0, 70.0).first, lon0))
         assertTrue(Glide.tip(emptyList(), lat0, lon0).isEmpty())
     }
+
+    @Test fun inATunnel_itDrivesOnToTheOtherEnd_andNoFurther() {
+        val g = Glide()
+        g.fix(listOf(p(0.0, 0.0), p(0.0, 300.0), p(200.0, 300.0)), 0f, 20f, tunnel = true)
+        g.run(20.0)
+        assertEquals(100.0, g.x(), 2.0); assertEquals(300.0, g.y(), 1.0)
+        g.run(20.0)
+        assertEquals(200.0, g.x(), 2.0)
+        assertFalse(g.step(frame))
+    }
 }

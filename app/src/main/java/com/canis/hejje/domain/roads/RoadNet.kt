@@ -53,6 +53,8 @@ class RoadNet(val lat0: Double, val lon0: Double, val pieces: List<Piece>, priva
             for (i in 1 until x.size) s[i] = s[i - 1] + hypot(x[i] - x[i - 1], y[i] - y[i - 1])
         }
         val length: Double get() = s.last()
+        /** Under the ground: GPS means nothing there. */
+        val tunnel: Boolean get() = level < 0 || "|tunnel|" in kind
     }
 
     class NameLine(val name: String, val cls: String, val x: DoubleArray, val y: DoubleArray)
@@ -234,16 +236,20 @@ class RoadNet(val lat0: Double, val lon0: Double, val pieces: List<Piece>, priva
 
     private fun weight(p: Piece, from: Double, to: Double): Double = abs(to - from) * if ((to - from) * p.oneway < 0) AGAINST else 1.0
 
-    /** The road on from [h] for [metres], up along its line or down: over its end onto the road that goes on straightest. */
+    /**
+     * The road on from [h] for [metres], up along its line or down: over its end onto the road that
+     * goes on straightest. A tunnel does not count towards [metres], so the way always comes out of it.
+     */
     fun ahead(h: Hit, up: Boolean, metres: Double): List<Pair<Double, Double>> {
         val out = arrayListOf(h.px to h.py)
-        var p = h.piece; var at = h.along; var fwd = up; var left = metres
-        repeat(20) {
-            val to = (if (fwd) at + left else at - left).coerceIn(0.0, p.length)
+        var p = h.piece; var at = h.along; var fwd = up; var left = metres; var under = MAX_TUNNEL
+        repeat(60) {
+            val go = if (p.tunnel) under else left
+            val to = (if (fwd) at + go else at - go).coerceIn(0.0, p.length)
             shape(p, at, to).forEach { out += it }
             out += pointAt(p, to)
-            left -= abs(to - at)
-            if (left < 1.0) return out
+            if (p.tunnel) under -= abs(to - at) else left -= abs(to - at)
+            if (left < 1.0 || under < 1.0) return out
             val n = p.x.size
             val b = if (fwd) atan2(p.x[n - 1] - p.x[n - 2], p.y[n - 1] - p.y[n - 2]) else atan2(p.x[0] - p.x[1], p.y[0] - p.y[1])
             var next: Triple<Piece, Double, Boolean>? = null
@@ -298,6 +304,8 @@ class RoadNet(val lat0: Double, val lon0: Double, val pieces: List<Piece>, priva
         /** Changing road counts as this many metres more, going against a one-way road this many times its length. */
         private const val HOP = 1.0
         private const val AGAINST = 4.0
+        /** The longest tunnel followed without GPS, metres. */
+        private const val MAX_TUNNEL = 3_000.0
 
         /** Road classes a car or motorbike drives on (OpenMapTiles "transportation" classes). */
         private val ROADS = setOf("motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service", "track", "raceway", "busway")

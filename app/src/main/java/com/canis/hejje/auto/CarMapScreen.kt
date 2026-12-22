@@ -27,6 +27,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.R
+import com.canis.hejje.domain.TripProcessor
 import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.domain.nav.Destinations
 import com.canis.hejje.domain.roads.RoadNet
@@ -320,7 +321,8 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
                 else -> withContext(Dispatchers.Default) { roadLine.update(t.lat, t.lon, here, t.acc, if (l?.hasAccuracy() == true) l.accuracy else Float.NaN) }
             }
             map.setRoute(line.points)
-            if (l != null) map.setFix(fixOf(l, line))
+            // GPS not to be believed: the vehicle drives on along the road meanwhile.
+            if (l != null && !line.held) map.setFix(fixOf(l, line))
         }
     }
 
@@ -330,9 +332,9 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
         val speed = now.live?.let { carSpeed(it, System.currentTimeMillis()) } ?: gps
         val heading = l.bearing.takeIf { l.hasBearing() && gps > 1.5f } ?: now.trace.heading
         val age = if (l.elapsedRealtimeNanos > 0) (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1e9 else 0.0
-        val path = guidance.ahead() ?: line.ahead.ifEmpty { listOf(line.onRoad ?: (l.latitude to l.longitude)) }
+        val path = guidance.ahead().takeIf { !line.tunnel } ?: line.ahead.ifEmpty { listOf(line.onRoad ?: (l.latitude to l.longitude)) }
         // An old position (the last known one, at the start) says nothing about moving now.
-        return CarFix(l.latitude, l.longitude, heading, if (age > FIX_FRESH_MS / 1000) 0f else speed, l.time, path, age)
+        return CarFix(l.latitude, l.longitude, heading, if (age > FIX_FRESH_MS / 1000) 0f else speed, l.time, path, age, line.tunnel)
     }
 
     /** Keeps the road shapes around the vehicle loaded (from the phone's tile cache, or downloaded). */
@@ -381,6 +383,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
     }
 
     private fun onFix(l: Location) {
+        if (!believable(l, lastFix)) return
         lastFix = l
         val speed = if (l.hasSpeed()) l.speed else 0f
         loadRoads(l.latitude, l.longitude)
@@ -461,6 +464,16 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
 }
 
 private const val FIX_FRESH_MS = 10_000L
+
+/**
+ * Whether to use the position [l] after [last]. In and around tunnels the phone guesses from masts
+ * and Wi-Fi, often hundreds of metres off; the recording leaves such positions out too. Without
+ * any better one for [POOR_AFTER_MS], a poor one is still better than none.
+ */
+internal fun believable(l: Location, last: Location?): Boolean =
+    last == null || !l.hasAccuracy() || l.accuracy <= TripProcessor.MAX_ACCURACY_M || l.time - last.time > POOR_AFTER_MS
+
+private const val POOR_AFTER_MS = 180_000L
 
 /** The three ways to look at the car map; one button goes round them. */
 internal enum class CarView(val northUp: Boolean, /** Null: whatever it was. */ val tilt: Float?, val icon: Int) {

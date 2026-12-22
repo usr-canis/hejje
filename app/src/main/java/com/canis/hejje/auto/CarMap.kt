@@ -40,6 +40,8 @@ internal data class CarFix(
     val path: List<Pair<Double, Double>> = emptyList(),
     /** How long ago it was measured, seconds. */
     val age: Double = 0.0,
+    /** [path] goes through a tunnel: drive on along it without GPS. */
+    val tunnel: Boolean = false,
 )
 
 /**
@@ -204,7 +206,7 @@ internal class CarMap(private val context: Context) {
     private fun pushRoute() = pushLine(CarMapStyle.ROUTE, route)
 
     /** The last stretch of the drive, up to exactly where the arrow is. */
-    private fun pushTip() = pushLine(CarMapStyle.TIP, if (glide.placed) Glide.tip(tail, glide.lat, glide.lon) else tail)
+    private fun pushTip() = pushLine(CarMapStyle.TIP, if (glide.placed) Glide.tip(if (tail.isEmpty()) tail else tail + fix?.path.orEmpty(), glide.lat, glide.lon) else tail)
 
     private fun pushLine(source: String, points: List<Pair<Double, Double>>) {
         val src = style?.getSourceAs<GeoJsonSource>(source) ?: return
@@ -221,7 +223,7 @@ internal class CarMap(private val context: Context) {
 
     fun setFix(f: CarFix) {
         fix = f
-        glide.fix(f.path.ifEmpty { listOf(f.lat to f.lon) }, f.heading, f.speed, f.age)
+        glide.fix(f.path.ifEmpty { listOf(f.lat to f.lon) }, f.heading, f.speed, f.age, f.tunnel)
         wake()
         readPlace()
     }

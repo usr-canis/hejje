@@ -3,6 +3,7 @@ package com.canis.hejje.auto
 import com.canis.hejje.domain.roads.RoadNet
 import com.canis.hejje.domain.roads.TileKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,5 +76,37 @@ class LiveRoadLineTest {
         val l = LiveRoadLine().apply { setNet(roads, emptySet()) }
         val r = l.update(DoubleArray(5) { roads.lat(it * 20.0) }, DoubleArray(5) { roads.lon(0.0) }, null)
         assertEquals(230.0, roads.y(r.ahead.last().first), 2.0)
+    }
+
+    /** Drifting GPS at a tunnel: the line waits at the last good place, then is drawn through the tunnel. */
+    @Test fun driftAtATunnel_isLeftOut_andTheWayAheadComesOutOfIt() {
+        val roads = RoadNet(
+            12.9, 77.6,
+            listOf(
+                RoadNet.Piece(0, "primary", "primary", 0, false, doubleArrayOf(0.0, 500.0), doubleArrayOf(0.0, 0.0)),
+                RoadNet.Piece(1, "primary|tunnel|", "primary", 0, false, doubleArrayOf(500.0, 1300.0), doubleArrayOf(0.0, 0.0), -1),
+                RoadNet.Piece(2, "primary", "primary", 0, false, doubleArrayOf(1300.0, 2500.0), doubleArrayOf(0.0, 0.0)),
+            ), emptyList(),
+        )
+        val road = (0..32).map { it * 15.0 to 0.0 }
+        val drift = (1..45).map { 480 + it * 8.0 to -30 - it * 4.0 }
+        val out = (0..60).map { 1320 + it * 15.0 to 0.0 }
+        fun at(pts: List<Pair<Double, Double>>, l: LiveRoadLine) = l.update(
+            DoubleArray(pts.size) { roads.lat(pts[it].second) }, DoubleArray(pts.size) { roads.lon(pts[it].first) }, null, FloatArray(pts.size) { if (pts[it].second == 0.0) 6f else 35f },
+        )
+        val l = LiveRoadLine().apply { setNet(roads, emptySet()) }
+        val before = at(road, l)
+        assertTrue(before.tunnel && !before.held)
+        assertEquals(1430.0, roads.x(before.ahead.last().second), 3.0)
+        val all = road + drift + out
+        for (n in road.size + 1..all.size) {
+            val r = at(all.take(n), l)
+            assertTrue("after $n: drew the drift", r.points.all { kotlin.math.abs(roads.y(it.first)) < 1 })
+            // Close to the road the first drifting ones still count as on it.
+            if (n in road.size + 12..road.size + drift.size) assertTrue("after $n: not held", r.held)
+        }
+        val end = at(all, l)
+        assertFalse(end.held)
+        assertEquals(2220.0, roads.x(end.points.last().second), 1.0)
     }
 }

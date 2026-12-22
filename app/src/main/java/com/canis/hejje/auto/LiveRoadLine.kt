@@ -34,6 +34,10 @@ internal class LiveRoadLine {
         val points: List<Pair<Double, Double>>, val onRoad: Pair<Double, Double>?,
         /** The road from [onRoad] on, the way the vehicle goes (empty when not known). */
         val ahead: List<Pair<Double, Double>> = emptyList(),
+        /** The road ahead is, or soon goes into, a tunnel. */
+        val tunnel: Boolean = false,
+        /** The newest positions are weak GPS off the road: not to be believed. The line ends before them. */
+        val held: Boolean = false,
     )
 
     /** The tiles around [lat], [lon] that the matching needs. */
@@ -67,8 +71,10 @@ internal class LiveRoadLine {
         // Freeze all but the last [WINDOW] points once the window is long.
         if (raw.size - frozenCount > WINDOW * 2) {
             // Matched together with what follows, so that the cut is on the right road.
-            val upto = raw.size - WINDOW
-            val r = match(raw.subList(frozenCount, raw.size), m)
+            val part = raw.subList(frozenCount, raw.size)
+            val r = match(part, m)
+            // Not into a stretch without believable GPS that has not come back on the road yet.
+            val upto = minOf(raw.size - WINDOW, frozenCount + 1 + (heldAfter(part, r, m) ?: raw.size))
             val cut = (0 until r.size).lastOrNull { r.src[it] in 0..(upto - 1 - frozenCount) }
             if (cut != null && cut > 0) {
                 for (k in (if (frozen.isEmpty()) 0 else 1)..cut) frozen += r.lat[k] to r.lon[k]
@@ -81,7 +87,7 @@ internal class LiveRoadLine {
         val out = ArrayList<Pair<Double, Double>>(frozen.size + tail.size)
         out += frozen
         out += if (frozen.isNotEmpty() && tail.isNotEmpty()) tail.drop(1) else tail
-        return Line(out, end.onRoad, end.ahead)
+        return Line(out, end.onRoad, end.ahead, end.tunnel, end.held)
     }
 
     private class Fix(val at: Pair<Double, Double>, val acc: Float)
@@ -102,22 +108,46 @@ internal class LiveRoadLine {
     private fun line(pts: List<Fix>, net: RoadNet): Line {
         if (pts.size < 2) return Line(pts.map { it.at }, null)
         val r = match(pts, net)
+        heldAfter(pts, r, net)?.let { k ->
+            val upto = (0 until r.size).last { r.src[it] == k }
+            return Line((0..upto).map { r.lat[it] to r.lon[it] }, null, held = true)
+        }
         val line = (0 until r.size).map { r.lat[it] to r.lon[it] }
         val last = r.size - 1
         val on = if (last >= 0 && r.pieceOf.last() >= 0 && r.src[last] == pts.size - 1) line[last] else null
-        return Line(line, on, if (on == null) emptyList() else ahead(net, r.pieceOf.last(), line))
+        if (on == null) return Line(line, null)
+        val (ahead, tunnel) = ahead(net, r.pieceOf.last(), line) ?: return Line(line, on)
+        return Line(line, on, ahead, tunnel)
     }
 
-    /** The road the line ends on, from there on for [AHEAD_M], also where it goes on as another piece. */
-    private fun ahead(net: RoadNet, piece: Int, line: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
+    /**
+     * The last point on a road when everything after it is off the road and not to be believed: weak
+     * GPS for a short while, or any but good GPS where that road goes into a tunnel. Else null.
+     */
+    private fun heldAfter(pts: List<Fix>, r: Matched, net: RoadNet): Int? {
+        val k = r.pieceOf.indexOfLast { it >= 0 }
+        if (k < 1 || k == pts.size - 1 || (0 until r.size).none { r.src[it] == k }) return null
+        val off = pts.subList(k + 1, pts.size)
+        val metres = (k + 1 until pts.size).sumOf { Geo.distance(pts[it - 1].at.first, pts[it - 1].at.second, pts[it].at.first, pts[it].at.second) }
+        if (metres < RoadMatcher.MAX_WEAK_RUN && off.all { it.acc >= RoadMatcher.WEAK_ACC }) return k
+        if (metres > MAX_TUNNEL_RUN || off.any { it.acc <= RoadMatcher.GOOD_ACC }) return null
+        val line = (0..(0 until r.size).last { r.src[it] == k }).map { r.lat[it] to r.lon[it] }
+        return k.takeIf { ahead(net, r.pieceOf[k], line)?.second == true }
+    }
+
+    /** The road the line ends on, from there on for [AHEAD_M] and through any tunnel, and whether there is one. */
+    private fun ahead(net: RoadNet, piece: Int, line: List<Pair<Double, Double>>): Pair<List<Pair<Double, Double>>, Boolean>? {
         val end = line.last()
         val x = net.x(end.second); val y = net.y(end.first)
-        val hit = net.near(x, y, 3.0).firstOrNull { it.piece.id == piece } ?: return emptyList()
+        val hit = net.near(x, y, 3.0).firstOrNull { it.piece.id == piece } ?: return null
         // Which way along it: as the line came, or the only way allowed.
-        val from = line.lastOrNull { Geo.distance(it.first, it.second, end.first, end.second) > 5.0 } ?: return emptyList()
+        val from = line.lastOrNull { Geo.distance(it.first, it.second, end.first, end.second) > 5.0 } ?: return null
         val b = Math.toRadians(hit.bearing)
         val up = if (hit.piece.oneway != 0) hit.piece.oneway > 0 else (x - net.x(from.second)) * sin(b) + (y - net.y(from.first)) * cos(b) >= 0
-        return net.ahead(hit, up, AHEAD_M).map { (px, py) -> net.lat(py) to net.lon(px) }
+        val way = net.ahead(hit, up, AHEAD_M)
+        val metres = (1 until way.size).sumOf { kotlin.math.hypot(way[it].first - way[it - 1].first, way[it].second - way[it - 1].second) }
+        val tunnel = hit.piece.tunnel || metres > AHEAD_M + 5 // tunnels come on top
+        return way.map { (px, py) -> net.lat(py) to net.lon(px) } to tunnel
     }
 
     private companion object {
@@ -125,5 +155,6 @@ internal class LiveRoadLine {
         const val WINDOW = 40
         const val PACE = 10.0
         const val AHEAD_M = 150.0
+        const val MAX_TUNNEL_RUN = 3_000.0
     }
 }

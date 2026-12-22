@@ -66,6 +66,12 @@ object RoadMatcher {
     private const val MIN_ROAD_RUN = 30.0
     /** Off-road parts shorter than this between roads are wobble: drawn along the roads. */
     const val MIN_OFF_RUN = 50.0
+    /** A fix this inexact or worse is weak: away from the road, it is the GPS that is wrong, metres. */
+    const val WEAK_ACC = 25f
+    /** A fix this exact is believed, even over a tunnel, metres. */
+    const val GOOD_ACC = 12f
+    /** How long weak GPS may wander off the road being driven, metres. */
+    const val MAX_WEAK_RUN = 300.0
     private const val GAP_S = 20.0
     private const val BACKSTEP = 12.0
     /** Two stretches of line this close are the same road, there and back, metres. */
@@ -202,10 +208,19 @@ object RoadMatcher {
             if (r.first == 0 || r.last == n - 1) continue
             val span = Geo.distance(points[r.first - 1].lat, points[r.first - 1].lon, points[r.last + 1].lat, points[r.last + 1].lon)
             val along = length(r.first - 1..r.last + 1)
-            if (span >= MIN_OFF_RUN || along >= MIN_OFF_RUN * 1.5) continue
+            val short = span < MIN_OFF_RUN && along < MIN_OFF_RUN * 1.5
             // Only when the roads connect there; else the real path is drawn, not a straight cut.
             val a = state[r.first - 1] ?: continue; val b = state[r.last + 1] ?: continue
-            if (net.ways(a, listOf(b), reach(along, a, b.d))[0] != null) for (k in r) keep[k] = 2
+            if (short) {
+                if (net.ways(a, listOf(b), reach(along, a, b.d))[0] != null) for (k in r) keep[k] = 2
+                continue
+            }
+            // Longer: only where the GPS cannot be believed, because it says so or the way between is a tunnel.
+            val weak = along < MAX_WEAK_RUN && r.all { points[it].acc >= WEAK_ACC }
+            if (!weak && r.any { points[it].acc <= GOOD_ACC }) continue
+            val way = net.ways(a, listOf(b), min(MAX_GAP_WAY, span * 1.4 + 50))[0] ?: continue
+            val under = way.legs.sumOf { if (it.piece.tunnel) abs(it.to - it.from) else 0.0 }
+            if (weak || under >= way.length * 0.4) for (k in r) keep[k] = 2
         }
         for (k in 0 until n) if (keep[k] != 1) state[k] = null
         return keep
@@ -233,7 +248,7 @@ object RoadMatcher {
             val gap = (prev + 1..i).any { gc[it] > 4 * GAP_M } || (p.t - points[prev].t > GAP_S && gc[i] > GAP_M)
             var way: RoadNet.Way? = null
             if (h != null && a != null) {
-                val limit = if (gap) min(MAX_GAP_WAY, since * 1.4 + 50) else reach(since, a, h.d) + BACKSTEP
+                val limit = if (gap || i - prev > 1) maxOf(min(MAX_GAP_WAY, hyp(h.px - a.px, h.py - a.py) * 1.4 + 50), if (gap) 0.0 else min(MAX_GAP_WAY, reach(since, a, h.d) + BACKSTEP)) else reach(since, a, h.d) + BACKSTEP
                 way = net.ways(a, listOf(h), limit)[0]
                 // A few metres backwards is GPS jitter at a stop, not a U-turn.
                 if (way != null && !gap && way.length < BACKSTEP && backwards(net, lat, lon, way)) {

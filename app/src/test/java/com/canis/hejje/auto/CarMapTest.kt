@@ -354,4 +354,13 @@ class CarMapTest {
             }
         }
     }
+
+    @Test fun aGuessFromMasts_doesNotMoveTheCar_unlessNothingBetterComes() {
+        fun fix(acc: Float, t: Long) = android.location.Location("x").apply { accuracy = acc; time = t }
+        val good = fix(5f, 0)
+        assertTrue(believable(fix(300f, 0), null))
+        assertFalse(believable(fix(300f, 5_000), good))
+        assertTrue(believable(fix(30f, 5_000), good))
+        assertTrue(believable(fix(300f, 200_000), good))
+    }
 }
