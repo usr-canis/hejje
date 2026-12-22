@@ -1,5 +1,8 @@
 package com.canis.hejje.ui
 
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.assertIsNotDisplayed
 import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.compose.ui.geometry.Offset
@@ -136,6 +139,9 @@ class ScreensTest {
 
     private fun scrollTo(text: String) {
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
+        // The trip page comes up over its map with the list.
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitForIdle()
     }
 
     private fun shot(name: String) {
@@ -228,6 +234,8 @@ class ScreensTest {
         scrollTo("Timeline")
         await("Parked")
         shot("detail-timeline")
+        rule.onNodeWithContentDescription("Show more of the trip").performClick()
+        rule.mainClock.advanceTimeBy(2_000)
         // Name the parked stop with your own purpose; it becomes a stop with a reminder bell.
         scrollTo("Name")
         rule.onNodeWithText("Name").performClick()
@@ -277,16 +285,18 @@ class ScreensTest {
         await("Distance")
     }
 
-    @Test fun roadDrivenInTheDarkAndByDay_offersOutAndBack_andTheMapFillsTheScreen() {
+    @Test fun roadDrivenInTheDarkAndByDay_offersEarlierAndLater_andTheMapFillsTheScreen() {
         openDrive(thereAndBack(4, 9))
-        await("Out")
+        await("Earlier")
         shot("detail-ways")
-        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithText("Later").performClick()
         rule.onNodeWithContentDescription("Full screen map").performClick()
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Shrink map").assertExists()
-        rule.onNodeWithContentDescription("More options").assertDoesNotExist()
         shot("detail-full")
+        // The trip stays named at the bottom; its figures are off the screen.
+        rule.onAllNodesWithText("Yelahanka", substring = true).onFirst().assertIsDisplayed()
+        rule.onNodeWithText("Total time").assertIsNotDisplayed()
         // The back gesture shrinks the map first; the page is still there.
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
@@ -301,9 +311,31 @@ class ScreensTest {
         rule.onNodeWithText("Later").assertExists()
     }
 
+    @Test fun tripPage_isPulledUpAndDownOverTheMap() {
+        openDrive(thereAndBack(4, 9))
+        val name = rule.onAllNodesWithText("Yelahanka", substring = true).onFirst()
+        fun top() = name.fetchSemanticsNode().boundsInRoot.top
+        fun pull(up: Boolean) {
+            val from = top()
+            rule.onRoot().performTouchInput { if (up) swipeUp(height * 0.9f, height * 0.75f, 300) else swipeDown(from, height * 0.98f, 300) }
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+        }
+        val middle = top()
+        pull(up = true)
+        val up = top()
+        assertTrue("$up above $middle", up < middle - 100)
+        shot("detail-up")
+        rule.onNodeWithContentDescription("Show more of the map").performClick()
+        rule.mainClock.advanceTimeBy(2_000)
+        assertEquals(middle, top(), 2f)
+        pull(up = false)
+        assertTrue(top() > middle + 100)
+        rule.onNodeWithContentDescription("Shrink map").assertExists()
+    }
+
     @Test fun oneWayOrTheSameLight_hasNoSwitch() {
         openDrive(thereAndBack(10, 14))
-        rule.onNodeWithText("Out").assertDoesNotExist()
         rule.onNodeWithText("Earlier").assertDoesNotExist()
     }
 

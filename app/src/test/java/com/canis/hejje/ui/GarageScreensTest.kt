@@ -133,6 +133,9 @@ class GarageScreensTest {
 
     private fun scrollTo(text: String) {
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text, substring = true))
+        // The trip page comes up over its map with the list.
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitForIdle()
     }
 
     private fun shot(name: String) {

@@ -1,5 +1,7 @@
 package com.canis.hejje.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,8 +15,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,19 +40,20 @@ import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.ui.theme.LocalPalette
 
-/** The trip's vehicle as a chip: its orange icon and name, "· Passenger" when you didn't drive. Tap to change. */
+/**
+ * The trip's vehicle in a line about the trip: its icon and name, "· Passenger" when you didn't drive,
+ * or a request to choose one. Tap to change; the row is as tall as its touch target.
+ */
 @Composable
-fun VehicleChip(vehicle: Vehicle, passenger: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onDark: Boolean = false) {
-    // Not said yet: the chip asks for it.
-    val text = if (vehicle.unset && !passenger) stringResource(R.string.vehicle_choose_short) else vehicle.tripLabel(passenger)
-    AssistChip(
-        onClick = onClick,
-        label = { Text(text) },
-        leadingIcon = { Icon(vehicle.tripIcon(passenger), null, Modifier.size(18.dp), tint = LocalPalette.current.accent) },
-        modifier = modifier.heightIn(min = 48.dp),
-        colors = if (onDark) AssistChipDefaults.assistChipColors(labelColor = Color.White) else AssistChipDefaults.assistChipColors(),
-        border = if (onDark) AssistChipDefaults.assistChipBorder(true, borderColor = Color.White.copy(alpha = 0.35f)) else AssistChipDefaults.assistChipBorder(true),
-    )
+fun VehicleLabel(vehicle: Vehicle, passenger: Boolean, onClick: () -> Unit) {
+    Row(Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(vehicle.tripIcon(passenger), null, Modifier.size(18.dp), tint = LocalPalette.current.accent)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (vehicle.unset && !passenger) stringResource(R.string.vehicle_choose_short) else vehicle.tripLabel(passenger),
+            style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.accentText,
+        )
+    }
 }
 
 /**

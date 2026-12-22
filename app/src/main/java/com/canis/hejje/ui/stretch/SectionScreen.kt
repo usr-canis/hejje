@@ -184,7 +184,7 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
             MapSizeControls(frame) { full = it }
             sky.scene?.ways?.takeIf { look.waysInView }?.let { w ->
                 Box(Modifier.align(Alignment.TopCenter).padding(top = if (full) frame.top - MapButton else MapEdge)) {
-                    WaySwitch(w.returns, way) { haptics.tick(); way = it }
+                    WaySwitch(way) { haptics.tick(); way = it }
                 }
             }
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))

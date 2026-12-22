@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.createBitmap
@@ -58,6 +59,7 @@ import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
 import com.canis.hejje.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -236,7 +238,7 @@ fun TripMap(
     val lookCallback by rememberUpdatedState(onLook)
     if (mapView == null) {
         LaunchedEffect(light) { lookCallback?.invoke(MapLook(waysInView = light?.ways != null)) }
-        RouteCanvas(routes, modifier, bySpeed, markers, byFuel, dashed)
+        RouteCanvas(routes, modifier, bySpeed, markers, byFuel, dashed, frame?.cover ?: 0.dp)
         return
     }
 
@@ -299,7 +301,7 @@ fun TripMap(
         if (light != null && zoom == null) return@LaunchedEffect
         style = null
         val json = withContext(Dispatchers.Default) {
-            MapStyle.json(palette.isDark, night = light?.let { MapStyle.Night(farthest(zoom ?: 0.0) - 1.2, it.fields.map { f -> f.night }) })
+            MapStyle.json(palette.isDark, night = light?.let { MapStyle.Night(farthest(zoom ?: 0.0) - 1.2 - SHEET_ZOOM, it.fields.map { f -> f.night }) })
         }
         m.setStyle(Style.Builder().fromJson(json)) { style = it }
     }
@@ -311,14 +313,15 @@ fun TripMap(
     }
 
     // Camera: frame the whole route (or the given centre) without animation, so nothing jumps. Opening
-    // full screen or shrinking back frames it again, unless one had zoomed in to look at a part.
+    // full screen, shrinking back or pulling the page over it frames it again, unless one had zoomed in to look at a part.
     LaunchedEffect(map, routes, center, size, frame) {
         val m = map ?: return@LaunchedEffect
         if (size == IntSize.Zero) return@LaunchedEffect
         val pad = with(density) { 44.dp.roundToPx() }
+        val under = (frame?.cover ?: 0.dp) / 2
         // Room above the route for a flag standing on its first or last point, and for the buttons.
-        val top = max(pad + with(density) { FLAG_ROOM.roundToPx() }, with(density) { ((frame?.top ?: 0.dp) + 16.dp).roundToPx() })
-        val bottom = pad + with(density) { (BOTTOM_ROOM + (frame?.bottom ?: 0.dp)).roundToPx() }
+        val top = max(pad + with(density) { FLAG_ROOM.roundToPx() }, with(density) { ((frame?.top ?: 0.dp) + 16.dp).roundToPx() }) + with(density) { under.roundToPx() }
+        val bottom = pad + with(density) { (BOTTOM_ROOM + (frame?.bottom ?: 0.dp) + under).roundToPx() }
         val points = routes.flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } } + markers.mapNotNull { latLngOrNull(it.lat, it.lon) }
         runCatching {
             when {
@@ -329,10 +332,14 @@ fun TripMap(
                     val whole = fit?.let { m.cameraPosition.zoom < it + 0.7 } ?: true
                     m.setMinZoomPreference(0.0)
                     val camera = m.getCameraForLatLngBounds(box, intArrayOf(pad, top, pad, bottom)) ?: return@runCatching
-                    if (whole || framed != box) m.moveCamera(CameraUpdateFactory.newCameraPosition(camera))
+                    val glide = framed == box && whole && under > 0.dp && !reduceMotion
+                    if (glide) m.easeCamera(CameraUpdateFactory.newCameraPosition(camera), GLIDE_MS)
+                    else if (whole || framed != box) m.moveCamera(CameraUpdateFactory.newCameraPosition(camera))
                     framed = box
                     fit = camera.zoom
-                    holdArea(m, box, camera.zoom, light?.fields?.first()?.box, size.width / density.density.toDouble(), size.height / density.density.toDouble())
+                    // The limits come after the glide: set during it, they would cut it short.
+                    if (glide) delay(GLIDE_MS + 30L)
+                    holdArea(m, box, camera.zoom, light?.fields?.first()?.box, size.width / density.density.toDouble(), size.height / density.density.toDouble() - under.value * 2)
                 }
                 points.isNotEmpty() -> m.moveCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15.0))
                 else -> Unit
@@ -344,12 +351,13 @@ fun TripMap(
         val m = map ?: return@LaunchedEffect
         val points = focus?.mapNotNull { latLngOrNull(it.first, it.second) } ?: return@LaunchedEffect
         val pad = with(density) { 48.dp.roundToPx() }
-        val top = pad + with(density) { FLAG_ROOM.roundToPx() }
+        val under = with(density) { ((frame?.cover ?: 0.dp) / 2).roundToPx() }
+        val top = pad + under + with(density) { max(FLAG_ROOM.roundToPx(), (frame?.top ?: 0.dp).roundToPx() - pad / 2) }
         runCatching {
             if (points.size < 2 || points.all { it.latitude == points[0].latitude && it.longitude == points[0].longitude }) {
                 m.animateCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15.0), 700)
             } else {
-                m.animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), pad, top, pad, pad), 700)
+                m.animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), pad, top, pad, pad + under), 700)
             }
         }
     }
@@ -360,9 +368,17 @@ fun TripMap(
         parts = routes
         runCatching { MapLayers.sync(s, routes, markers, circles, palette, bySpeed, progress.value, flags, byFuel, dashed) }
         if (progress.value < 1f && routes.isNotEmpty()) {
-            progress.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) {
-                runCatching { MapLayers.gradients(s, routes, palette, bySpeed, value, byFuel) }
+            // Drawing itself in, the line is recoloured about 25 times with few colours: doing it for
+            // every frame with all of them kept the whole page from moving smoothly.
+            val stops = max(6, 48 / routes.size)
+            var last = 0f
+            progress.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) {
+                if (value < 1f && value - last >= 0.04f) {
+                    last = value
+                    runCatching { MapLayers.gradients(s, routes, palette, bySpeed, value, byFuel, stops) }
+                }
             }
+            runCatching { MapLayers.gradients(s, routes, palette, bySpeed, 1f, byFuel) }
             drawn = true
         }
     }
@@ -370,12 +386,16 @@ fun TripMap(
         val s = style ?: return@LaunchedEffect
         if (progress.value >= 1f) runCatching { MapLayers.gradients(s, parts, palette, bySpeed, 1f, byFuel) }
     }
+    var pictured by remember { mutableStateOf<Pair<Style, DriveLight.Scene>?>(null) }
     // The light itself: a new picture when the weather came in, and only the chosen way's things shown.
     LaunchedEffect(style, light, way, parts) {
         val s = style ?: return@LaunchedEffect
         val l = light ?: return@LaunchedEffect
+        val fresh = if (pictured?.first === s && pictured?.second === l) null else withContext(Dispatchers.Default) { l.fields.map(LightLayers::picture) }
         runCatching {
-            LightLayers.pictures(s, l, way, if (reduceMotion) 0 else 700)
+            if (fresh != null) LightLayers.pictures(s, l, fresh)
+            pictured = s to l
+            LightLayers.show(s, l, way, if (reduceMotion) 0 else 700)
             LightLayers.moments(s, l, way, fit ?: 0.0, density.density) { k -> skyText(resources, f, k) }
             LightLayers.way(s, l, parts, way)
         }
@@ -395,12 +415,15 @@ fun TripMap(
         fun settled() = runCatching {
             over()
             val z = m.cameraPosition.zoom
-            val seen = m.projection.visibleRegion.latLngBounds
-            fun shade(x: Float, y: Float) = m.projection.fromScreenLocation(PointF(x, y)).let { l.fields[min(way, l.fields.size - 1)].shade(it.latitude, it.longitude) }
-            m.uiSettings.setAttributionTintColor(if (shade(size.width * 0.8f, size.height * 0.95f) > 0.5f) 0xFFD6D2CD.toInt() else 0xFF68625D.toInt())
+            // Only the part of the map that no sheet covers counts as seen.
+            val under = with(density) { ((frame?.cover ?: 0.dp) / 2).toPx() }
+            fun place(x: Float, y: Float) = m.projection.fromScreenLocation(PointF(size.width * x, under + (size.height - 2 * under) * y))
+            val seen = LatLngBounds.Builder().include(place(0f, 0f)).include(place(1f, 1f)).build()
+            fun shade(x: Float, y: Float) = place(x, y).let { l.fields[min(way, l.fields.size - 1)].shade(it.latitude, it.longitude) }
+            m.uiSettings.setAttributionTintColor(if (shade(0.8f, 0.95f) > 0.5f) 0xFFD6D2CD.toInt() else 0xFF68625D.toInt())
             lookCallback?.invoke(MapLook(
                 waysInView = l.ways != null && l.ways.spots.any { (lat, lon) -> seen.contains(LatLng(lat, lon)) },
-                topDark = shade(size.width * 0.5f, size.height * 0.05f) > 0.5f,
+                topDark = shade(0.5f, 0.05f) > 0.5f,
             ))
             style?.let { LightLayers.shadows(it, sky?.at, z) }
             Unit
@@ -425,6 +448,12 @@ fun TripMap(
 
 /** The farthest one can zoom out from a map that shows the whole route at zoom [fit]. */
 internal fun farthest(fit: Double) = (fit - 1.8).coerceAtLeast(0.0)
+
+/** How many levels farther out the whole route may need when a sheet is pulled up over the map. */
+private const val SHEET_ZOOM = 1.7
+
+/** How long the map takes to frame the route again when the sheet over it moves. */
+private const val GLIDE_MS = 320
 
 private fun skyText(res: android.content.res.Resources, f: Formatter, m: DriveLight.Moment): String = when (m.kind) {
     DriveLight.Kind.SUNRISE -> res.getString(R.string.sky_sunrise, f.time(m.from))
@@ -454,18 +483,25 @@ internal fun holdArea(m: MapLibreMap, box: LatLngBounds, fit: Double, lit: Drive
 
 /** The drive's light on the map: its pictures, the lights at night, the sky's marks and the buildings' shadows. */
 private object LightLayers {
-    private fun picture(f: DriveLight.Field) = createBitmap(f.size, f.size).apply { setPixels(f.argb, 0, f.size, 0, 0, f.size, f.size) }
+    fun picture(f: DriveLight.Field) = createBitmap(f.size, f.size).apply { setPixels(f.argb, 0, f.size, 0, 0, f.size, f.size) }
 
-    fun pictures(style: Style, l: DriveLight.Scene, way: Int, ms: Long) {
+    fun pictures(style: Style, l: DriveLight.Scene, bitmaps: List<Bitmap>) {
         l.fields.forEachIndexed { i, f ->
             val id = "light-$i"
             val b = f.box
-            val bitmap = picture(f)
+            val bitmap = bitmaps[i]
             val old = style.getSourceAs<ImageSource>(id)
             if (old != null) old.setImage(bitmap) else {
                 style.addSource(ImageSource(id, LatLngQuad(LatLng(b.north, b.west), LatLng(b.north, b.east), LatLng(b.south, b.east), LatLng(b.south, b.west)), bitmap))
-                style.addLayerBelow(RasterLayer(id, id).withProperties(PropertyFactory.rasterFadeDuration(0f)), MapStyle.LIGHT_TOP)
+                style.addLayerBelow(RasterLayer(id, id).withProperties(PropertyFactory.rasterFadeDuration(0f), PropertyFactory.rasterOpacity(0f)), MapStyle.LIGHT_TOP)
             }
+        }
+    }
+
+    /** Only the chosen way's picture shows; the other fades. */
+    fun show(style: Style, l: DriveLight.Scene, way: Int, ms: Long) {
+        l.fields.indices.forEach { i ->
+            val id = "light-$i"
             val on = if (l.fields.size == 1 || i == way) 1f else 0f
             style.getLayerAs<RasterLayer>(id)?.apply {
                 rasterOpacityTransition = TransitionOptions(ms, 0)
@@ -622,10 +658,10 @@ private object MapLayers {
     }
 
     /** Colours each route by speed, fuel economy or the plain accent, and reveals it up to [progress] for the draw-in animation. */
-    fun gradients(style: Style, routes: List<MapRoute>, palette: Palette, bySpeed: Boolean, progress: Float, byFuel: Boolean = false) {
+    fun gradients(style: Style, routes: List<MapRoute>, palette: Palette, bySpeed: Boolean, progress: Float, byFuel: Boolean = false, stops: Int = MAX_STOPS) {
         routes.forEachIndexed { index, r ->
             if (r.size < 2) return@forEachIndexed
-            val keep = Simplifier.thin(r.size, MAX_STOPS)
+            val keep = Simplifier.thin(r.size, stops)
             val fr = FloatArray(keep.size) { r.fractions[keep[it]] }
             val colors = IntArray(keep.size) { r.color(palette, keep[it], bySpeed, byFuel).toArgb() }
             style.getLayerAs<LineLayer>("route-$index")?.setProperties(PropertyFactory.lineGradient(expression(fr, colors, progress)))
@@ -669,7 +705,7 @@ private object MapLayers {
 @Composable
 fun RouteCanvas(
     routes: List<MapRoute>, modifier: Modifier = Modifier, bySpeed: Boolean = true, markers: List<MapMarker> = emptyList(), byFuel: Boolean = false,
-    dashed: List<MapRoute> = emptyList(),
+    dashed: List<MapRoute> = emptyList(), cover: Dp = 0.dp,
 ) {
     val palette = LocalPalette.current
     val flags = rememberFlags(palette)
@@ -685,8 +721,8 @@ fun RouteCanvas(
             val spanX = max(1.0, Geo.x(lons.max(), lon0, lat0) - Geo.x(lons.min(), lon0, lat0))
             val spanY = max(1.0, Geo.y(lats.max(), lat0) - Geo.y(lats.min(), lat0))
             val pad = 44.dp.toPx()
-            val top = pad + FLAG_ROOM.toPx()
-            val bottom = pad + BOTTOM_ROOM.toPx()
+            val top = pad + FLAG_ROOM.toPx() + cover.toPx() / 2
+            val bottom = pad + BOTTOM_ROOM.toPx() + cover.toPx() / 2
             val scale = min((size.width - 2 * pad) / spanX, (size.height - bottom - top) / spanY).toFloat()
             val midY = top + (size.height - bottom - top) / 2
             fun at(lat: Double, lon: Double) = Offset(

@@ -3,7 +3,9 @@ package com.canis.hejje.ui.detail
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.tripLabel
 import com.canis.hejje.ui.components.VehicleChooser
-import com.canis.hejje.ui.components.VehicleChip
+import com.canis.hejje.ui.components.VehicleLabel
+import com.canis.hejje.ui.components.PullSheet
+import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Places
 import com.canis.hejje.ui.share.TripReport
@@ -13,6 +15,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,7 +86,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -191,9 +203,6 @@ fun TripDetailScreen(
         if (uri != null) vm.exportGpx(uri) { ok -> undo.show(if (ok) msgGpxSaved else msgFailed) }
     }
 
-    // The map keeps a fixed height (about 40% of the screen) while the stats scroll below it.
-    val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val mapHeight = (windowHeight * 0.4f).coerceIn(240.dp, 420.dp)
 
     val item = state.item
     val trip = item?.trip
@@ -261,20 +270,38 @@ fun TripDetailScreen(
     var spot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The map can fill the screen; it shows the drive's own light, one way at a time on a road driven twice.
     val sky by vm.sky.collectAsStateWithLifecycle()
-    var full by rememberSaveable { mutableStateOf(false) }
+    val sheet = rememberPullSheet()
+    val list = rememberLazyListState()
+    val full = sheet.rest == PullSheet.Stop.DOWN
     var way by rememberSaveable { mutableIntStateOf(0) }
     var look by remember { mutableStateOf(MapLook()) }
-    val frame = mapFrame(full, topButtons = true)
-    BackHandler(full) { full = false }
+    BackHandler(full) { sheet.go(PullSheet.Stop.MIDDLE) }
     StatusIcons(if (sky.scene != null) look.topDark else null)
     // Showing a moment shows it the way it was then.
     fun showWayAt(time: Long) { sky.scene?.takeIf { it.ways != null }?.let { way = it.wayOf(time) } }
     val highlightIndex = if (edit != null) editPoint else selected
     val highlight = spot ?: state.chart.takeIf { highlightIndex in 0 until it.size }?.let { it.lat[highlightIndex] to it.lon[highlightIndex] }
 
-    Box(Modifier.fillMaxSize().background(colors.background)) {
-        Column(Modifier.fillMaxSize()) {
-            Box((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(mapHeight)).clipToBounds().background(palette.mapBackground)) {
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(palette.mapBackground)) {
+        // The page is a sheet over the map. The map keeps its size, and slides half as far as the sheet
+        // so its middle stays the middle of what one sees: resizing it while pulling would stutter.
+        val height = constraints.maxHeight.toFloat()
+        val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        var headPx by rememberSaveable { mutableIntStateOf(0) }
+        val up = with(density) {
+            val low = height - (if (headPx > 0) headPx.toFloat() else 96.dp.toPx()) - navigation.toPx()
+            remember(height, low) {
+                maxOf(height * 0.32f, 230.dp.toPx()).coerceAtMost(low).also { sheet.measure(it, (height * 0.55f).coerceIn(it, low), low) }
+            }
+        }
+        val frame = mapFrame(full = false, topButtons = true, cover = with(density) { (height - sheet.at(sheet.rest)).toDp() })
+        // Read by a screen reader, the list scrolls without a finger: the sheet comes up with it.
+        LaunchedEffect(list) {
+            snapshotFlow { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
+                .collect { if (it && sheet.rest != PullSheet.Stop.UP) sheet.go(PullSheet.Stop.UP) }
+        }
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().offset { IntOffset(0, (-(height - sheet.top) / 2).roundToInt()) }) {
                 // The map is heavy to create, so it waits until the screen has finished sliding in
                 // (no stutter during the transition), then fades in and draws the route.
                 var mapReady by rememberSaveable { mutableStateOf(false) }
@@ -296,9 +323,19 @@ fun TripDetailScreen(
                         light = sky.scene, way = way, frame = frame, onLook = { look = it },
                     )
                 }
+            }
+            // These ride on the sheet's edge.
+            Box(Modifier.fillMaxSize().offset { IntOffset(0, (sheet.top - height).roundToInt()) }) {
                 // The route's colour: speed, then fuel economy (trips with OBD fuel figures), then plain;
                 // a small legend beside the chip shows the colour scale.
-                MapSizeButton(full, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + frame.bottom)) { haptics.tick(); full = !full }
+                MapSizeButton(full, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + frame.bottom)) {
+                    haptics.tick()
+                    scope.launch {
+                        // The trip's name is what stays in view.
+                        if (!full) list.scrollToItem(0)
+                        sheet.go(if (full) PullSheet.Stop.MIDDLE else PullSheet.Stop.DOWN)
+                    }
+                }
                 // Level with the button; a wide legend goes on a second line rather than under the map credit.
                 FlowRow(
                     Modifier.align(Alignment.BottomStart).padding(start = ScreenPadding, end = ScreenPadding + MapButton + 48.dp, bottom = MapEdge + frame.bottom)
@@ -361,25 +398,42 @@ fun TripDetailScreen(
                     }
                 }
             }
+            Surface(
+                Modifier.fillMaxWidth().height(with(density) { (height - up).toDp() }).offset { IntOffset(0, sheet.top.roundToInt()) }.nestedScroll(sheet.scroll),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = colors.background, shadowElevation = 4.dp,
+            ) {
             LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = ScreenPadding, end = ScreenPadding, top = 20.dp,
-                    bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                ),
+                Modifier.fillMaxSize().imePadding(), list,
+                contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 32.dp + navigation),
             ) {
                 if (trip == null) return@LazyColumn
+                val vehicle = state.settings.vehicle(trip.vehicleId)
+                // What stays in view when the map fills the screen: the trip's name, when it was and in what.
+                item(key = "title") {
+                    Column(Modifier.fillMaxWidth().onSizeChanged { headPx = it.height }) {
+                        val raised = sheet.rest == PullSheet.Stop.UP
+                        val pull = stringResource(if (raised) R.string.sheet_less else R.string.sheet_more)
+                        Box(
+                            Modifier.align(Alignment.CenterHorizontally).size(64.dp, 24.dp)
+                                .clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClickLabel = pull) {
+                                    sheet.go(if (sheet.rest == PullSheet.Stop.MIDDLE) PullSheet.Stop.UP else PullSheet.Stop.MIDDLE)
+                                }.semantics { contentDescription = pull },
+                            contentAlignment = Alignment.TopCenter,
+                        ) { Box(Modifier.padding(top = 8.dp).size(32.dp, 4.dp).clip(CircleShape).background(colors.outlineVariant)) }
+                        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                        val zone = ZoneId.systemDefault()
+                        // The row is as tall as its touch target, so the gaps around the text come with it.
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                f.dayLabel(Insights.dayOf(trip.startTime, zone), LocalDate.now(zone)) + "  ·  " +
+                                    f.time(trip.startTime) + " – " + f.time(trip.endTime),
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                            )
+                            VehicleLabel(vehicle, trip.passenger) { haptics.tick(); choosingVehicle = true }
+                        }
+                    }
+                }
                 item(key = "head") {
-                    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                    Spacer(Modifier.height(4.dp))
-                    val zone = ZoneId.systemDefault()
-                    Text(
-                        f.dayLabel(Insights.dayOf(trip.startTime, zone), LocalDate.now(zone)) + "  ·  " +
-                            f.time(trip.startTime) + " – " + f.time(trip.endTime),
-                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                    )
-                    val vehicle = state.settings.vehicle(trip.vehicleId)
-                    VehicleChip(vehicle, trip.passenger, { haptics.tick(); choosingVehicle = true }, Modifier.padding(top = 8.dp))
                     // A bicycle doing 82 km/h was not a bicycle: say so instead of showing odd figures quietly.
                     if (trip.maxSpeed * 3.6f > vehicle.kind.implausibleKmh) {
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -392,18 +446,11 @@ fun TripDetailScreen(
                             TextButton(onClick = { choosingVehicle = true }) { Text(stringResource(R.string.action_change), color = LocalPalette.current.accentText) }
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
                     StatRow {
                         val small = MaterialTheme.typography.titleMedium
                         StatTile(labelDistance, f.distanceValue(countUp(trip.distanceM.toFloat()).toDouble()) + " " + f.distanceUnit, Modifier.weight(1f), small)
                         StatTile(stringResource(R.string.stat_total_time), f.duration(countUp(trip.totalMs.toFloat()).toLong()), Modifier.weight(1f), small)
                         StatTile(stringResource(R.string.stat_moving), f.duration(countUp(trip.movingMs.toFloat()).toLong()), Modifier.weight(1f), small)
-                    }
-                    StatRow {
-                        val small = MaterialTheme.typography.titleMedium
-                        StatTile(labelAvg, f.speed(countUp(trip.avgMovingSpeed)), Modifier.weight(1f), small)
-                        StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f), small)
-                        StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f), small)
                     }
                     // Started by motion: the first part isn't in the figures above, and the page says so.
                     state.startGap?.let { gap ->
@@ -419,42 +466,6 @@ fun TripDetailScreen(
                 }
                 // The car's figures, only with OBD on and for trips the adapter saw.
                 val obdStats = if (state.settings.obdEnabled && !trip.passenger) state.obd else null
-                item(key = "tags") {
-                    FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.allTags.forEach { tag ->
-                            val on = item.tags.any { it.id == tag.id }
-                            FilterChip(
-                                selected = on, onClick = { haptics.tick(); vm.setTag(tag.name, !on) }, label = { Text(tag.name) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onPrimaryContainer,
-                                ),
-                            )
-                        }
-                        FilterChip(
-                            selected = false, onClick = { newTag = true }, label = { Text(stringResource(R.string.detail_new_tag)) },
-                            leadingIcon = { Icon(HejjeIcons.Plus, null, Modifier.size(16.dp)) },
-                        )
-                    }
-                }
-                item(key = "note") {
-                    var note by rememberSaveable(trip.id) { mutableStateOf(trip.note) }
-                    LaunchedEffect(note) {
-                        if (note != trip.note) {
-                            delay(600)
-                            vm.setNote(note)
-                        }
-                    }
-                    // Leaving the trip (or scrolling the note away) before the pause above: save now.
-                    val typed by rememberUpdatedState(note)
-                    val saved by rememberUpdatedState(trip.note)
-                    DisposableEffect(trip.id) {
-                        onDispose { if (typed != saved) vm.setNote(typed) }
-                    }
-                    OutlinedTextField(
-                        value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        placeholder = { Text(stringResource(R.string.detail_note_hint)) }, minLines = 1, maxLines = 6,
-                    )
-                }
                 val stats = state.stats
                 if (stats != null) {
                     val chart = state.chart
@@ -479,7 +490,14 @@ fun TripDetailScreen(
                         }
                     }
                     item(key = "speed") {
-                        SpeedSection(stats, f) {
+                        SpeedSection(stats, f, figures = {
+                            StatRow {
+                            val small = MaterialTheme.typography.titleMedium
+                            StatTile(labelAvg, f.speed(countUp(trip.avgMovingSpeed)), Modifier.weight(1f), small)
+                            StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f), small)
+                            StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f), small)
+                        }
+                        }) {
                             SpeedChart(
                                 chart.speeds, selected, onSelect = pick, formatter = f,
                                 description = stringResource(R.string.detail_chart_description, f.speed(trip.avgMovingSpeed), f.speed(trip.maxSpeed)),
@@ -557,18 +575,56 @@ fun TripDetailScreen(
                         }
                     }
                 }
+                // Yours to add, so after everything the trip says itself.
+                item(key = "tags") {
+                    SectionTitle(stringResource(R.string.detail_tags_note))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.allTags.forEach { tag ->
+                            val on = item.tags.any { it.id == tag.id }
+                            FilterChip(
+                                selected = on, onClick = { haptics.tick(); vm.setTag(tag.name, !on) }, label = { Text(tag.name) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onPrimaryContainer,
+                                ),
+                            )
+                        }
+                        FilterChip(
+                            selected = false, onClick = { newTag = true }, label = { Text(stringResource(R.string.detail_new_tag)) },
+                            leadingIcon = { Icon(HejjeIcons.Plus, null, Modifier.size(16.dp)) },
+                        )
+                    }
+                }
+                item(key = "note") {
+                    var note by rememberSaveable(trip.id) { mutableStateOf(trip.note) }
+                    LaunchedEffect(note) {
+                        if (note != trip.note) {
+                            delay(600)
+                            vm.setNote(note)
+                        }
+                    }
+                    // Leaving the trip (or scrolling the note away) before the pause above: save now.
+                    val typed by rememberUpdatedState(note)
+                    val saved by rememberUpdatedState(trip.note)
+                    DisposableEffect(trip.id) {
+                        onDispose { if (typed != saved) vm.setNote(typed) }
+                    }
+                    OutlinedTextField(
+                        value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        placeholder = { Text(stringResource(R.string.detail_note_hint)) }, minLines = 1, maxLines = 6,
+                    )
+                }
+            }
             }
         }
 
         // Floating buttons over the map.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = ScreenPadding, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full) full = false else onBack() }
-            // Out and Back, only while a road driven both in the dark and in daylight is in view.
+            OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full) sheet.go(PullSheet.Stop.MIDDLE) else onBack() }
+            // Earlier and Later, only while a road driven both in the dark and in daylight is in view.
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                sky.scene?.ways?.takeIf { look.waysInView }?.let { w -> WaySwitch(w.returns, way) { haptics.tick(); way = it } }
+                sky.scene?.ways?.takeIf { look.waysInView }?.let { WaySwitch(way) { haptics.tick(); way = it } }
             }
-            // The way switch stays in the middle of the screen when there is nothing on the right.
-            if (full) Spacer(Modifier.width(MapButton)) else Row {
+            Row {
                 OverlayButton(HejjeIcons.Share, shareTitle) {
                     val t = trip ?: return@OverlayButton
                     haptics.confirm()

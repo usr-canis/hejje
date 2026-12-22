@@ -514,8 +514,9 @@
     <string name="settings_map_weather_summary">Rain, cloud and mist as they were. Sends the date and rough area (about 10 km) to Open-Meteo</string>
     <string name="map_full">Full screen map</string>
     <string name="map_shrink">Shrink map</string>
-    <string name="way_out">Out</string>
-    <string name="way_back">Back</string>
+    <string name="sheet_more">Show more of the trip</string>
+    <string name="sheet_less">Show more of the map</string>
+    <string name="detail_tags_note">Tags and note</string>
     <string name="way_earlier">Earlier</string>
     <string name="way_later">Later</string>
     <string name="sky_sunrise">Sunrise %1$s</string>

@@ -35,10 +35,10 @@ object DriveLight {
 
     /**
      * A road used twice, once in the dark and once in daylight: everything before [split] is the
-     * first way, everything after it the second. [returns] when the trip ended where it started.
+     * first way, everything after it the second.
      * [spots] are places on that road.
      */
-    class Ways(val split: Long, val returns: Boolean, val spots: List<Pair<Double, Double>>, val km: Double)
+    class Ways(val split: Long, val spots: List<Pair<Double, Double>>, val km: Double)
 
     class Box(val south: Double, val west: Double, val north: Double, val east: Double)
 
@@ -188,8 +188,7 @@ object DriveLight {
         }
         val split = stop?.let { (it.first + it.last) / 2 } ?: good.maxBy { Geo.distance(s[0].lat, s[0].lon, s[it].lat, s[it].lon) }.let { s[it].time }
         val spots = s.indices.filter { twice[it] && split in (from[it] + 1)..to[it] }.map { s[it].lat to s[it].lon }
-        val apart = Geo.distance(s.first().lat, s.first().lon, s.last().lat, s.last().lon)
-        return Ways(split, apart < max(1000.0, total * 0.05), spots, best / 1000)
+        return Ways(split, spots, best / 1000)
     }
 
     /** Drops later passes over a road already driven, so each place keeps its first light. */
@@ -274,8 +273,8 @@ object DriveLight {
         return ln(max(widthDp / 2 / x, heightDp / 2 / y) / 512) / ln(2.0)
     }
 
-    private fun merc(lat: Double) = ln(tan(PI / 4 + Math.toRadians(lat) / 2))
-    private fun unmerc(y: Double) = Math.toDegrees(2 * atan(exp(y)) - PI / 2)
+    internal fun merc(lat: Double) = ln(tan(PI / 4 + Math.toRadians(lat) / 2))
+    internal fun unmerc(y: Double) = Math.toDegrees(2 * atan(exp(y)) - PI / 2)
 
     /**
      * The scene of every place in [box]: the moment of the drive nearest to it, and the sun's true height
@@ -332,7 +331,7 @@ object DriveLight {
                 argb[y * n + x] = ((a / w * 255 + 0.5).toInt().coerceIn(0, 255) shl 24) or (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
             }
         }
-        val night = outlines(n) { x, y -> (argb[y * n + x] ushr 24) > NIGHT_ALPHA }.map { rings ->
+        val night = outlines(n) { x, y -> (argb[y * n + x] ushr 24) > NIGHT_ALPHA }.mapNotNull(::plain).map { rings ->
             rings.map { r ->
                 DoubleArray(r.size) { i -> if (i % 2 == 0) box.west + (box.east - box.west) * r[i] / n else unmerc(top - span * r[i] / n) }
             }
@@ -342,6 +341,23 @@ object DriveLight {
     }
 
     private const val NIGHT_ALPHA = 143
+
+    /** Outlines are followed to within this many cells of the picture, and specks smaller than this many are left out. */
+    private const val PLAIN_CELLS = 0.75
+    private const val SPECK_CELLS = 6.0
+
+    /**
+     * An area (outer ring, then holes) with as few corners as follow it closely: the map tests every
+     * road and name against these, so thousands of small steps make it slow to open. Null for a speck.
+     */
+    internal fun plain(rings: List<DoubleArray>): List<DoubleArray>? {
+        if (abs(area(rings[0])) < SPECK_CELLS) return null
+        return rings.filter { abs(area(it)) >= SPECK_CELLS }.map { r ->
+            val n = r.size / 2
+            val keep = Simplifier.simplify(DoubleArray(n) { r[2 * it] }, DoubleArray(n) { r[2 * it + 1] }, PLAIN_CELLS)
+            if (keep.size < 4) r else DoubleArray(keep.size * 2) { r[2 * keep[it / 2] + it % 2] }
+        }
+    }
 
     /**
      * The outlines of the marked cells: for every joined area its outer ring, then its holes. Rings

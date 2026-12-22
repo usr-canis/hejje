@@ -57,16 +57,17 @@ internal val MapEdge = 12.dp
 
 /**
  * Where a map with controls on it sits: [full] when it fills the screen, and how much of its top
- * and bottom the controls and the system bars cover.
+ * and bottom the controls and the system bars cover. [cover] is the height of a sheet pulled over the
+ * map: the map then sits half of it higher, so its middle is the middle of what one can see.
  */
-data class MapFrame(val full: Boolean, val top: Dp, val bottom: Dp)
+data class MapFrame(val full: Boolean, val top: Dp, val bottom: Dp, val cover: Dp = 0.dp)
 
 /** @param topButtons whether buttons float over the map's top edge also when it is small. */
 @Composable
-internal fun mapFrame(full: Boolean, topButtons: Boolean): MapFrame {
+internal fun mapFrame(full: Boolean, topButtons: Boolean, cover: Dp = 0.dp): MapFrame {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return MapFrame(full, if (full || topButtons) status + 6.dp + MapButton else 0.dp, if (full) nav else 0.dp)
+    return MapFrame(full, if (full || topButtons) status + 6.dp + MapButton else 0.dp, if (full) nav else 0.dp, cover)
 }
 
 /** A round button on the map. */
@@ -110,12 +111,11 @@ internal fun androidx.compose.foundation.layout.BoxScope.MapSizeControls(frame: 
 
 /** Chooses which way over a road driven twice the map shows. */
 @Composable
-internal fun WaySwitch(returns: Boolean, way: Int, onWay: (Int) -> Unit) {
+internal fun WaySwitch(way: Int, onWay: (Int) -> Unit) {
     val palette = LocalPalette.current
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f), shadowElevation = 1.dp) {
         Row(Modifier.height(MapButton).padding(4.dp).selectableGroup()) {
-            val names = if (returns) listOf(R.string.way_out, R.string.way_back) else listOf(R.string.way_earlier, R.string.way_later)
-            names.forEachIndexed { i, name ->
+            listOf(R.string.way_earlier, R.string.way_later).forEachIndexed { i, name ->
                 Box(
                     Modifier.height(MapButton - 8.dp).clip(CircleShape)
                         .background(if (i == way) palette.accentText.takeIf { !palette.isDark } ?: palette.accent else Color.Transparent)

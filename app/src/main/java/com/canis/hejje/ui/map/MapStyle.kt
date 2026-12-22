@@ -12,7 +12,7 @@ object MapStyle {
     fun creditMargins(context: android.content.Context, frame: MapFrame? = null): IntArray {
         val dp = context.resources.displayMetrics.density
         // With a button in the corner: just left of it, level with its middle.
-        if (frame != null) return intArrayOf(0, 0, ((19 + MapButton.value + 12) * dp).toInt(), ((MapEdge.value + 16 + frame.bottom.value) * dp).toInt())
+        if (frame != null) return intArrayOf(0, 0, ((19 + MapButton.value + 12) * dp).toInt(), ((MapEdge.value + 16 + frame.bottom.value + frame.cover.value / 2) * dp).toInt())
         return intArrayOf(0, 0, (19 * dp).toInt(), (20 * dp).toInt())
     }
 

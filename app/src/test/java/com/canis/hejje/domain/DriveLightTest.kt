@@ -24,7 +24,6 @@ class DriveLightTest {
     @Test fun outInTheDark_backInDaylight_splitsAtTheStop() {
         val s = DriveLight.scene(listOf(leg(0.0, 60.0, at(5), at(6)), leg(60.0, 0.0, at(8), at(9))))!!
         val w = s.ways!!
-        assertTrue(w.returns)
         assertEquals(at(7).toDouble(), w.split.toDouble(), 10 * 60_000.0)
         assertEquals(60.0, w.km, 6.0)
         assertEquals(2, s.fields.size)
@@ -46,10 +45,9 @@ class DriveLightTest {
         assertEquals(DriveLight.Kind.SUNSET, s.moments.single().kind)
     }
 
-    @Test fun differentEnds_sharingARoad_isNotCalledAReturn() {
+    @Test fun differentEnds_sharingARoad_stillHasTwoWays() {
         // From km 20 up to km 60 by day, back past the start to km 0 in the dark.
         val s = DriveLight.scene(listOf(leg(20.0, 60.0, at(16), at(17)), leg(60.0, 0.0, at(19), at(20, 30))))!!
-        assertFalse(s.ways!!.returns)
         assertEquals(40.0, s.ways!!.km, 5.0)
     }
 
@@ -121,6 +119,24 @@ class DriveLightTest {
     @Test fun outlines_keepHolesWithTheirArea() {
         val ring = DriveLight.outlines(9) { x, y -> x in 1..5 && y in 1..5 && !(x == 3 && y == 3) || x == 7 && y == 7 }
         assertEquals(listOf(1, 2), ring.map { it.size }.sorted())
+    }
+
+    /** The map tests every road and name against the night's outline: thousands of corners made it slow to open. */
+    @Test fun nightOutline_hasFewCorners_andStillFollowsTheNight() {
+        val s = DriveLight.scene(listOf(leg(0.0, 60.0, at(5), at(6)), leg(60.0, 0.0, at(8), at(9)), leg(0.0, 90.0, at(16), at(19, 30), 0.0, 60.0)))!!
+        for (f in s.fields) {
+            val corners = f.night.sumOf { a -> a.sumOf { it.size / 2 } }
+            assertTrue("$corners corners", corners in 4..400)
+            var wrong = 0
+            for (y in 0 until f.size step 4) for (x in 0 until f.size step 4) {
+                val lon = f.box.west + (f.box.east - f.box.west) * (x + 0.5) / f.size
+                val top = DriveLight.merc(f.box.north)
+                val lat = DriveLight.unmerc(top - (top - DriveLight.merc(f.box.south)) * (y + 0.5) / f.size)
+                val inside = f.night.any { a -> DriveLight.contains(a[0], lon, lat) && a.drop(1).none { DriveLight.contains(it, lon, lat) } }
+                if (inside != (f.argb[y * f.size + x] ushr 24 > 143)) wrong++
+            }
+            assertTrue("$wrong of 6400 places wrong", wrong < 64)
+        }
     }
 
     @Test fun shared_marksOnlyTheRoadUsedByTheOtherHalf() {
