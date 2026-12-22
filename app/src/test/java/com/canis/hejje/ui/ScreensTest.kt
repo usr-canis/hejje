@@ -710,7 +710,13 @@ class ScreensTest {
         runBlocking { app.container.settings.update { it.copy(mapSkin = "auto", liveTilt = 50f, liveNorthUp = false) } }
     }
 
-    @Test fun about_endsInTheGraveyard() {
+    @Test fun about_endsInTheGraveyard() = graveyard("graveyard")
+
+    @Test @Config(qualifiers = "+night") fun graveyard_dark() = graveyard("graveyard-dark")
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun graveyard_onASmallPhone() = graveyard("graveyard-small")
+
+    private fun graveyard(name: String) {
         awaitTrips()
         rule.onNodeWithText("Settings").performClick()
         await("Places and privacy")
@@ -718,7 +724,7 @@ class ScreensTest {
         rule.onNodeWithText("About").performClick()
         await("Graveyard")
         rule.onNodeWithText("Ask").performScrollTo()
-        shot("graveyard")
+        shot(name)
     }
 
     @Test fun stoppingByMistake_isTakenBackWithOneTap() {
@@ -1009,7 +1015,12 @@ class OnboardingTest {
             rule.mainClock.advanceTimeBy(600)
             rule.waitForIdle()
             val skip = listOf("Skip for now", "Choose later", "Continue", "Open the app").firstOrNull { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
-            rule.onAllNodesWithText(skip ?: break).onFirst().performClick()
+            // On a busy machine the step may slide away between seeing its button and the tap: then look again.
+            try {
+                rule.onAllNodesWithText(skip ?: break).onFirst().performClick()
+            } catch (e: AssertionError) {
+                if (rule.onAllNodesWithText(skip!!).fetchSemanticsNodes().isNotEmpty()) throw e
+            }
             rule.mainClock.advanceTimeBy(600)
             rule.waitForIdle()
         }

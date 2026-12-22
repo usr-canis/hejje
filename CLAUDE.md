@@ -56,7 +56,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - A skin is chosen, never switched by itself. Inside a tiger reserve the area line says so, quietly: no sound, no pop-up.
 
 ## Removed features
-- Each gets a headstone in the graveyard at the bottom of About (`Grave`), newest first. Not the engine: he was reincarnated.
+- Each gets a headstone in the graveyard at the bottom of About (`Grave`), newest first, with a marigold and a lit diya. Not the engine: he was reincarnated.
 
 ## Drawing drives on roads
 - A line changes road only where the roads connect. Never a straight cut across a junction.
