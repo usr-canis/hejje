@@ -325,7 +325,7 @@ fun TripDetailScreen(
                         routes = state.routes, modifier = Modifier.fillMaxSize(),
                         bySpeed = bySpeed, byFuel = byFuel, markers = state.markers, highlight = highlight, dashed = state.startGapLine,
                         description = stringResource(R.string.detail_map_description, title), focus = focus,
-                        light = sky.scene, way = way, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
+                        light = sky.scene, ground = sky.ground, way = way, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
                     )
                 }
                 // The route itself is there from the first moment; the map comes in behind it.

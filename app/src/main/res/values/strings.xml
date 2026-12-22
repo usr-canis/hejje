@@ -516,6 +516,8 @@
     <string name="insights_roads_note">Distances now follow the roads, so totals may differ a little from before.</string>
     <string name="settings_map_weather">Weather on trip maps</string>
     <string name="settings_map_weather_summary">Rain, cloud and mist as they were. Sends the date and rough area (about 10 km) to Open-Meteo</string>
+    <string name="settings_map_land">Real land on trip maps</string>
+    <string name="settings_map_land_summary">Forests, grassland and farms, as green as they were. Asks NASA for the wider area (150 km or more) and that time of year</string>
     <string name="map_full">Full screen map</string>
     <string name="map_shrink">Shrink map</string>
     <string name="map_recentre">Recentre map</string>
@@ -684,7 +686,7 @@
     <string name="about_privacy_title">Your data</string>
     <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, place names (if switched on), and, only when you make a replay video, terrain heights and that trip’s weather.</string>
     <string name="about_credits_title">Maps and place names</string>
-    <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Replay videos use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0), MapLibre GL JS and mp4-muxer.</string>
+    <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Trip maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Trip maps and replay videos use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0), MapLibre GL JS and mp4-muxer.</string>
     <string name="about_link_osm">OpenStreetMap copyright</string>
     <string name="about_link_ofm">OpenFreeMap</string>
     <string name="about_font_credit">The name ಹೆಜ್ಜೆ is set in Mallige, © 2005 Indian Institute of Science, Bangalore, used under the GNU General Public License v2.</string>

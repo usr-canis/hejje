@@ -44,6 +44,16 @@ object DriveLight {
 
     /** The light as a picture over [box] (rows evenly spaced on the map, north first), and where it is night as closed rings. */
     class Field(val size: Int, val argb: IntArray, val box: Box, val night: List<List<DoubleArray>>) {
+        /** For a phone in dark mode: daylight is never brighter than half, the night stays as it is. */
+        fun dimmed(): IntArray = IntArray(argb.size) {
+            val c = argb[it]
+            val a = (c ushr 24) / 255.0
+            if (a >= DIM) return@IntArray c
+            val more = DIM - a // what is still missing, laid under the light's own colour
+            fun part(shift: Int) = (((c shr shift and 255) * a + (DIM_COLOR shr shift and 255) * more) / DIM).toInt() shl shift
+            ((DIM * 255).toInt() shl 24) or part(16) or part(8) or part(0)
+        }
+
         /** How dark the map is made at a place, 0 to 1. */
         fun shade(lat: Double, lon: Double): Float {
             val x = ((lon - box.west) / (box.east - box.west) * size).toInt()
@@ -69,6 +79,8 @@ object DriveLight {
 
     /** Below this sun height a drive was in the dark. */
     const val DARK_EL = -3.0
+    private const val DIM = 0.52
+    private const val DIM_COLOR = 0x12161C
     private const val HORIZON = -0.833
     private const val MAX_SAMPLES = 700
     private const val GRID = 320
@@ -249,8 +261,13 @@ object DriveLight {
     }
 
     /** The area the light is worked out for: far more than the map can show, see [coverZoom]. */
-    private fun box(s: List<Sample>): Box {
-        val half = size(s) * COVER
+    private fun box(s: List<Sample>): Box = box(s, COVER)
+
+    /** The drive with some country around it: what its map shows most. */
+    fun around(s: List<Sample>): Box = box(s, 1.0)
+
+    private fun box(s: List<Sample>, times: Double): Box {
+        val half = size(s) * times
         val lat = (s.minOf { it.lat } + s.maxOf { it.lat }) / 2
         val lon = (s.minOf { it.lon } + s.maxOf { it.lon }) / 2
         val dLat = half / 110_540.0

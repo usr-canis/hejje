@@ -140,7 +140,7 @@ class SectionViewModel(container: AppContainer, tripId: Long, from: Long, to: Lo
         viewModelScope.launch {
             val loaded = loadSection(container, tripId, from, to)
             _state.value = loaded.state
-            DriveSky.of(container, loaded.part, loaded.hidden, loaded.state.settings.mapWeather, container.weatherDir).collect { _sky.value = it }
+            DriveSky.of(container, loaded.part, loaded.hidden, loaded.state.settings.mapWeather, loaded.state.settings.mapLand, container.weatherDir).collect { _sky.value = it }
         }
     }
 }
@@ -172,7 +172,7 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
                 state.routes, Modifier.fillMaxSize(), bySpeed = state.settings.routeBySpeed, markers = state.markers,
                 highlight = spot ?: state.chart.takeIf { selected in 0 until it.size }?.let { it.lat[selected] to it.lon[selected] },
                 description = stringResource(R.string.section_map_description), focus = focus,
-                light = sky.scene, way = way, frame = frame, onLook = { look = it }, centre = centre,
+                light = sky.scene, ground = sky.ground, way = way, frame = frame, onLook = { look = it }, centre = centre,
             )
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
         },

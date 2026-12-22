@@ -112,7 +112,7 @@ class ScreensTest {
         ).forEach { c.db.log().insert(it) }
         c.settings.update {
             // No place-name or weather lookups over the internet in tests.
-            it.copy(onboardingDone = true, placeLookup = false, mapWeather = false, parkedLat = 12.975, parkedLon = 77.605, parkedAt = System.currentTimeMillis() - 2 * hour, carName = "My Car", carAddress = "00:11:22:33:44:55", obdEnabled = false, zonesInApp = false, miles = false)
+            it.copy(onboardingDone = true, placeLookup = false, mapWeather = false, mapLand = false, parkedLat = 12.975, parkedLon = 77.605, parkedAt = System.currentTimeMillis() - 2 * hour, carName = "My Car", carAddress = "00:11:22:33:44:55", obdEnabled = false, zonesInApp = false, miles = false)
         }
     }
 

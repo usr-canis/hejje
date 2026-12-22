@@ -2,16 +2,15 @@ package com.canis.hejje.domain
 
 import java.time.Instant
 import java.time.ZoneOffset
-import java.util.Random
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * What the land looks like from above at a time of year: where it rains by season (India), brown before
  * the rains and lush after them; where there is a winter, green in summer, gold in autumn and dull in
- * winter. It is the usual year for that latitude, worked out on the phone, not that very year's weather.
+ * winter. It is the usual year for that latitude, worked out on the phone: what the map shows until, or
+ * unless, the land as it was that very year is known ([LandCover]).
  */
 object Season {
     /** Colours as 0xRRGGBB. */
@@ -28,8 +27,7 @@ object Season {
     private const val GOLD = 0xCF9B4E
 
     fun of(lat: Double, time: Long): Land {
-        // Half a year later south of the equator.
-        val day = (Instant.ofEpochMilli(time).atZone(ZoneOffset.UTC).dayOfYear + if (lat < 0) 182 else 0) % 365
+        val day = dayOf(lat, time)
         val far = abs(lat)
         // Hardly any seasons at the equator, where it rains all year.
         val green = 0.85 + (at(rains, day) - 0.85) * (far / 10).coerceIn(0.25, 1.0)
@@ -42,6 +40,17 @@ object Season {
         }
         return blend(warm, cool, wintry)
     }
+
+    /** How green the land usually is then, 0 (bare) to 1 (lush). */
+    fun green(lat: Double, time: Long): Double {
+        val day = dayOf(lat, time)
+        val far = abs(lat)
+        val rainy = 0.85 + (at(rains, day) - 0.85) * (far / 10).coerceIn(0.25, 1.0)
+        return rainy + (at(summers, day) - rainy) * ((far - 28) / 10).coerceIn(0.0, 1.0)
+    }
+
+    /** Half a year later south of the equator. */
+    private fun dayOf(lat: Double, time: Long) = (Instant.ofEpochMilli(time).atZone(ZoneOffset.UTC).dayOfYear + if (lat < 0) 182 else 0) % 365
 
     /** Between the middles of two months. */
     private fun at(months: DoubleArray, day: Int): Double {
@@ -57,33 +66,6 @@ object Season {
     private fun mix(a: Int, b: Int, f: Double): Int {
         fun part(shift: Int): Int { val x = a shr shift and 255; val y = b shr shift and 255; return (x + (y - x) * f).roundToInt().coerceIn(0, 255) shl shift }
         return part(16) or part(8) or part(0)
-    }
-
-    /** Treetops from above in the colour of the [wood], as an ARGB picture of [size] x [size] that repeats without a seam. */
-    fun treetops(wood: Int, size: Int): IntArray {
-        val out = IntArray(size * size)
-        val r = Random(7)
-        val unit = size / 128.0
-        repeat(900) {
-            val cx = r.nextDouble() * size; val cy = r.nextDouble() * size
-            val rad = (1.9 + r.nextDouble() * 2.7) * unit
-            val own = (r.nextDouble() - 0.5) * 0.22
-            val reach = (rad * 1.6).toInt() + 1
-            for (dy in -reach..reach) for (dx in -reach..reach) {
-                val at = Math.floorMod(cy.toInt() + dy, size) * size + Math.floorMod(cx.toInt() + dx, size)
-                // Lit from the top of the map, so the shadow falls below.
-                val shade = sqrt((dx - rad * 0.25) * (dx - rad * 0.25) + (dy - rad * 0.45) * (dy - rad * 0.45)) / rad
-                val d = sqrt((dx * dx + dy * dy).toDouble()) / rad
-                if (d <= 1) {
-                    val light = own + 0.16 - 0.34 * (d * d) - 0.2 * dy / rad
-                    out[at] = 0xFF000000.toInt() or if (light >= 0) mix(wood, 0xFFFFF0, light) else mix(wood, 0x1F2A1C, -light)
-                } else if (shade <= 1.05) {
-                    val under = out[at]
-                    out[at] = if (under == 0) 0x90000000.toInt() or mix(wood, 0x1F2A1C, 0.6) else (under and 0xFF000000.toInt()) or mix(under and 0xFFFFFF, 0x1F2A1C, 0.35)
-                }
-            }
-        }
-        return out
     }
 
     /**

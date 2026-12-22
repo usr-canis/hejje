@@ -9,6 +9,7 @@ import com.canis.hejje.AppContainer
 import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Gpx
+import com.canis.hejje.domain.LandCover
 import com.canis.hejje.domain.Replay
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.Zone
@@ -19,23 +20,32 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.io.File
 
-/** The light a drive had, for its map. [ready] once worked out; [scene] stays null for a trip too short to have one. */
-class DriveSky(val ready: Boolean = false, val scene: DriveLight.Scene? = null) {
+/**
+ * The light a drive had, for its map. [ready] once worked out; [scene] stays null for a trip too short to have
+ * one. [ground] is the land as satellites saw it, once fetched.
+ */
+class DriveSky(val ready: Boolean = false, val scene: DriveLight.Scene? = null, val ground: List<LandCover.Picture>? = null) {
     companion object {
         /**
          * The light of the visible part of [segments]: at once from the sun (and the weather, when it was
          * looked up before), then again when the weather has been fetched. [hidden] is what the map hides;
-         * the weather request leaves out every private place, whatever the map shows.
+         * the weather request leaves out every private place, whatever the map shows. The land comes last.
          */
-        fun of(container: AppContainer, segments: List<Segment>, hidden: List<Zone>, weather: Boolean, cache: File): Flow<DriveSky> = flow {
+        fun of(container: AppContainer, segments: List<Segment>, hidden: List<Zone>, weather: Boolean, land: Boolean, cache: File): Flow<DriveSky> = flow {
             val pieces = Gpx.pointsOf(segments, hidden).map { p -> p.map { DriveLight.At(it.lat, it.lon, it.time) } }
             fun light(hours: List<Weather.Hour>?) = DriveSky(true, runCatching { DriveLight.scene(pieces, hours?.map(::sky)) }.getOrNull())
-            val ask = if (!weather) emptyList() else {
+            val ask = if (!weather && !land) emptyList() else {
                 Replay.points(Gpx.pointsOf(segments, container.db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) }))
             }
-            val saved = Weather.saved(cache, ask)
-            emit(light(saved))
-            if (weather && saved == null) Weather.keep(container.http, cache, ask)?.let { emit(light(it)) }
+            val saved = if (weather) Weather.saved(cache, ask) else null
+            var now = light(saved)
+            emit(now)
+            if (weather && saved == null) Weather.keep(container.http, cache, ask)?.let { now = light(it); emit(now) }
+            val scene = now.scene
+            if (land && scene != null && ask.isNotEmpty()) {
+                val s = scene.samples
+                container.landTiles.around(DriveLight.around(s), scene.fields[0].box, s[s.size / 2].time)?.let { emit(DriveSky(true, scene, it)) }
+            }
         }.flowOn(Dispatchers.Default)
 
         /** The archive has no visibility, but its weather code still tells fog. */

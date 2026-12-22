@@ -47,6 +47,9 @@ class AppContainer(val app: Application) {
     /** Road map tiles for putting trips on the roads. */
     val roadTiles = com.canis.hejje.data.RoadTiles(http.newBuilder().cache(null).build(), File(app.filesDir, "road-tiles"))
 
+    /** What the land looked like around a trip; the phone may clear it. */
+    val landTiles = com.canis.hejje.data.LandTiles(http.newBuilder().cache(null).build(), File(app.cacheDir, "land"))
+
     /** The weather trips had, once looked up; the phone may clear it. */
     val weatherDir = File(app.cacheDir, "weather")
 

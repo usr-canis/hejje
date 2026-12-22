@@ -45,7 +45,7 @@
 
 ### Trips
 - Map of the route coloured by speed, a timeline (start, stops of 15 minutes or more, finish) and a fluidity score.
-- The trip's map looks the way the country did from above: the light, weather and season of that drive, shaded hills, treetops on the forests and longer shadows from taller buildings.
+- The trip's map looks the way the country did from above: the light and weather of that drive, and the forests, grassland and farmland around it as green as satellites measured them that season, with shaded hills and longer shadows from taller buildings.
 - Speed, elevation and hard acceleration/braking charts linked to the map: tap or drag any chart to see where you were. Tap a braking point to see how hard it was, in g.
 - Total and moving time, average, cruising (the speed you held longest) and top speed, idle time, speed and RPM bands.
 - Tags (Commute, Errand, Road trip, Work, or your own) and notes.
@@ -90,7 +90,7 @@
 
 - No account, no ads, no analytics. Trips are stored only on your phone.
 - **Private places:** add Home, Work and more. Routes near them are always hidden on shared pictures, videos, PDFs and GPX files, and can be hidden in the app too.
-- What leaves the phone: requests for map tiles (and hill heights for trip maps), and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names, and the text of a map search.
+- What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names, and the text of a map search.
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand)

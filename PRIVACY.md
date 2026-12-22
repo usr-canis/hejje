@@ -47,7 +47,6 @@ The app uses the internet for these things only:
    this tells the tile server your IP address and which map area is being shown. A trip's own map also
    shows its hills: for those the app downloads terrain heights of the area shown from the
    [Mapzen terrain tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/), in the same way.
-   The colours of the season are worked out on the phone.
 2. **Place names** from the [Nominatim](https://nominatim.org) service of OpenStreetMap, to name
    where a trip started and ended, and the areas it passed on the way. The app sends the
    coordinates of those points (on the way: one point every few kilometres). When you press
@@ -65,7 +64,14 @@ The app uses the internet for these things only:
    position each hour, rounded to about 10 km, and keeps the answer on your phone. Private places
    are left out of the request. It can be switched off in Settings ("Weather on trip maps"); the light of
    day and night on the map is worked out on the phone and needs no request.
-5. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
+5. **Real land on trip maps**: a trip's map shows the forests, grassland and farmland around it, as green as
+   they were at that time of year. The app asks NASA's [Global Imagery Browse Services](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api)
+   for map tiles about 150 km across or larger, for the 16 days of the trip (and earlier ones when those are
+   not published yet), and keeps them on your phone. Like any web request, this tells NASA your IP address.
+   Your position and route are not sent, and nothing is asked for a trip that lies wholly in private places.
+   It can be switched off in Settings ("Real land on trip maps"); the map then shows the usual colours of the
+   season, worked out on the phone.
+6. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
    token. After each trip (or daily, weekly or monthly, as you choose), the app sends your trips
    (routes, times, notes, tags, vehicle), places, vehicles and settings to that repository on [GitHub](https://github.com), which you own and should keep
    private. If you also turn on bringing changes from GitHub, the app downloads from that same
@@ -78,7 +84,8 @@ These services have their own privacy policies:
 [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement),
 [OpenFreeMap](https://openfreemap.org/privacy/),
 [OpenStreetMap Foundation](https://osmfoundation.org/wiki/Privacy_Policy),
-[Amazon Web Services](https://aws.amazon.com/privacy/) and [Open-Meteo](https://open-meteo.com/en/terms#privacy).
+[Amazon Web Services](https://aws.amazon.com/privacy/), [Open-Meteo](https://open-meteo.com/en/terms#privacy)
+and [NASA](https://www.nasa.gov/privacy/).
 
 Nothing else is sent anywhere. The app does not contain analytics, crash-reporting or advertising
 code.

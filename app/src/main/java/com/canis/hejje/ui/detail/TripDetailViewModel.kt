@@ -231,10 +231,10 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
 
     /** The light of the drive for its map: worked out again only when the trip, the hidden places or the weather switch change. */
     val sky: StateFlow<DriveSky> = combine(
-        loaded, container.settings.data.map { it.zonesInApp to it.mapWeather }.distinctUntilChanged(), container.db.zones().observe(),
-    ) { loaded, (hide, weather), zones -> Triple(loaded, if (hide) zones.filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList(), weather) }
-        .transformLatest { (loaded, hidden, weather) ->
-            if (loaded != null) emitAll(DriveSky.of(container, loaded.segments, hidden, weather, container.weatherDir))
+        loaded, container.settings.data.map { Triple(it.zonesInApp, it.mapWeather, it.mapLand) }.distinctUntilChanged(), container.db.zones().observe(),
+    ) { loaded, (hide, weather, land), zones -> Triple(loaded, if (hide) zones.filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList(), weather to land) }
+        .transformLatest { (loaded, hidden, online) ->
+            if (loaded != null) emitAll(DriveSky.of(container, loaded.segments, hidden, online.first, online.second, container.weatherDir))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DriveSky())
 
     fun setTag(name: String, on: Boolean) = viewModelScope.launch { trips.setTag(tripId, name, on) }

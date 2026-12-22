@@ -77,6 +77,23 @@ class DriveMapTest {
         assertFalse("dem" in MapStyle.json(false))
     }
 
+    @Test fun inDarkMode_theDayIsDimmed_andTheNightStaysAsItWas() {
+        val s = scene(listOf(leg(0.0, 40.0, at(4), at(5)), leg(60.0, 150.0, at(10), at(12))))
+        val f = s.fields[0]
+        val dim = f.dimmed()
+        fun alpha(c: Int) = c ushr 24
+        assertTrue(f.argb.any { alpha(it) < 60 } && f.argb.any { alpha(it) > 140 }) // both day and night on it
+        assertTrue(dim.all { alpha(it) >= 130 })
+        assertTrue(f.argb.indices.filter { alpha(f.argb[it]) >= 134 }.all { dim[it] == f.argb[it] })
+        // Names are light by day too, and so is the route's outline dark.
+        val night = MapStyle.Night(7.4, s.fields.map { it.night })
+        assertFalse("#4D4843" in MapStyle.json(true, night = night))
+        assertTrue("#4D4843" in MapStyle.json(false, night = night))
+        val day = MapRoute(doubleArrayOf(12.9, 13.0), doubleArrayOf(77.6, 77.6), FloatArray(2), dark = booleanArrayOf(false, false))
+        assertEquals(com.canis.hejje.ui.theme.DarkPalette, day.at(com.canis.hejje.ui.theme.DarkPalette, 0))
+        assertEquals(com.canis.hejje.ui.theme.LightPalette, day.at(com.canis.hejje.ui.theme.LightPalette, 0))
+    }
+
     @Test fun nightStyle_isValid_andHidesNothingWithoutNight() {
         val s = scene(listOf(leg(0.0, 40.0, at(5), at(6)), leg(40.0, 0.0, at(8), at(9))))
         val layers = Json.parseToJsonElement(MapStyle.json(false, night = MapStyle.Night(7.4, s.fields.map { it.night }))).jsonObject["layers"]!!.jsonArray.map { it.jsonObject }

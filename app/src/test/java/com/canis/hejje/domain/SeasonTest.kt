@@ -1,6 +1,5 @@
 package com.canis.hejje.domain
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,11 +43,5 @@ class SeasonTest {
         assertEquals(70.0, Season.hillLight(120.0), 0.01)
         assertEquals(290.0, Season.hillLight(240.0), 0.01)
         for (az in -10..370) assertTrue(Season.hillLight(az.toDouble()).let { it in 25.0..70.0 || it in 290.0..335.0 })
-    }
-
-    @Test fun treetops_coverTheWood_andAreAlwaysTheSame() {
-        val a = Season.treetops(0x6E9A58, 128)
-        assertArrayEquals(a, Season.treetops(0x6E9A58, 128))
-        assertTrue(a.count { it != 0 } > a.size * 0.9)
     }
 }

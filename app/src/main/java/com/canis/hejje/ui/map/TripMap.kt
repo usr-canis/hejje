@@ -51,6 +51,8 @@ import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Route
+import com.canis.hejje.domain.LandCover
+import com.canis.hejje.domain.LandTexture
 import com.canis.hejje.domain.Season
 import com.canis.hejje.domain.Simplifier
 import com.canis.hejje.obd.FuelScale
@@ -147,8 +149,8 @@ class MapRoute(
         }
     }
 
-    /** The colours for point [i]: the bright set where the map is dark there, whatever the app's theme. */
-    fun at(theme: Palette, i: Int): Palette = if (dark == null) theme else if (dark[i]) DarkPalette else LightPalette
+    /** The colours for point [i]: the bright set where the map is dark there: at night, and everywhere in dark mode, which dims the day. */
+    fun at(theme: Palette, i: Int): Palette = if (dark == null) theme else if (dark[i] || theme.isDark) DarkPalette else LightPalette
 }
 
 /** Extra room below the route for the colour chip that sits over the map's bottom edge. */
@@ -225,6 +227,8 @@ fun TripMap(
     dashed: List<MapRoute> = emptyList(),
     /** The light the drive had; the map then looks as the places did, instead of following the app's theme. */
     light: DriveLight.Scene? = null,
+    /** The land around the drive as satellites saw it; the usual season's colours until it is there. */
+    ground: List<LandCover.Picture>? = null,
     /** Which way over a road driven twice is shown (0 first, 1 second), when [light] has two. */
     way: Int = 0,
     /** Set when the map has its controls on it: what they cover, and whether it fills the screen. */
@@ -411,22 +415,27 @@ fun TripMap(
     LaunchedEffect(style, light, way, parts) {
         val s = style ?: return@LaunchedEffect
         val l = light ?: return@LaunchedEffect
-        val fresh = if (pictured?.first === s && pictured?.second === l) null else withContext(Dispatchers.Default) { l.fields.map(LightLayers::picture) }
+        val fresh = if (pictured?.first === s && pictured?.second === l) null else withContext(Dispatchers.Default) { l.fields.map { LightLayers.picture(it, palette.isDark) } }
         runCatching {
             if (fresh != null) LightLayers.pictures(s, l, fresh)
             pictured = s to l
             LightLayers.show(s, l, way, if (reduceMotion) 0 else 700)
-            LightLayers.moments(s, l, way, fit ?: 0.0, density.density) { k -> skyText(resources, f, k) }
+            LightLayers.moments(s, l, way, fit ?: 0.0, density.density, palette.isDark) { k -> skyText(resources, f, k) }
             LightLayers.way(s, l, parts, way)
         }
     }
-    // Hills and treetops: last, so they never hold up the drive itself.
-    LaunchedEffect(style, pictured == null) {
+    // Hills, what grows and the land as it was: last, so they never hold up the drive itself.
+    LaunchedEffect(style, pictured == null, ground) {
         val s = style ?: return@LaunchedEffect
         if (pictured?.first !== s || land == null) return@LaunchedEffect
-        delay(500)
-        val trees = withContext(Dispatchers.Default) { LightLayers.treetops(land.wood) }
-        runCatching { LightLayers.depth(s, trees) }
+        if (s.getLayer(LightLayers.texture(LandTexture.Kind.TREES)) == null) {
+            delay(500)
+            val textures = withContext(Dispatchers.Default) { LandTexture.Kind.entries.associateWith(LightLayers::draw) }
+            runCatching { LightLayers.depth(s, textures) }
+        }
+        val pictures = ground ?: return@LaunchedEffect
+        val bitmaps = withContext(Dispatchers.Default) { pictures.map { Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888) } }
+        runCatching { LightLayers.ground(s, pictures, bitmaps, if (reduceMotion) 0 else 600) }
     }
     // What the middle of the map had for a sky, whether the road with two ways is in view, and what is behind the buttons.
     DisposableEffect(map, style, light, way, fit, frame) {
@@ -448,10 +457,10 @@ fun TripMap(
             fun place(x: Float, y: Float) = m.projection.fromScreenLocation(PointF(size.width * x, under + (size.height - 2 * under) * y))
             val seen = LatLngBounds.Builder().include(place(0f, 0f)).include(place(1f, 1f)).build()
             fun shade(x: Float, y: Float) = place(x, y).let { l.fields[min(way, l.fields.size - 1)].shade(it.latitude, it.longitude) }
-            m.uiSettings.setAttributionTintColor(if (shade(0.8f, 0.95f) > 0.5f) 0xFFD6D2CD.toInt() else 0xFF68625D.toInt())
+            m.uiSettings.setAttributionTintColor(if (palette.isDark || shade(0.8f, 0.95f) > 0.5f) 0xFFD6D2CD.toInt() else 0xFF68625D.toInt())
             lookCallback?.invoke(MapLook(
                 waysInView = l.ways != null && l.ways.spots.any { (lat, lon) -> seen.contains(LatLng(lat, lon)) },
-                topDark = shade(0.5f, 0.05f) > 0.5f,
+                topDark = palette.isDark || shade(0.5f, 0.05f) > 0.5f,
             ))
             style?.let { s ->
                 LightLayers.shadows(s, sky?.at, z)
@@ -515,7 +524,7 @@ internal fun holdArea(m: MapLibreMap, box: LatLngBounds, fit: Double, lit: Drive
 
 /** The drive's light on the map: its pictures, the lights at night, the sky's marks and the buildings' shadows. */
 private object LightLayers {
-    fun picture(f: DriveLight.Field) = createBitmap(f.size, f.size).apply { setPixels(f.argb, 0, f.size, 0, 0, f.size, f.size) }
+    fun picture(f: DriveLight.Field, dim: Boolean) = createBitmap(f.size, f.size).apply { setPixels(if (dim) f.dimmed() else f.argb, 0, f.size, 0, 0, f.size, f.size) }
 
     fun pictures(style: Style, l: DriveLight.Scene, bitmaps: List<Bitmap>) {
         l.fields.forEachIndexed { i, f ->
@@ -553,7 +562,7 @@ private object LightLayers {
         }
     }
 
-    fun moments(style: Style, l: DriveLight.Scene, way: Int, fit: Double, density: Float, text: (DriveLight.Moment) -> String) {
+    fun moments(style: Style, l: DriveLight.Scene, way: Int, fit: Double, density: Float, dim: Boolean, text: (DriveLight.Moment) -> String) {
         val json = kotlinx.serialization.json.buildJsonObject {
             put("type", "FeatureCollection")
             putJsonArray("features") {
@@ -576,7 +585,7 @@ private object LightLayers {
                 PropertyFactory.textField(Expression.step(Expression.zoom(), Expression.literal(""), Expression.stop(kotlin.math.ceil(fit + 0.6), Expression.get("text")))),
                 PropertyFactory.textFont(arrayOf(MapStyle.FONT)), PropertyFactory.textSize(13f), PropertyFactory.textAnchor(Property.TEXT_ANCHOR_LEFT),
                 PropertyFactory.textOffset(arrayOf(3.1f, 0f)), PropertyFactory.textMaxWidth(20f), PropertyFactory.textOptional(true),
-                PropertyFactory.textColor(0xFF1C1B1A.toInt()), PropertyFactory.textHaloColor(0xF2FFFFFF.toInt()), PropertyFactory.textHaloWidth(2f),
+                PropertyFactory.textColor(if (dim) 0xFFECE9E6.toInt() else 0xFF1C1B1A.toInt()), PropertyFactory.textHaloColor(if (dim) 0xF2141A2A.toInt() else 0xF2FFFFFF.toInt()), PropertyFactory.textHaloWidth(2f),
             ),
         )
     }
@@ -595,21 +604,34 @@ private object LightLayers {
         }
     }
 
-    private const val TREES_PX = 256
+    private const val TEXTURE_PX = 256
 
-    fun treetops(wood: Int): Bitmap = createBitmap(TREES_PX, TREES_PX).apply {
+    fun texture(k: LandTexture.Kind) = "texture-" + k.name.lowercase()
+
+    fun draw(k: LandTexture.Kind): Bitmap = createBitmap(TEXTURE_PX, TEXTURE_PX).apply {
         density = android.util.DisplayMetrics.DENSITY_XHIGH // 128 dp across
-        setPixels(Season.treetops(wood, TREES_PX), 0, TREES_PX, 0, 0, TREES_PX, TREES_PX)
+        setPixels(LandTexture.of(k, TEXTURE_PX), 0, TEXTURE_PX, 0, 0, TEXTURE_PX, TEXTURE_PX)
     }
 
-    fun depth(style: Style, trees: Bitmap) {
-        if (style.getLayer(MapStyle.TREETOPS) == null) {
-            style.addImage(MapStyle.TREETOPS, trees)
+    private fun fades(from: Float, to: Float, strength: Float) =
+        PropertyFactory.fillOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(from, 0f), Expression.stop(to, strength)))
+
+    private fun any(vararg names: String) = Expression.any(*names.map { Expression.eq(Expression.get("subclass"), it) }.toTypedArray())
+
+    /** What grows on the land, from the zoom where one would see it, and the hills. */
+    fun depth(style: Style, textures: Map<LandTexture.Kind, Bitmap>) {
+        for ((kind, bitmap) in textures) {
+            val id = texture(kind)
+            if (style.getLayer(id) != null) continue
+            style.addImage(id, bitmap)
+            val only = when (kind) {
+                LandTexture.Kind.TREES -> Expression.eq(Expression.get("class"), "wood")
+                LandTexture.Kind.BUSHES -> any("scrub", "heath", "shrubbery")
+                LandTexture.Kind.GRASS -> any("grassland", "meadow", "grass", "park")
+                LandTexture.Kind.FIELDS -> Expression.eq(Expression.get("class"), "farmland")
+            }
             style.addLayerAbove(
-                FillLayer(MapStyle.TREETOPS, "ofm").withSourceLayer("landcover").withFilter(Expression.eq(Expression.get("class"), Expression.literal("wood"))).withProperties(
-                    PropertyFactory.fillPattern(MapStyle.TREETOPS),
-                    PropertyFactory.fillOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(10, 0f), Expression.stop(12.5, 0.75f))),
-                ).apply { minZoom = 10f },
+                FillLayer(id, "ofm").withSourceLayer("landcover").withFilter(only).withProperties(PropertyFactory.fillPattern(id), fades(10f, 12.5f, 0.8f)).apply { minZoom = 10f },
                 "wood",
             )
         }
@@ -617,6 +639,32 @@ private object LightLayers {
             hillshadeExaggerationTransition = TransitionOptions(600, 0)
             setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.hillshadeExaggeration(0.5f))
         }
+    }
+
+    /** The land as satellites saw it, in place of the usual season's colours. The street map's woods and parks show close up. */
+    fun ground(style: Style, pictures: List<LandCover.Picture>, bitmaps: List<Bitmap>, ms: Long) {
+        var below = "background"
+        pictures.forEachIndexed { i, p ->
+            val id = "ground-$i"
+            val b = p.box
+            if (style.getSource(id) == null) {
+                style.addSource(ImageSource(id, LatLngQuad(LatLng(b.north, b.west), LatLng(b.north, b.east), LatLng(b.south, b.east), LatLng(b.south, b.west)), bitmaps[i]))
+                style.addLayerAbove(RasterLayer(id, id).withProperties(PropertyFactory.rasterFadeDuration(0f), PropertyFactory.rasterOpacity(0f)), below)
+                style.getLayerAs<RasterLayer>(id)?.apply {
+                    rasterOpacityTransition = TransitionOptions(ms, 0)
+                    setProperties(PropertyFactory.rasterOpacity(1f))
+                }
+            }
+            below = id
+        }
+        for (id in listOf("farmland", "park")) style.getLayer(id)?.setProperties(PropertyFactory.fillOpacity(0f))
+        // Parks and trees too small for the satellite, which takes the whole city for town, keep a green of their own.
+        style.getLayerAs<FillLayer>("landcover")?.apply {
+            setFilter(any("park", "garden", "recreation_ground", "golf_course", "village_green"))
+            setProperties(PropertyFactory.fillColor(0xFF9CC077.toInt()), fades(10f, 13f, 0.7f))
+        }
+        style.getLayer("wood")?.setProperties(PropertyFactory.fillColor(0xFF5C8248.toInt()), fades(10f, 14f, 0.45f))
+        style.getLayer("town")?.setProperties(PropertyFactory.fillOpacity(0.45f))
     }
 
     fun hillsFrom(style: Style, sunAz: Double) {

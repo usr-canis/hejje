@@ -52,6 +52,8 @@ data class SettingsData(
     val routeBySpeed: Boolean = true,
     /** Look up the weather a trip had, to show it on the trip's map. */
     val mapWeather: Boolean = true,
+    /** Trip maps show the land as satellites saw it that season (tiles from NASA). */
+    val mapLand: Boolean = true,
     /** Colour trip routes by fuel economy (trips with OBD fuel figures); wins over [routeBySpeed]. */
     val routeByFuel: Boolean = false,
     /** Fuel colours auto-adjust to this car's own driving (a learned scale) instead of [fuelGreen] and [fuelRed]. */
@@ -230,6 +232,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val showEngine = booleanPreferencesKey("showEngine")
         val routeBySpeed = booleanPreferencesKey("routeBySpeed")
         val mapWeather = booleanPreferencesKey("mapWeather")
+        val mapLand = booleanPreferencesKey("mapLand")
         val routeByFuel = booleanPreferencesKey("routeByFuel")
         val fuelLearned = booleanPreferencesKey("fuelLearned")
         val fuelGreen = intPreferencesKey("fuelGreen")
@@ -294,6 +297,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             showEngine = p[K.showEngine] ?: d.showEngine,
             routeBySpeed = p[K.routeBySpeed] ?: d.routeBySpeed,
             mapWeather = p[K.mapWeather] ?: d.mapWeather,
+            mapLand = p[K.mapLand] ?: d.mapLand,
             routeByFuel = p[K.routeByFuel] ?: d.routeByFuel,
             fuelLearned = p[K.fuelLearned] ?: d.fuelLearned,
             fuelGreen = p[K.fuelGreen] ?: d.fuelGreen,
@@ -327,6 +331,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.zonesInApp, s.zonesInApp)
         set(K.showEngine, s.showEngine)
         set(K.mapWeather, s.mapWeather)
+        set(K.mapLand, s.mapLand)
         set(K.routeBySpeed, s.routeBySpeed); set(K.routeByFuel, s.routeByFuel); set(K.fuelLearned, s.fuelLearned); set(K.fuelGreen, s.fuelGreen); set(K.fuelRed, s.fuelRed); set(K.onboardingDone, s.onboardingDone); set(K.lastAutoStart, s.lastAutoStart)
         set(K.lastProblem, s.lastProblem); set(K.lastProblemAt, s.lastProblemAt)
         set(K.parkedLat, s.parkedLat); set(K.parkedLon, s.parkedLon); set(K.parkedAt, s.parkedAt)
@@ -368,6 +373,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         "zonesInApp" to s.zonesInApp.toString(),
         "showEngine" to s.showEngine.toString(),
         "mapWeather" to s.mapWeather.toString(),
+        "mapLand" to s.mapLand.toString(),
         "routeBySpeed" to s.routeBySpeed.toString(), "routeByFuel" to s.routeByFuel.toString(), "fuelLearned" to s.fuelLearned.toString(),
         "fuelGreen" to s.fuelGreen.toString(), "fuelRed" to s.fuelRed.toString(), "backupKeep" to s.backupKeep.toString(),
         "backupEvery" to s.backupEvery.toString(),
@@ -388,6 +394,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             zonesInApp = b("zonesInApp", s.zonesInApp),
             showEngine = b("showEngine", s.showEngine),
             mapWeather = b("mapWeather", s.mapWeather),
+            mapLand = b("mapLand", s.mapLand),
             routeBySpeed = b("routeBySpeed", s.routeBySpeed), routeByFuel = b("routeByFuel", s.routeByFuel), fuelLearned = b("fuelLearned", s.fuelLearned),
             fuelGreen = i("fuelGreen", s.fuelGreen), fuelRed = i("fuelRed", s.fuelRed), backupKeep = i("backupKeep", s.backupKeep),
             backupEvery = i("backupEvery", s.backupEvery),

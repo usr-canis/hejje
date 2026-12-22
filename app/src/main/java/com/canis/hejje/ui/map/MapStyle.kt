@@ -30,9 +30,8 @@ object MapStyle {
     /** An empty layer the pictures of light go under. */
     const val LIGHT_TOP = "light-top"
 
-    /** The shaded hills, and the treetops in the woods (added by the map, which makes their picture). */
+    /** The shaded hills. */
     const val HILLS = "hills"
-    const val TREETOPS = "treetops"
     const val DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 
     /** The buildings' shadows: layer, from which height in metres, and how many times as long as a low house's. */
@@ -97,8 +96,9 @@ object MapStyle {
                 }
                 // Light names where it was night, from the zoom where the night shows.
                 val inside = if (way < 0) null else within(night!!.ways[way])
+                // In dark mode the day is dimmed too, so names are light everywhere.
                 fun pick(atNight: String, day: String) =
-                    if (inside == null) "\"$day\"" else """["step",["zoom"],"$day",${kotlin.math.ceil(night!!.from).toInt()},["case",$inside,"$atNight","$day"]]"""
+                    if (night != null && dark) "\"$atNight\"" else if (inside == null) "\"$day\"" else """["step",["zoom"],"$day",${kotlin.math.ceil(night!!.from).toInt()},["case",$inside,"$atNight","$day"]]"""
                 layers += """{"id":"$id","type":"symbol","source":"ofm","source-layer":"$layer","minzoom":$minzoom,"maxzoom":$maxzoom,"filter":$filter,""" +
                     """"layout":{"text-field":["coalesce",["get","name:latin"],["get","name"]],"text-font":["$FONT"],"text-size":$size,""" +
                     (if (line) """"symbol-placement":"line",""" else "") + """"text-max-width":8},""" +
