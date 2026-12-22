@@ -64,7 +64,7 @@ fun CarEngineSection(v: Vehicle, s: SettingsData, miles: Boolean, distanceUnit: 
     fun economy(kmPerUnit: Int) = ObdFormat.wholeEconomy(kmPerUnit.toFloat(), unit, miles).let { (n, u) -> "$n $u" }
 
     Column {
-        SectionTitle(stringResource(R.string.vehicle_engine), Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp))
+        SectionTitle(stringResource(R.string.vehicle_engine), Modifier.padding(horizontal = ScreenPadding))
         val others = adapter?.let { a -> s.vehicles.filter { it.id != v.id && !it.archived && s.adapterFor(it.id)?.id == a.id }.map { it.label(context) } }.orEmpty()
         SettingRow(
             stringResource(R.string.vehicle_adapter),

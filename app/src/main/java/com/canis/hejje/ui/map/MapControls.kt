@@ -1,5 +1,8 @@
 package com.canis.hejje.ui.map
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,8 +25,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
@@ -43,6 +49,7 @@ import com.canis.hejje.R
 import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
 import kotlin.math.abs
@@ -83,6 +90,25 @@ internal fun OverlayButton(icon: ImageVector, description: String, modifier: Mod
 internal fun MapSizeButton(full: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = OverlayButton(
     if (full) HejjeIcons.Shrink else HejjeIcons.Expand, stringResource(if (full) R.string.map_shrink else R.string.map_full), modifier, onClick,
 )
+
+/** What a map and its recentre button share: whether the map was [moved] by hand, and the wish to undo that. */
+@Stable
+class MapCentre {
+    var moved by mutableStateOf(false)
+    var asked by mutableIntStateOf(0)
+        private set
+
+    fun recentre() { moved = false; asked++ }
+}
+
+/** Brings the map back to the whole of what it shows. It is there only once the map was moved. */
+@Composable
+internal fun RecentreButton(centre: MapCentre, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
+    AnimatedVisibility(centre.moved, modifier, enter = fadeIn(), exit = fadeOut()) {
+        OverlayButton(HejjeIcons.Recentre, stringResource(R.string.map_recentre)) { haptics.tick(); centre.recentre() }
+    }
+}
 
 /** Light status bar icons over a dark map and dark ones over a bright map; [dark] null leaves them as the theme has them. */
 @Composable

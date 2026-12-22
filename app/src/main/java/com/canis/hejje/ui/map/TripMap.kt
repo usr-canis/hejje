@@ -4,38 +4,40 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.view.Gravity
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.createBitmap
@@ -58,6 +60,11 @@ import com.canis.hejje.ui.theme.LightPalette
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
 import com.canis.hejje.ui.theme.Palette
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -91,11 +98,6 @@ import org.maplibre.android.style.layers.TransitionOptions
 import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.ImageSource
-import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sin
 
 /** One unbroken piece of route to draw. [v] is the speed at each point, m/s. */
 class MapRoute(
@@ -211,7 +213,6 @@ fun TripMap(
     markers: List<MapMarker> = emptyList(),
     highlight: Pair<Double, Double>? = null,
     circles: List<MapCircle> = emptyList(),
-    animate: Boolean = false,
     interactive: Boolean = true,
     description: String = "",
     center: Pair<Double, Double>? = null,
@@ -227,7 +228,13 @@ fun TripMap(
     /** Set when the map has its controls on it: what they cover, and whether it fills the screen. */
     frame: MapFrame? = null,
     onLook: ((MapLook) -> Unit)? = null,
+    /** Shared with the page's own recentre button; without one the map shows its own. */
+    centre: MapCentre? = null,
+    /** The route is on the map: what stood in for it can go. */
+    onDrawn: () -> Unit = {},
 ) {
+    val own = remember { MapCentre() }
+    val back = centre ?: own
     val theme = LocalPalette.current
     val palette = if (light != null) LightPalette else theme
     val context = LocalContext.current
@@ -248,19 +255,21 @@ fun TripMap(
             null
         }
     }
+    val drawnCallback by rememberUpdatedState(onDrawn)
     val lookCallback by rememberUpdatedState(onLook)
     if (mapView == null) {
         LaunchedEffect(light) { lookCallback?.invoke(MapLook(waysInView = light?.ways != null)) }
+        LaunchedEffect(Unit) { onDrawn() }
         RouteCanvas(routes, modifier, bySpeed, markers, byFuel, dashed, frame?.cover ?: 0.dp)
         return
     }
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
-    var drawn by rememberSaveable { mutableStateOf(false) }
     val flags = rememberFlags(palette)
-    val progress = remember { Animatable(if (animate && !drawn && !reduceMotion) 0f else 1f) }
     val centerCallback by rememberUpdatedState(onCenterChanged)
+    // Moving this map is how a place is picked: nothing to go back to.
+    val picking = onCenterChanged != null
     // The parts as drawn: cut by way and shade when the map has the drive's light.
     var parts by remember { mutableStateOf(routes) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -295,6 +304,7 @@ fun TripMap(
             m.uiSettings.isRotateGesturesEnabled = false
             m.uiSettings.isTiltGesturesEnabled = false
             m.setMaxZoomPreference(18.0)
+            m.addOnCameraMoveStartedListener { if (it == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE && !picking) back.moved = true }
             m.addOnCameraIdleListener { m.cameraPosition.target?.let { centerCallback?.invoke(it.latitude, it.longitude) } }
             map = m
         }
@@ -327,8 +337,11 @@ fun TripMap(
 
     // Camera: frame the whole route (or the given centre) without animation, so nothing jumps. Opening
     // full screen, shrinking back or pulling the page over it frames it again, unless one had zoomed in to look at a part.
-    LaunchedEffect(map, routes, center, size, frame) {
+    var asked by remember { mutableIntStateOf(back.asked) }
+    LaunchedEffect(map, routes, center, size, frame, back.asked) {
         val m = map ?: return@LaunchedEffect
+        val again = asked != back.asked
+        asked = back.asked
         if (size == IntSize.Zero) return@LaunchedEffect
         val pad = with(density) { 44.dp.roundToPx() }
         val under = (frame?.cover ?: 0.dp) / 2
@@ -338,14 +351,17 @@ fun TripMap(
         val points = routes.flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } } + markers.mapNotNull { latLngOrNull(it.lat, it.lon) }
         runCatching {
             when {
-                center != null && Geo.valid(center.first, center.second) ->
-                    m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(center.first, center.second)).zoom(14.5).build()))
+                center != null && Geo.valid(center.first, center.second) -> {
+                    val camera = CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(center.first, center.second)).zoom(14.5).build())
+                    if (again && !reduceMotion) m.animateCamera(camera, GLIDE_MS) else m.moveCamera(camera)
+                }
+
                 points.size >= 2 && points.any { it.latitude != points[0].latitude || it.longitude != points[0].longitude } -> {
                     val box = LatLngBounds.Builder().includes(points).build()
-                    val whole = fit?.let { m.cameraPosition.zoom < it + 0.7 } ?: true
+                    val whole = again || !back.moved && (fit?.let { m.cameraPosition.zoom < it + 0.7 } ?: true)
                     m.setMinZoomPreference(0.0)
                     val camera = m.getCameraForLatLngBounds(box, intArrayOf(pad, top, pad, bottom)) ?: return@runCatching
-                    val glide = framed == box && whole && under > 0.dp && !reduceMotion
+                    val glide = framed == box && whole && (again || under > 0.dp) && !reduceMotion
                     if (glide) m.easeCamera(CameraUpdateFactory.newCameraPosition(camera), GLIDE_MS)
                     else if (whole || framed != box) m.moveCamera(CameraUpdateFactory.newCameraPosition(camera))
                     framed = box
@@ -363,6 +379,7 @@ fun TripMap(
     LaunchedEffect(map, focus) {
         val m = map ?: return@LaunchedEffect
         val points = focus?.mapNotNull { latLngOrNull(it.first, it.second) } ?: return@LaunchedEffect
+        if (frame != null) back.moved = true
         val pad = with(density) { 48.dp.roundToPx() }
         val under = with(density) { ((frame?.cover ?: 0.dp) / 2).roundToPx() }
         val top = pad + under + with(density) { max(FLAG_ROOM.roundToPx(), (frame?.top ?: 0.dp).roundToPx() - pad / 2) }
@@ -379,25 +396,12 @@ fun TripMap(
         val s = style ?: return@LaunchedEffect
         val routes = if (light == null) routes else withContext(Dispatchers.Default) { litRoutes(routes, light) }
         parts = routes
-        runCatching { MapLayers.sync(s, routes, markers, circles, palette, bySpeed, progress.value, flags, byFuel, dashed) }
-        if (progress.value < 1f && routes.isNotEmpty()) {
-            // Drawing itself in, the line is recoloured about 25 times with few colours: doing it for
-            // every frame with all of them kept the whole page from moving smoothly.
-            val stops = max(6, 48 / routes.size)
-            var last = 0f
-            progress.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) {
-                if (value < 1f && value - last >= 0.04f) {
-                    last = value
-                    runCatching { MapLayers.gradients(s, routes, palette, bySpeed, value, byFuel, stops) }
-                }
-            }
-            runCatching { MapLayers.gradients(s, routes, palette, bySpeed, 1f, byFuel) }
-            drawn = true
-        }
+        runCatching { MapLayers.sync(s, routes, markers, circles, palette, bySpeed, flags, byFuel, dashed) }
+        if (routes.isNotEmpty()) drawnCallback()
     }
     LaunchedEffect(style, bySpeed, byFuel) {
         val s = style ?: return@LaunchedEffect
-        if (progress.value >= 1f) runCatching { MapLayers.gradients(s, parts, palette, bySpeed, 1f, byFuel) }
+        runCatching { MapLayers.gradients(s, parts, palette, bySpeed, byFuel) }
     }
     var pictured by remember { mutableStateOf<Pair<Style, DriveLight.Scene>?>(null) }
     // The light itself: a new picture when the weather came in, and only the chosen way's things shown.
@@ -456,6 +460,7 @@ fun TripMap(
     Box(modifier.onSizeChanged { size = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize().semantics { contentDescription = description })
         if (light != null) SkyOverlay(sky)
+        if (centre == null && interactive && !picking) RecentreButton(back, Modifier.align(Alignment.TopEnd).padding(MapEdge))
     }
 }
 
@@ -610,7 +615,7 @@ private object MapLayers {
     }
 
     fun sync(
-        style: Style, routes: List<MapRoute>, markers: List<MapMarker>, circles: List<MapCircle>, palette: Palette, bySpeed: Boolean, progress: Float,
+        style: Style, routes: List<MapRoute>, markers: List<MapMarker>, circles: List<MapCircle>, palette: Palette, bySpeed: Boolean,
         flags: Pair<Bitmap, Bitmap>, byFuel: Boolean = false, dashed: List<MapRoute> = emptyList(),
     ) {
         // Zones (under the route).
@@ -633,7 +638,7 @@ private object MapLayers {
                 style.addLayer(LineLayer("route-$index", "route-$index").withProperties(PropertyFactory.lineWidth(4.5f), *round))
             }
         }
-        gradients(style, routes, palette, bySpeed, progress, byFuel)
+        gradients(style, routes, palette, bySpeed, byFuel)
         // Not recorded: dashed and muted, so it never passes for a measured route.
         source(style, "dashed", dashed.joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { lineJson(it) })
         if (style.getLayer("dashed") == null) {
@@ -659,7 +664,8 @@ private object MapLayers {
         marker("marker-stop", 2, 3.5f, casing, accent, 1.5f)
         marker("marker-gap", 4, 4.5f, casing, accent, 2f)
         addFlags(style, flags)
-        flagLayer(style, "marker-start", "markers", 0, Flags.START)
+        val round = roundTrip(routes, markers)
+        flagLayer(style, "marker-start", "markers", 0, if (round) Flags.START_LEFT else Flags.START, left = round)
         flagLayer(style, "marker-end", "markers", 1, Flags.END)
         marker("marker-parked", 3, 9f, accent, casing, 3.5f)
         style.addLayer(
@@ -670,20 +676,20 @@ private object MapLayers {
         )
     }
 
-    /** Colours each route by speed, fuel economy or the plain accent, and reveals it up to [progress] for the draw-in animation. */
-    fun gradients(style: Style, routes: List<MapRoute>, palette: Palette, bySpeed: Boolean, progress: Float, byFuel: Boolean = false, stops: Int = MAX_STOPS) {
+    /** Colours each route by speed, fuel economy or the plain accent. */
+    fun gradients(style: Style, routes: List<MapRoute>, palette: Palette, bySpeed: Boolean, byFuel: Boolean = false) {
         routes.forEachIndexed { index, r ->
             if (r.size < 2) return@forEachIndexed
-            val keep = Simplifier.thin(r.size, stops)
+            val keep = Simplifier.thin(r.size, MAX_STOPS)
             val fr = FloatArray(keep.size) { r.fractions[keep[it]] }
             val colors = IntArray(keep.size) { r.color(palette, keep[it], bySpeed, byFuel).toArgb() }
-            style.getLayerAs<LineLayer>("route-$index")?.setProperties(PropertyFactory.lineGradient(expression(fr, colors, progress)))
+            style.getLayerAs<LineLayer>("route-$index")?.setProperties(PropertyFactory.lineGradient(expression(fr, colors)))
             val casing = IntArray(keep.size) { r.at(palette, keep[it]).routeCasing.toArgb() }
-            style.getLayerAs<LineLayer>("casing-$index")?.setProperties(PropertyFactory.lineGradient(expression(fr, casing, progress)))
+            style.getLayerAs<LineLayer>("casing-$index")?.setProperties(PropertyFactory.lineGradient(expression(fr, casing)))
         }
     }
 
-    private fun expression(fractions: FloatArray, colors: IntArray, progress: Float): Expression {
+    private fun expression(fractions: FloatArray, colors: IntArray): Expression {
         val stops = ArrayList<Expression.Stop>()
         var last = -1f
         fun add(f: Float, color: Int) {
@@ -692,19 +698,7 @@ private object MapLayers {
             stops += Expression.stop(x, Expression.color(color))
             last = x
         }
-        if (progress >= 1f) {
-            for (i in fractions.indices) add(fractions[i], colors[i])
-        } else {
-            var lastColor = colors[0]
-            for (i in fractions.indices) {
-                if (fractions[i] > progress) break
-                add(fractions[i], colors[i])
-                lastColor = colors[i]
-            }
-            add(max(progress, 0f), lastColor)
-            add(min(1f, max(progress, 0f) + 0.002f), android.graphics.Color.TRANSPARENT)
-            add(1f, android.graphics.Color.TRANSPARENT)
-        }
+        for (i in fractions.indices) add(fractions[i], colors[i])
         if (stops.size < 2) add(1f, colors.last())
         return Expression.interpolate(Expression.linear(), Expression.lineProgress(), *stops.toTypedArray())
     }
@@ -712,6 +706,44 @@ private object MapLayers {
     fun highlight(style: Style, point: Pair<Double, Double>?) {
         style.getSourceAs<GeoJsonSource>("highlight")?.setGeoJson(pointsJson(listOfNotNull(point?.let { Triple(it.first, it.second, 9) })))
     }
+}
+
+/**
+ * The route's line alone, where the map will draw it: seen from the first moment, while the map behind
+ * it is still being made. One thin path, so it costs nothing while the page slides in.
+ */
+@Composable
+internal fun RouteSketch(routes: List<MapRoute>, markers: List<MapMarker>, frame: MapFrame, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    val lines = remember(routes) {
+        val most = max(2, 400 / routes.size.coerceAtLeast(1))
+        routes.filter { it.size > 1 }.map { r -> Simplifier.thin(r.size, most).let { k -> DoubleArray(k.size) { r.lat[k[it]] } to DoubleArray(k.size) { r.lon[k[it]] } } }
+    }
+    val box = remember(routes, markers) {
+        val lats = routes.flatMap { it.lat.asList() } + markers.map { it.lat }
+        val lons = routes.flatMap { it.lon.asList() } + markers.map { it.lon }
+        if (lats.size < 2) null else doubleArrayOf(lats.min(), lons.min(), lats.max(), lons.max())
+    } ?: return
+    Spacer(modifier.drawWithCache {
+        // Framed as the map frames it, in its own (Mercator) measure, so nothing moves when it takes over.
+        fun my(lat: Double) = Math.toDegrees(kotlin.math.ln(kotlin.math.tan(Math.PI / 4 + Math.toRadians(lat) / 2)))
+        val pad = 44.dp.toPx()
+        val under = frame.cover.toPx() / 2
+        val top = max(pad + FLAG_ROOM.toPx(), (frame.top + 16.dp).toPx()) + under
+        val bottom = pad + (BOTTOM_ROOM + frame.bottom).toPx() + under
+        val south = my(box[0]); val north = my(box[2])
+        val scale = min((size.width - 2 * pad) / max(1e-6, box[3] - box[1]), (size.height - top - bottom) / max(1e-6, north - south))
+        val x0 = size.width / 2 - (box[1] + box[3]) / 2 * scale
+        val y0 = top + (size.height - top - bottom) / 2 + (south + north) / 2 * scale
+        val path = androidx.compose.ui.graphics.Path()
+        if (scale > 0) for ((lat, lon) in lines) for (i in lat.indices) {
+            val x = (x0 + lon[i] * scale).toFloat(); val y = (y0 - my(lat[i]) * scale).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        fun stroke(w: Dp) = androidx.compose.ui.graphics.drawscope.Stroke(w.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        val casing = stroke(7.5.dp); val line = stroke(4.5.dp)
+        onDrawBehind { drawPath(path, palette.routeCasing, style = casing); drawPath(path, palette.accent, style = line) }
+    })
 }
 
 /** Plain drawing of the route, used when the map engine is unavailable and in previews. */
@@ -759,10 +791,11 @@ fun RouteCanvas(
                     drawLine(palette.accent.copy(alpha = 0.7f), at(r.lat[i - 1], r.lon[i - 1]), at(r.lat[i], r.lon[i]), 3.dp.toPx(), StrokeCap.Butt, dash)
                 }
             }
+            val round = roundTrip(routes, markers)
             for (m in markers) {
                 val p = at(m.lat, m.lon)
                 when (m.kind) {
-                    0 -> drawFlag(flagImages.first, p)
+                    0 -> if (round) scale(-1f, 1f, p) { drawFlag(flagImages.first, p) } else drawFlag(flagImages.first, p)
                     1 -> drawFlag(flagImages.second, p)
                     2 -> { drawCircle(palette.accent, 4.5.dp.toPx(), p); drawCircle(palette.routeCasing, 3.dp.toPx(), p) }
                     4 -> { drawCircle(palette.accent, 6.5.dp.toPx(), p); drawCircle(palette.routeCasing, 4.5.dp.toPx(), p) }
@@ -784,19 +817,33 @@ internal fun rememberFlags(palette: Palette): Pair<Bitmap, Bitmap> {
     }
 }
 
+/** Whether the drive ends where it began, as the map shows it: the two flags then lean apart, or one would hide the other. */
+internal fun roundTrip(routes: List<MapRoute>, markers: List<MapMarker>): Boolean {
+    val a = markers.firstOrNull { it.kind == 0 } ?: return false
+    val b = markers.firstOrNull { it.kind == 1 } ?: return false
+    val lit = routes.filter { it.size > 0 }
+    if (lit.isEmpty()) return false
+    val across = Geo.distance(lit.minOf { it.lat.min() }, lit.minOf { it.lon.min() }, lit.maxOf { it.lat.max() }, lit.maxOf { it.lon.max() })
+    return Geo.distance(a.lat, a.lon, b.lat, b.lon) < across * 0.07
+}
+
 internal fun addFlags(style: Style, flags: Pair<Bitmap, Bitmap>) {
     if (style.getImage(Flags.START) == null) style.addImage(Flags.START, flags.first)
+    if (style.getImage(Flags.START_LEFT) == null) {
+        val b = flags.first
+        style.addImage(Flags.START_LEFT, Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { setScale(-1f, 1f) }, true))
+    }
     if (style.getImage(Flags.END) == null) style.addImage(Flags.END, flags.second)
 }
 
 /** A flag standing on each point of [source] whose "kind" is [kind]. */
-internal fun flagLayer(style: Style, id: String, source: String, kind: Int, image: String) {
+internal fun flagLayer(style: Style, id: String, source: String, kind: Int, image: String, left: Boolean = false) {
     style.removeLayer(id)
     style.addLayer(
         SymbolLayer(id, source).withFilter(Expression.eq(Expression.get("kind"), Expression.literal(kind))).withProperties(
             PropertyFactory.iconImage(image), PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true),
-            PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM_LEFT),
-            PropertyFactory.iconOffset(arrayOf(-Flags.BASE_DP, Flags.BASE_DP)),
+            PropertyFactory.iconAnchor(if (left) Property.ICON_ANCHOR_BOTTOM_RIGHT else Property.ICON_ANCHOR_BOTTOM_LEFT),
+            PropertyFactory.iconOffset(arrayOf(if (left) Flags.BASE_DP else -Flags.BASE_DP, Flags.BASE_DP)),
         ),
     )
 }

@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
-import com.canis.hejje.ui.Routes
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.domain.BtDevice
 import com.canis.hejje.domain.Garage
@@ -50,10 +49,12 @@ import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.recording.CarBluetooth
 import com.canis.hejje.recording.HealthId
+import com.canis.hejje.ui.Routes
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.VehicleBadge
@@ -107,7 +108,7 @@ fun GarageScreen(onBack: () -> Unit, onVehicle: (Long) -> Unit) {
                 }
             }
             if (archived.isNotEmpty()) {
-                item(key = "archived") { SectionTitle(stringResource(R.string.garage_archived), Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp)) }
+                item(key = "archived") { SectionTitle(stringResource(R.string.garage_archived), Modifier.padding(horizontal = ScreenPadding)) }
                 items(archived, key = { it.id }) { v -> GarageRow(v, s, totals[v.id], f::distance) { onVehicle(v.id) } }
             }
         }
@@ -210,6 +211,8 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
     var sensitivityPicker by rememberSaveable { mutableStateOf(false) }
     val fix = rememberFixer(onCar = {}) { refresh++ }
     val link = rememberCarLinker { refresh++ }
+    val undo = LocalUndo.current
+    val removed = stringResource(R.string.vehicle_bt_removed)
     fun save(change: (Vehicle) -> Vehicle) = scope.launch { container.settings.update { it.withVehicle(change(it.vehicle(id))) } }
     val canDelete = totals[id] == null && s.vehicles.count { !it.archived } > 1 && v.id != Vehicle.FIRST_ID
 
@@ -224,7 +227,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                 SettingRow(stringResource(R.string.vehicle_name), v.label()) { renaming = true }
             }
             item(key = "bt") {
-                SectionTitle(stringResource(R.string.vehicle_bluetooth), Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp))
+                SectionTitle(stringResource(R.string.vehicle_bluetooth), Modifier.padding(horizontal = ScreenPadding))
                 Text(
                     stringResource(if (v.devices.isEmpty()) R.string.vehicle_bt_none else R.string.vehicle_bt_intro),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -254,9 +257,13 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                     }
                     IconButton(onClick = {
                         haptics.tick()
-                        // Unlink only when no other vehicle still listens for the device.
-                        if (others.isEmpty()) CarBluetooth.unlink(context, d.address)
                         save { it.copy(devices = it.devices.filterNot { x -> x.address.equals(d.address, true) }) }
+                        val app = context.applicationContext
+                        undo.offer(
+                            removed.format(d.name),
+                            // Unlinked only once it stays removed, and only when no other vehicle still listens for it.
+                            passed = { if (container.settings.current.vehicles.none { !it.archived && it.hasDevice(d.address) }) CarBluetooth.unlink(app, d.address) },
+                        ) { container.settings.update { it.withVehicle(it.vehicle(id).let { x -> if (x.hasDevice(d.address)) x else x.copy(devices = x.devices + d) }) } }
                     }) { Icon(HejjeIcons.Close, stringResource(R.string.vehicle_bt_remove, d.name), Modifier.size(20.dp)) }
                 }
             }
@@ -266,7 +273,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                 }
             }
             item(key = "rules") {
-                SectionTitle(stringResource(R.string.vehicle_start_end), Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp))
+                SectionTitle(stringResource(R.string.vehicle_start_end), Modifier.padding(horizontal = ScreenPadding))
                 if (v.devices.isNotEmpty()) {
                     SwitchRow(
                         stringResource(R.string.vehicle_start_bt),
@@ -282,7 +289,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                 )
             }
             item(key = "style") {
-                SectionTitle(stringResource(R.string.detail_style), Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp))
+                SectionTitle(stringResource(R.string.detail_style), Modifier.padding(horizontal = ScreenPadding))
                 SettingRow(stringResource(R.string.settings_sensitivity), stringResource(sensitivityLabels[v.sensitivity.coerceIn(0, 2)])) { sensitivityPicker = true }
             }
             if (v.kind.motorised && s.obdEnabled) item(key = "engine") {

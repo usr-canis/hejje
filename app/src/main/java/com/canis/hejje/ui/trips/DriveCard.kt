@@ -1,11 +1,5 @@
 package com.canis.hejje.ui.trips
 
-import com.canis.hejje.ui.components.label
-import com.canis.hejje.ui.components.tripIcon
-import com.canis.hejje.ui.components.tripLabel
-import com.canis.hejje.ui.components.icon
-import com.canis.hejje.domain.Vehicle
-import com.canis.hejje.domain.Garage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -55,13 +50,15 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.canis.hejje.R
-import com.canis.hejje.obd.EngineLimits
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Meal
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.Totals
+import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.food.NextStop
+import com.canis.hejje.obd.EngineLimits
 import com.canis.hejje.obd.ObdLive
 import com.canis.hejje.obd.ObdStatus
 import com.canis.hejje.recording.LiveState
@@ -69,6 +66,10 @@ import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.PulsingDot
+import com.canis.hejje.ui.components.icon
+import com.canis.hejje.ui.components.label
+import com.canis.hejje.ui.components.tripIcon
+import com.canis.hejje.ui.components.tripLabel
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.Wordmark
 import kotlinx.coroutines.delay
@@ -109,7 +110,7 @@ internal fun rpmShare(rpm: Float, maxRpm: Int, twoWheeler: Boolean = false): Flo
 
 /** Parked: this week's distance in words and one figure, where the car is, and a labelled Start. */
 @Composable
-internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?, f: Formatter, onParked: () -> Unit, onStart: () -> Unit) {
+internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?, f: Formatter, onParked: () -> Unit, onStart: () -> Unit, onSetUp: () -> Unit) {
     val dash = Dash
     val palette = LocalPalette.current
     val locale = LocalConfiguration.current.locales[0]
@@ -163,11 +164,19 @@ internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?
                 Text(text, Modifier.weight(1f).padding(start = 10.dp, end = 6.dp), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), color = dash.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(HejjeIcons.ChevronRight, null, Modifier.size(18.dp), tint = dash.muted)
             }
-        } else {
+        } else if (settings.autoRecord && Garage.active(settings.vehicles).any { it.autoStart && it.devices.isNotEmpty() }) {
             Text(
-                stringResource(if (settings.autoRecord && Garage.active(settings.vehicles).any { it.autoStart && it.devices.isNotEmpty() }) R.string.summary_idle_auto else R.string.summary_idle_setup),
+                stringResource(R.string.summary_idle_auto),
                 style = TextStyle(fontSize = 13.sp), color = dash.muted, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
             )
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onSetUp).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.summary_idle_setup), Modifier.weight(1f).padding(end = 6.dp), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), color = dash.text)
+                Icon(HejjeIcons.ChevronRight, null, Modifier.size(18.dp), tint = dash.muted)
+            }
         }
         Button(onClick = onStart, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) {
             Icon(HejjeIcons.Record, null, Modifier.size(18.dp))

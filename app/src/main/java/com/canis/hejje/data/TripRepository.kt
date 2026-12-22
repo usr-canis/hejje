@@ -141,6 +141,9 @@ class TripRepository(
         }
     }
 
+    /** "Continue" is offered for a moment after stopping: a trip that ended longer ago is not the one meant. */
+    private val JOIN_MS = 5 * 60_000L
+
     /**
      * Stores a finished recording. It continues the previous trip as a new segment when it began
      * within the merge gap, otherwise it becomes a new trip.
@@ -152,8 +155,13 @@ class TripRepository(
         minTripM: Int,
         vehicleId: Long? = null,
         passenger: Boolean = false,
+        join: Boolean = false,
     ): Long? {
         val last = dao.latest()
+        // You said it is the same drive.
+        if (join && last != null && TripEditor.continuesTrip(last.endTime, segment.start, JOIN_MS)) {
+            return save(last, last.uuid, segments(last.id) + segment)
+        }
         // Only the same vehicle (and the same driver) continues a trip: a car drive and a bike
         // ride half an hour later are two trips.
         // A trip whose vehicle is not known yet never joins one: they may well be two vehicles.

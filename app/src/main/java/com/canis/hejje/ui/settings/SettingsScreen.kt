@@ -292,7 +292,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
 
 @Composable
 private fun Header(text: Int) {
-    SectionTitle(stringResource(text), Modifier.padding(horizontal = ScreenPadding).padding(top = 4.dp))
+    SectionTitle(stringResource(text), Modifier.padding(horizontal = ScreenPadding))
 }
 
 @Composable

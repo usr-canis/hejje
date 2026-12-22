@@ -359,7 +359,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                     predictivePopExitTransition = { edge -> back.active = !isTabSwitch(); if (isTabSwitch()) NavMotion.tabExit else back.exit(edge) },
                 ) {
                     composable(Routes.TRIPS) {
-                        ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }) }
+                        ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSetUp = { nav.navigate(Routes.GARAGE) }) }
                     }
                     composable(Routes.INSIGHTS) {
                         ScreenBackground { InsightsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }) }

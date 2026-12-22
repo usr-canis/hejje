@@ -16,6 +16,8 @@ import androidx.core.graphics.withClip
  */
 object Flags {
     const val START = "flag-start"
+    /** The start flag of a round trip, leaning away from the finish flag at the same place. */
+    const val START_LEFT = "flag-start-left"
     const val END = "flag-end"
     private const val WIDTH_DP = 28f
     private const val HEIGHT_DP = 34f

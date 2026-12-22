@@ -94,6 +94,8 @@ class TripsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun stopRecording() = container.controller.manualStop()
 
+    fun continueRecording() = container.controller.continueDrive()
+
     /** The vehicle of the drive being recorded, and whether you are a passenger. */
     fun setLiveVehicle(vehicleId: Long, passenger: Boolean) {
         container.controller.setTripVehicle(vehicleId)

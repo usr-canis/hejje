@@ -36,19 +36,41 @@ class Route(val lat: DoubleArray, val lon: DoubleArray, val t: IntArray, val v: 
     /** [acc] at point [i], NaN when not known. */
     fun accAt(i: Int): Float = if (acc.size == size && i in acc.indices) acc[i] else Float.NaN
 
+    /**
+     * When each point was passed, seconds. [t] is in whole seconds, so on a fast road several points
+     * share one: those are spread over that second by distance, or a place between them could not be told.
+     */
+    val time: DoubleArray by lazy {
+        val out = DoubleArray(size) { t[it].toDouble() }
+        var i = 0
+        while (i < size) {
+            var j = i
+            while (j + 1 < size && t[j + 1] == t[i]) j++
+            if (j > i) {
+                val along = DoubleArray(j - i + 1)
+                for (k in 1..j - i) along[k] = along[k - 1] + Geo.distance(lat[i + k - 1], lon[i + k - 1], lat[i + k], lon[i + k])
+                if (along.last() > 0) for (k in 1..j - i) out[i + k] += 0.9 * along[k] / along.last()
+            }
+            i = j + 1
+        }
+        out
+    }
+
     /** Fractional index of the position at [tSec] (linear interpolation between points). */
-    fun indexAt(tSec: Float): Float {
-        if (size == 0) return 0f
-        if (tSec <= t[0]) return 0f
-        if (tSec >= t[size - 1]) return (size - 1).toFloat()
+    fun indexAt(tSec: Float): Float = indexAt(tSec.toDouble()).toFloat()
+
+    fun indexAt(tSec: Double): Double {
+        if (size == 0) return 0.0
+        if (tSec <= time[0]) return 0.0
+        if (tSec >= time[size - 1]) return (size - 1).toDouble()
         var lo = 0
         var hi = size - 1
         while (hi - lo > 1) {
             val mid = (lo + hi) / 2
-            if (t[mid] <= tSec) lo = mid else hi = mid
+            if (time[mid] <= tSec) lo = mid else hi = mid
         }
-        val span = (t[hi] - t[lo]).coerceAtLeast(1)
-        return lo + (tSec - t[lo]) / span
+        val span = time[hi] - time[lo]
+        return if (span <= 0) lo.toDouble() else lo + (tSec - time[lo]) / span
     }
 
     fun latAt(index: Float): Double = lerp(lat, index)

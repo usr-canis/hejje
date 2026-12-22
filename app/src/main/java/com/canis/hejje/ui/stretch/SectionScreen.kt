@@ -42,23 +42,24 @@ import com.canis.hejje.domain.TripEditor
 import com.canis.hejje.domain.TripStats
 import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.Zone
+import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.SpeedChart
-import com.canis.hejje.ui.components.rememberPullSheet
-import com.canis.hejje.ui.detail.ObdSections
-import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.ChartSeries
+import com.canis.hejje.ui.detail.ObdSections
 import com.canis.hejje.ui.detail.StatsSections
 import com.canis.hejje.ui.detail.TimelineNames
 import com.canis.hejje.ui.detail.TripTimeline
 import com.canis.hejje.ui.detail.timelineLookups
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.DriveSky
+import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapLook
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
@@ -67,13 +68,13 @@ import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.map.WaySwitch
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.trips.tripTitle
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.time.ZoneId
 
 data class SectionState(
     val loading: Boolean = true,
@@ -163,14 +164,15 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
     // Showing a moment shows it the way it was then.
     fun showWayAt(time: Long) { sky.scene?.takeIf { it.ways != null }?.let { way = it.wayOf(time) } }
 
+    val centre = remember { MapCentre() }
     SheetPage(
-        rememberPullSheet(), rememberLazyListState(), onBack,
+        rememberPullSheet(), rememberLazyListState(), onBack, centre,
         map = { frame ->
             if (sky.ready) TripMap(
                 state.routes, Modifier.fillMaxSize(), bySpeed = state.settings.routeBySpeed, markers = state.markers,
                 highlight = spot ?: state.chart.takeIf { selected in 0 until it.size }?.let { it.lat[selected] to it.lon[selected] },
                 description = stringResource(R.string.section_map_description), focus = focus,
-                light = sky.scene, way = way, frame = frame, onLook = { look = it },
+                light = sky.scene, way = way, frame = frame, onLook = { look = it }, centre = centre,
             )
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
         },

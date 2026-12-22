@@ -3,20 +3,18 @@ package com.canis.hejje.ui.stretch
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.PointF
-import android.view.MotionEvent
 import android.view.Gravity
+import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag as followDrag
-import androidx.compose.ui.unit.Dp
-import com.canis.hejje.ui.theme.LocalReduceMotion
-import org.maplibre.android.style.layers.CircleLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,6 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
@@ -42,21 +41,26 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.canis.hejje.domain.Geo
-import com.canis.hejje.ui.map.latLngOrNull
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.map.FLAG_ROOM
 import com.canis.hejje.ui.map.Flags
+import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEngine
-import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.map.MapFrame
+import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.map.MapStyle
-import com.canis.hejje.ui.map.holdArea
 import com.canis.hejje.ui.map.addFlags
 import com.canis.hejje.ui.map.drawFlag
 import com.canis.hejje.ui.map.flagLayer
+import com.canis.hejje.ui.map.holdArea
+import com.canis.hejje.ui.map.latLngOrNull
 import com.canis.hejje.ui.map.rememberFlags
 import com.canis.hejje.ui.theme.LocalPalette
+import com.canis.hejje.ui.theme.LocalReduceMotion
 import com.canis.hejje.ui.theme.Palette
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -66,14 +70,12 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
-import java.util.Locale
-import kotlin.math.max
-import kotlin.math.min
 
 /** How far (in screen distance) from a road a tap may land and still pick that road. */
 private val TAP_REACH = 28.dp
@@ -103,6 +105,7 @@ fun StretchMap(
     highlight: Pair<Double, Double>? = null,
     /** What the map moves to: one point, or a part of the route. */
     focus: List<Pair<Double, Double>>? = null,
+    centre: MapCentre = remember { MapCentre() },
 ) {
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -134,8 +137,6 @@ fun StretchMap(
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
-    // Moved by hand: the sheet over the map no longer frames it again.
-    var moved by remember { mutableStateOf(false) }
     val flags = rememberFlags(palette)
     val reachPx = with(density) { TAP_REACH.toPx() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -186,7 +187,7 @@ fun StretchMap(
                 tap(p.latitude, p.longitude, reach)
                 true
             }
-            m.addOnCameraMoveStartedListener { if (it == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) moved = true }
+            m.addOnCameraMoveStartedListener { if (it == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) centre.moved = true }
             map = m
         }
         onDispose {
@@ -223,14 +224,17 @@ fun StretchMap(
     // Frames the chosen stretch, or first the roads. When the sheet over the map moves they are framed
     // again, unless one had moved the map; after dragging an end the map stays as it is.
     var framed by remember { mutableStateOf<Any?>(null) }
-    LaunchedEffect(map, frame, stretch, hold, size) {
+    var asked by remember { mutableIntStateOf(centre.asked) }
+    LaunchedEffect(map, frame, stretch, hold, size, centre.asked) {
         val m = map ?: return@LaunchedEffect
+        val again = asked != centre.asked
+        asked = centre.asked
         val target: Any = stretch ?: frame
         if (stretch == null && frame.isEmpty()) return@LaunchedEffect
         val first = framed == null
         val fresh = framed !== target
-        if (hold || (fresh && !first && stretch == null)) { framed = target; moved = true; return@LaunchedEffect }
-        if (!fresh && moved) return@LaunchedEffect
+        if (!again && (hold || (fresh && !first && stretch == null))) { framed = target; centre.moved = true; return@LaunchedEffect }
+        if (!again && !fresh && centre.moved) return@LaunchedEffect
         val box = bounds((stretch?.let(::listOf) ?: frame).flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } }) ?: return@LaunchedEffect
         val pad = with(density) { 44.dp.roundToPx() }
         val under = (size?.cover ?: 0.dp) / 2
@@ -241,7 +245,7 @@ fun StretchMap(
             if (first || reduceMotion) m.moveCamera(update) else if (fresh) m.animateCamera(update, 600) else m.easeCamera(update, 320)
         }
         framed = target
-        moved = false
+        centre.moved = false
     }
     LaunchedEffect(map, focus) {
         val m = map ?: return@LaunchedEffect
@@ -249,7 +253,7 @@ fun StretchMap(
         val pad = with(density) { 48.dp.roundToPx() }
         val under = (size?.cover ?: 0.dp) / 2
         val top = with(density) { (maxOf(48.dp + FLAG_ROOM, (size?.top ?: 0.dp) + 16.dp) + under).roundToPx() }
-        moved = true
+        centre.moved = true
         runCatching {
             val box = bounds(points)
             m.animateCamera(
@@ -262,7 +266,10 @@ fun StretchMap(
 
     LaunchedEffect(style, lines) {
         val s = style ?: return@LaunchedEffect
-        runCatching { Layers.lines(s, lines, palette) }
+        runCatching { Layers.lines(s, lines, palette, stretch != null) }
+    }
+    LaunchedEffect(style, stretch != null) {
+        runCatching { style?.getLayer("driven")?.setProperties(PropertyFactory.lineOpacity(drivenAlpha(stretch != null))) }
     }
     LaunchedEffect(style, highlight, dragging, if (dragging == 0) a else if (dragging == 1) b else null) {
         val s = style ?: return@LaunchedEffect
@@ -302,12 +309,12 @@ private object Layers {
 
     private val round = arrayOf(PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND))
 
-    fun lines(style: Style, lines: List<MapRoute>, palette: Palette) {
+    fun lines(style: Style, lines: List<MapRoute>, palette: Palette, chosen: Boolean) {
         source(style, "driven", collection(lines.map(::line)))
         if (style.getLayer("driven") == null) {
             style.addLayer(
                 LineLayer("driven", "driven").withProperties(
-                    PropertyFactory.lineColor(palette.accent.toArgb()), PropertyFactory.lineOpacity(0.32f),
+                    PropertyFactory.lineColor(palette.accent.toArgb()), PropertyFactory.lineOpacity(drivenAlpha(chosen)),
                     PropertyFactory.lineWidth(3f), *round,
                 ),
             )
@@ -369,6 +376,9 @@ internal fun grabbed(at: Offset, a: Offset, b: Offset, dp: Float): Int {
 }
 
 private const val GRIP_DP = 24f
+
+/** The roads driven step back once a segment is set: many drives' lines side by side would crowd its own. */
+private fun drivenAlpha(chosen: Boolean) = if (chosen) 0.12f else 0.32f
 
 /** Plain drawing used when the map engine is unavailable; taps still work. */
 @Composable
@@ -448,7 +458,7 @@ private fun StretchCanvas(
             for (i in 0 until r.size) at(r.lat[i], r.lon[i]).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
         }
         fun stroke(width: Float) = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        for (r in lines) drawPath(path(r), palette.accent.copy(alpha = 0.32f), style = stroke(3.dp.toPx()))
+        for (r in lines) drawPath(path(r), palette.accent.copy(alpha = drivenAlpha(stretch != null)), style = stroke(3.dp.toPx()))
         stretch?.let { r ->
             val p = path(r)
             drawPath(p, palette.routeCasing, style = stroke(9.dp.toPx()))

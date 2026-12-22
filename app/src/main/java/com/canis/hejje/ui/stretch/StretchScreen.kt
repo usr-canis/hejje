@@ -1,41 +1,9 @@
 package com.canis.hejje.ui.stretch
 
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.layout.Arrangement
-import com.canis.hejje.ui.components.HejjeIcons
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.text.style.TextOverflow
-import com.canis.hejje.data.db.TripEntity
-import com.canis.hejje.ui.LocalPlaces
-import com.canis.hejje.ui.components.LocalUndo
-import com.canis.hejje.ui.components.SheetPage
-import com.canis.hejje.ui.components.rememberPullSheet
-import com.canis.hejje.ui.trips.tripTitle
-import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,51 +11,84 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
+import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.StretchPass
 import com.canis.hejje.domain.StretchSummary
+import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.HejjeCard
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.RouteShapeTiles
 import com.canis.hejje.ui.hejjeViewModel
+import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
+import com.canis.hejje.ui.trips.tripTitle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * Pick two points on roads you drove and compare every drive between them. With [partOfTrip],
@@ -131,11 +132,15 @@ fun StretchScreen(
     // Its own name once saved, else the places at its ends.
     val known = segmentTitle(state.from, state.to) ?: suggestedName.takeIf { !state.hold && picked }
     val title = state.saved?.name ?: known.takeIf { picked } ?: stringResource(R.string.segment_title)
+    val centre = remember { MapCentre() }
+    // The flags stand where the drawn line begins and ends, not where a finger or another drive was.
+    val a = shown?.takeIf { it.lat.isNotEmpty() }?.let { it.lat.first() to it.lon.first() } ?: state.a
+    val b = shown?.takeIf { it.lat.isNotEmpty() }?.let { it.lat.last() to it.lon.last() } ?: state.b
     SheetPage(
-        rememberPullSheet(), rememberLazyListState(), onBack,
+        rememberPullSheet(), rememberLazyListState(), onBack, centre,
         map = { frame ->
             StretchMap(
-                lines = state.lines, frame = state.frame, a = state.a, b = state.b, stretch = stretchLine,
+                lines = state.lines, frame = state.frame, a = a, b = b, stretch = stretchLine, centre = centre,
                 onTap = { lat, lon, reach -> if (!picked) { haptics.tick(); vm.tap(lat, lon, reach) } },
                 modifier = Modifier.fillMaxSize(), description = stringResource(R.string.stretch_map_description), size = frame,
                 onDrag = { end, lat, lon -> if (state.dragging < 0) haptics.tick(); vm.drag(end, lat, lon) }, onDragEnd = { haptics.tick(); vm.dragEnd() },

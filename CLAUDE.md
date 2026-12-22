@@ -15,14 +15,18 @@ Android app (Kotlin, Jetpack Compose) that records drives, with a map and guidan
 - The whole map is lit, at every zoom, by the sun's true height at each place at the moment the drive was nearest. No fade to a plain map, no edges.
 - The way switch sits in the top row, only while a road driven both in the dark and in daylight is in view. It always says Earlier / Later.
 - Full screen is one button, bottom right, that also shrinks it. The map credit stays just left of it.
+- One recentre button on every map that can be moved, just above the full screen button; it shows only once the map was moved.
+- The route's line is there from the first moment; the map comes in behind it. On a round trip the two flags lean apart.
 - The trip page is a sheet over the map (`PullSheet`): up, middle, or down with only the trip's name showing. The map never changes size while it moves.
 - Order on it: name, date and vehicle, six figures, tags, note, timeline, speed, elevation, style, car, route, engine. Never change the order of a page unless asked to.
-- Nothing heavy while a trip opens: work off the main thread, few corners in the night's outline, few colour steps while the line draws itself.
+- Nothing heavy while a trip opens: work off the main thread, few corners in the night's outline.
 - Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
 
 ## Segments
 - One page (`SheetPage`, the trip page's sheet over the map): picking, this drive's stats and all drives. No second page to see the stats.
 - Both ends are dragged on the map and stay on the road of the drive shown. A tap never changes a segment that is already set.
+- The flags stand exactly where the drawn line begins and ends.
+- Another drive counts when it passes near enough to both ends: 5% of the segment's length, at least 40 m and at most 120 m (`Stretches.reach`).
 - Times being compared show seconds under an hour (`Formatter.exact`). Removing one can be undone.
 
 ## Android Auto
@@ -38,6 +42,7 @@ Android app (Kotlin, Jetpack Compose) that records drives, with a map and guidan
 - A line changes road only where the roads connect. Never a straight cut across a junction.
 - A road above or below another is a different road; it is reached only by its ramp.
 - Weak GPS means trust the road being driven. Good GPS clearly away from any road means off-road: draw the real path.
+- Drifting GPS never draws a line that goes back and forth or hops between streets that do not meet (`RoadDriftTest`).
 - What the GPS recorded is always kept, so matching can be undone. Bump `RoadSnap.VER` when matching changes.
 
 ## Before saying it is done

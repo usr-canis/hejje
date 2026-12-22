@@ -182,4 +182,31 @@ class VehicleFlowTest {
         // Which vehicle's spot would it be? None is moved until the vehicle is chosen.
         assertEquals(42L, app.container.settings.current.parkedAt)
     }
+
+    @Test fun stoppedByMistake_continue_isOneTrip_evenWithJoiningOff() {
+        setSettings { it.copy(mergeGapMin = 0) }
+        val c = controller()
+        c.manualStart()
+        idle()
+        c.setTripPassenger(true)
+        idle()
+        val a = DriveSim(t = now).drive(200, 14f)
+        c.feed(a)
+        c.manualStop()
+        eventually("first part") { all().size == 1 }
+        now += 4_000
+        c.continueDrive()
+        idle()
+        assertTrue(c.live.value!!.passenger)
+        c.feed(DriveSim(t = now, lat = a.lat, lon = a.lon).drive(200, 14f))
+        c.manualStop()
+        eventually("both parts in one trip") { all().singleOrNull()?.segmentCount == 2 }
+        // The next drive is its own trip again.
+        now += 60_000
+        c.manualStart()
+        idle()
+        c.feed(DriveSim(t = now, lat = a.lat, lon = a.lon).drive(200, 14f))
+        c.manualStop()
+        eventually("a new trip") { all().size == 2 }
+    }
 }

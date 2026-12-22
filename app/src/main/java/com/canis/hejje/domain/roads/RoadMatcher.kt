@@ -58,9 +58,15 @@ object RoadMatcher {
     private const val BETA = 6.0
     /** Another kind of road (a ramp, a bridge) is a little less likely than staying on this one. */
     private const val SWITCH = 0.5
+    /** With vague GPS: a right-angle turn, and moving against the way the drive is heading. */
+    private const val TURN = 1.0
+    private const val BACKWARDS = 3.0
     /** Driving against a one-way road. */
     private const val WRONG_WAY = 6.0
+    /** Leaving the roads or coming back to them: believed of a good fix, hardly of a vague one, which would hop between streets that do not meet. */
     private const val OFF_SWITCH = 2.5
+    private const val OFF_SWITCH_UNKNOWN = 6.0
+    private const val OFF_SWITCH_WEAK = 9.0
     private const val MAX_CANDIDATES = 6
     /** A road part shorter than this between off-road parts is noise. */
     private const val MIN_ROAD_RUN = 30.0
@@ -70,6 +76,9 @@ object RoadMatcher {
     const val WEAK_ACC = 25f
     /** A fix this exact is believed, even over a tunnel, metres. */
     const val GOOD_ACC = 12f
+    /** Drift beside a road: at most this long and this far from it, metres, when the GPS did not say how exact it was. */
+    private const val MAX_DRIFT_RUN = 600.0
+    private const val MAX_DRIFT = 45.0
     /** How long weak GPS may wander off the road being driven, metres. */
     const val MAX_WEAK_RUN = 300.0
     private const val GAP_S = 20.0
@@ -83,6 +92,12 @@ object RoadMatcher {
     private val OFF_COST = 0.5 * (RADIUS / SIGMA) * (RADIUS / SIGMA)
 
     private fun sigma(p: MatchPoint) = if (p.acc.isNaN()) SIGMA else (p.acc * 0.7).coerceIn(SIGMA, SIGMA_WEAK)
+
+    private fun offSwitch(p: MatchPoint) = when {
+        p.acc.isNaN() -> OFF_SWITCH_UNKNOWN
+        p.acc <= GOOD_ACC -> OFF_SWITCH
+        else -> OFF_SWITCH_WEAK
+    }
 
     /** How far over the roads two points may be apart that are [driven] metres apart by GPS. */
     private fun reach(driven: Double, a: RoadNet.Hit, b: Double) = 1.5 * driven + 40 + a.d + b
@@ -102,19 +117,20 @@ object RoadMatcher {
         val gc = DoubleArray(n) { if (it == 0) 0.0 else hyp(px[it] - px[it - 1], py[it] - py[it - 1]) }
         val state = arrayOfNulls<RoadNet.Hit>(n)
         val sigma = DoubleArray(n) { sigma(points[it]) }
+        val off = DoubleArray(n) { offSwitch(points[it]) }
         // Independent chunks at GPS gaps (a tunnel): nothing is known about the road between.
         var start = 0
         for (i in 1..n) {
             val gap = i == n || (points[i].t - points[i - 1].t > GAP_S && gc[i] > GAP_M) || gc[i] > 4 * GAP_M
             if (!gap) continue
-            viterbi(start, i, px, py, heading, gc, sigma, net, state, if (start == 0) startKind else null)
+            viterbi(start, i, px, py, heading, gc, sigma, off, net, state, if (start == 0) startKind else null)
             start = i
         }
         val keep = clean(state, gc, points, net)
         return build(points, px, py, gc, state, keep, net)
     }
 
-    private fun viterbi(from: Int, to: Int, px: DoubleArray, py: DoubleArray, heading: DoubleArray, gc: DoubleArray, sigma: DoubleArray, net: RoadNet, out: Array<RoadNet.Hit?>, startKind: String?) {
+    private fun viterbi(from: Int, to: Int, px: DoubleArray, py: DoubleArray, heading: DoubleArray, gc: DoubleArray, sigma: DoubleArray, off: DoubleArray, net: RoadNet, out: Array<RoadNet.Hit?>, startKind: String?) {
         val m = to - from
         if (m <= 0) return
         val cands = Array(m) { k -> net.near(px[from + k], py[from + k], RADIUS * sigma[from + k] / SIGMA).take(MAX_CANDIDATES) }
@@ -139,8 +155,8 @@ object RoadMatcher {
                 for (q in 0..prev.size) {
                     val tr = when {
                         q == prev.size && s == c.size -> 0.0
-                        q == prev.size || s == c.size -> OFF_SWITCH
-                        else -> transition(prev[q], c[s], ways[q][s] ?: continue, gc[i])
+                        q == prev.size || s == c.size -> off[i]
+                        else -> transition(prev[q], c[s], ways[q][s] ?: continue, gc[i], heading[i], off[i] > OFF_SWITCH, net)
                     }
                     val v = cost[k - 1][q] + tr
                     if (v < best) { best = v; arg = q }
@@ -174,8 +190,31 @@ object RoadMatcher {
         return c
     }
 
-    private fun transition(a: RoadNet.Hit, b: RoadNet.Hit, way: RoadNet.Way, driven: Double): Double =
-        abs(way.length - driven) / BETA + (if (way.against > 3) WRONG_WAY else 0.0) + if (a.piece.kind == b.piece.kind) 0.0 else SWITCH
+    private fun transition(a: RoadNet.Hit, b: RoadNet.Hit, way: RoadNet.Way, driven: Double, heading: Double, vague: Boolean, net: RoadNet): Double {
+        var c = abs(way.length - driven) / BETA + (if (way.against > 3) WRONG_WAY else 0.0) + if (a.piece.kind == b.piece.kind) 0.0 else SWITCH
+        if (!vague || way.length < 1) return c
+        // Vague GPS wanders over side streets and back along the road: each turn, and going against
+        // the way the drive is heading, needs more than one stray position to be believed.
+        var last = Double.NaN
+        for (leg in way.legs) {
+            val l = abs(leg.to - leg.from)
+            if (l < 1) continue
+            val step = min(l, 5.0) * if (leg.to > leg.from) 1 else -1
+            val into = bearing(net, leg.piece, leg.from, leg.from + step)
+            if (!last.isNaN()) c += TURN * turned(last, into) / 90
+            last = bearing(net, leg.piece, leg.to - step, leg.to)
+        }
+        if (!heading.isNaN() && !last.isNaN() && turned(last, heading) > 120) c += BACKWARDS
+        return c
+    }
+
+    private fun bearing(net: RoadNet, p: RoadNet.Piece, from: Double, to: Double): Double {
+        val a = net.pointAt(p, from); val b = net.pointAt(p, to)
+        return Math.toDegrees(atan2(b.first - a.first, b.second - a.second))
+    }
+
+    /** Degrees between two directions, 0..180. */
+    private fun turned(a: Double, b: Double) = abs(((b - a) % 360 + 540) % 360 - 180)
 
     /** 0: off-road (keep GPS), 1: on a road, 2: wobble between roads (drop, draw along the roads). */
     private fun clean(state: Array<RoadNet.Hit?>, gc: DoubleArray, points: List<MatchPoint>, net: RoadNet): IntArray {
@@ -219,18 +258,42 @@ object RoadMatcher {
             val weak = along < MAX_WEAK_RUN && r.all { points[it].acc >= WEAK_ACC }
             if (!weak && r.any { points[it].acc <= GOOD_ACC }) continue
             val way = net.ways(a, listOf(b), min(MAX_GAP_WAY, span * 1.4 + 50))[0] ?: continue
+            if (weak || drifted(r, along, a, b, points, net)) { for (k in r) keep[k] = 2; continue }
             val under = way.legs.sumOf { if (it.piece.tunnel) abs(it.to - it.from) else 0.0 }
-            if (weak || under >= way.length * 0.4) for (k in r) keep[k] = 2
+            if (under >= way.length * 0.4) for (k in r) keep[k] = 2
         }
         for (k in 0 until n) if (keep[k] != 1) state[k] = null
         return keep
     }
 
+    /**
+     * Whether the off-road part [r] is only GPS drift: the roads go the same way, about as far, and
+     * stay near it all along. A real path away from the roads is longer, shorter or farther off.
+     */
+    private fun drifted(r: IntRange, along: Double, a: RoadNet.Hit, b: RoadNet.Hit, points: List<MatchPoint>, net: RoadNet): Boolean {
+        if (along > MAX_DRIFT_RUN || r.count { points[it].acc <= GOOD_ACC } * 4 > r.count()) return false
+        val way = net.ways(a, listOf(b), along * 1.4 + 30)[0] ?: return false
+        if (way.length < along * 0.6) return false
+        val line = way.legs.flatMap { listOf(net.pointAt(it.piece, it.from)) + net.shape(it.piece, it.from, it.to) + net.pointAt(it.piece, it.to) }
+        return r.all { i ->
+            val x = net.x(points[i].lon); val y = net.y(points[i].lat)
+            val allowed = if (points[i].acc.isNaN()) MAX_DRIFT else (10 + 1.8 * points[i].acc).coerceAtMost(MAX_DRIFT + 15)
+            (1 until line.size).any { com.canis.hejje.domain.Simplifier.segmentDistance(x, y, line[it - 1].first, line[it - 1].second, line[it].first, line[it].second) <= allowed }
+        }
+    }
+
+    /** How far the line may run on and come back again before that is taken for real, metres. */
+    private fun spur(p: MatchPoint) = when {
+        p.acc.isNaN() -> 35.0
+        else -> (8 + p.acc * 1.5).coerceIn(BACKSTEP, 50.0)
+    }
+
     private fun build(points: List<MatchPoint>, px: DoubleArray, py: DoubleArray, gc: DoubleArray, state: Array<RoadNet.Hit?>, keep: IntArray, net: RoadNet): Matched {
         val lat = ArrayList<Double>(); val lon = ArrayList<Double>(); val t = ArrayList<Double>()
         val v = ArrayList<Float>(); val road = ArrayList<Boolean>(); val src = ArrayList<Int>()
+        val spur = ArrayList<Double>(); var spurNow = BACKSTEP
         fun add(x: Double, y: Double, time: Double, speed: Float, onRoad: Boolean, from: Int = -1) {
-            lat += net.lat(y); lon += net.lon(x); t += time; v += speed; road += onRoad; src += from
+            lat += net.lat(y); lon += net.lon(x); t += time; v += speed; road += onRoad; src += from; spur += spurNow
         }
         var prev = -1 // last input point drawn
         var since = 0.0 // metres by GPS since then
@@ -239,6 +302,7 @@ object RoadMatcher {
             if (keep[i] == 2) continue
             var h = state[i]
             val p = points[i]
+            spurNow = spur(p)
             if (prev < 0) {
                 if (h != null) add(h.px, h.py, p.t, p.v, false, i) else add(px[i], py[i], p.t, p.v, false, i)
                 prev = i
@@ -279,7 +343,7 @@ object RoadMatcher {
             prev = i
             since = 0.0
         }
-        val keepAt = withoutSpurs(DoubleArray(lat.size) { net.x(lon[it]) }, DoubleArray(lat.size) { net.y(lat[it]) }, road)
+        val keepAt = withoutSpurs(DoubleArray(lat.size) { net.x(lon[it]) }, DoubleArray(lat.size) { net.y(lat[it]) }, road, spur)
         fun <T> ArrayList<T>.only() = keepAt.map { this[it] }
         val pieceOf = IntArray(points.size) { state[it]?.piece?.id ?: -1 }
         return Matched(
@@ -299,10 +363,11 @@ object RoadMatcher {
     }
 
     /**
-     * The vertices to keep: a point put a few metres past a turning makes the line overshoot the
-     * corner and come back. Such a spur shorter than [BACKSTEP] goes; a real U-turn is longer.
+     * The vertices to keep: a point put past a turning makes the line overshoot the corner and come
+     * back, and GPS drift makes it go back and forth. Such a spur shorter than [spur] goes; a real
+     * U-turn is longer. At the line's own ends only a spur shorter than [BACKSTEP] goes.
      */
-    private fun withoutSpurs(x: DoubleArray, y: DoubleArray, road: List<Boolean>): List<Int> {
+    private fun withoutSpurs(x: DoubleArray, y: DoubleArray, road: List<Boolean>, spur: List<Double>): List<Int> {
         val out = x.indices.toMutableList()
         fun len(a: Int, b: Int) = hyp(x[out[a]] - x[out[b]], y[out[a]] - y[out[b]])
         /** The point [d] metres from vertex [i] along the line, and the vertex before it; null past its end. */
@@ -323,15 +388,26 @@ object RoadMatcher {
             val a = walk(i, -1, d) ?: return null; val b = walk(i, 1, d) ?: return null
             return hyp(a.first - b.first, a.second - b.second)
         }
+        /** How far it is from vertex [i] to the line's own end, when that is nearer than [BACKSTEP]. */
+        fun toEnd(i: Int, step: Int): Double? {
+            var k = i; var d = 0.0
+            while (k + step in out.indices) { d += len(k, k + step); k += step; if (d > BACKSTEP) return null }
+            return d
+        }
         var i = 1
         while (i < out.size - 1) {
-            if ((apart(i, 1.0) ?: 9.0) > SAME_LINE || (apart(i, BACKSTEP + 3) ?: 0.0) < 3.0) { i++; continue }
-            // It comes back on itself, and has left again by then: cut just before the two sides
-            // part, so the corner itself stays.
+            if ((apart(i, 1.0) ?: 9.0) > SAME_LINE) { i++; continue }
+            // It comes back on itself: up to where do the two sides run together?
+            val limit = spur[out[i]]
             var d = 1.0
-            while (d < BACKSTEP && (apart(i, d + 0.5) ?: 9.0) < SAME_LINE) d += 0.5
+            while (d < limit + 3 && (apart(i, d + 0.5) ?: 9.0) < SAME_LINE) d += 0.5
+            val end = listOfNotNull(toEnd(i, -1), toEnd(i, 1)).minOrNull()
+            val atEnd = end != null && d + 1 >= end
+            // It must have left again by then (or be the line's end), else it is a real U-turn.
+            if (!atEnd && (d >= limit || (apart(i, d + 3) ?: 0.0) < 0.5)) { i++; continue }
+            // Cut just before the two sides part, so the corner itself stays.
             val from = walk(i, -1, d - 0.5)!!.third; val to = walk(i, 1, d - 0.5)!!.third
-            for (k in to downTo from) out.removeAt(k)
+            for (k in to downTo from) if (k != 0 && k != out.size - 1) out.removeAt(k)
             i = maxOf(1, from - 1)
         }
         return out

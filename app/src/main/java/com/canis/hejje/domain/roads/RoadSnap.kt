@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  */
 object RoadSnap {
     /** Bump to match every trip again after the matching improved. */
-    const val VER = 3
+    const val VER = 4
     private const val DENSE_M = 20.0
     /** A whole segment whose distance would change more than this is left as recorded (likely a bad match). */
     private val TRUSTED = 0.85..1.2

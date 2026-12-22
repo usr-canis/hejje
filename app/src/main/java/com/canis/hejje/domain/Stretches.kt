@@ -48,15 +48,26 @@ class StretchSummary(
 
 /**
  * Finds every drive that went from point A to point B, using the stored routes, so it works for
- * all trips ever recorded. A drive counts when its route passes within [MATCH_M] of A and later of
- * B in the same recording. The time runs from leaving A (not from waiting there, e.g. at a red
+ * all trips ever recorded. A drive counts when its route passes within [reach] of A and later of
+ * B in the same recording: near enough is good enough, and more so on a long stretch. The time runs from leaving A (not from waiting there, e.g. at a red
  * light or before setting off) to first reaching B.
  */
 object Stretches {
     const val MATCH_M = 40.0
+    /** The most the ends may be missed by, however long the stretch: farther off is another road. */
+    const val MAX_MATCH_M = 120.0
+    /** The share of a stretch by which a drive may miss either end. */
+    private const val MATCH_SHARE = 0.05
+
+    /** How far from A and B a drive may pass and still count, metres. */
+    fun reach(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double =
+        (Geo.distance(aLat, aLon, bLat, bLon) * MATCH_SHARE).coerceIn(MATCH_M, MAX_MATCH_M)
+
     /** A and B must be at least this far apart. */
     const val MIN_GAP_M = 2 * MATCH_M
     private const val SAME_SPOT_M = 5.0
+    /** Standing near a point this long is waiting there, not passing it, seconds. */
+    private const val LINGER_S = 10.0
     /** Two passes this close to a dragged end are on the same road. */
     private const val SAME_ROAD_M = 25.0
     private const val MAX_PASS_MS = 3 * 3_600_000L
@@ -108,7 +119,7 @@ object Stretches {
                 val (u, d) = project(r, e, lat, lon)
                 if (d <= best) {
                     best = d
-                    at = s.start + ((r.t[e] + u * (r.t[e + 1] - r.t[e])) * 1000).toLong()
+                    at = s.start + ((r.time[e] + u * (r.time[e + 1] - r.time[e])) * 1000).toLong()
                 }
             }
             if (r.size == 1 && Geo.distance(lat, lon, r.lat[0], r.lon[0]) <= best) {
@@ -129,7 +140,7 @@ object Stretches {
             val r = s.data.route
             for (e in 0 until r.size - 1) {
                 val (u, d) = project(r, e, lat, lon)
-                edges += doubleArrayOf(d, s.start + (r.t[e] + u * (r.t[e + 1] - r.t[e])) * 1000.0)
+                edges += doubleArrayOf(d, s.start + (r.time[e] + u * (r.time[e + 1] - r.time[e])) * 1000.0)
             }
         }
         val reach = (edges.minOfOrNull { it[0] } ?: return null) + SAME_ROAD_M
@@ -183,13 +194,13 @@ object Stretches {
             lastEnd = s.end
             val r = s.data.route
             if (r.size == 0) continue
-            val ia = r.indexAt((max(from, s.start) - s.start) / 1000f)
-            val ib = r.indexAt((min(to, s.end) - s.start) / 1000f)
+            val ia = r.indexAt((max(from, s.start) - s.start) / 1000.0)
+            val ib = r.indexAt((min(to, s.end) - s.start) / 1000.0)
             var first = true
-            fun put(fi: Float) {
+            fun put(fi: Double) {
                 val i = fi.toInt().coerceIn(0, r.size - 1)
                 val j = min(i + 1, r.size - 1)
-                val f = (fi - i).toDouble()
+                val f = fi - i
                 val y = r.lat[i] + (r.lat[j] - r.lat[i]) * f
                 val x = r.lon[i] + (r.lon[j] - r.lon[i]) * f
                 // Distance only along this segment's line, not across the gap from the last one.
@@ -200,7 +211,7 @@ object Stretches {
             }
             put(ia)
             var k = ia.toInt() + 1
-            while (k < ib) { put(k.toFloat()); k++ }
+            while (k < ib) { put(k.toDouble()); k++ }
             if (ib > ia) put(ib)
             for (i in ia.toInt()..min(ib.toInt() + 1, r.size - 1)) top = max(top, r.v[i])
         }
@@ -260,7 +271,7 @@ object Stretches {
      * Each time the route comes near the point. When the car lingers there (waiting, or parked at
      * the start), [leaving] picks the moment it moves on, otherwise the moment it arrives.
      */
-    private fun visits(r: Route, lat: Double, lon: Double, leaving: Boolean): List<Visit> {
+    private fun visits(r: Route, lat: Double, lon: Double, reach: Double, leaving: Boolean): List<Visit> {
         val n = r.size - 1
         if (n < 1) return emptyList()
         val d = DoubleArray(n)
@@ -269,13 +280,17 @@ object Stretches {
         val out = ArrayList<Visit>()
         var e = 0
         while (e < n) {
-            if (d[e] > MATCH_M) { e++; continue }
+            if (d[e] > reach) { e++; continue }
             var end = e
-            while (end + 1 < n && d[end + 1] <= MATCH_M) end++
+            while (end + 1 < n && d[end + 1] <= reach) end++
             var nearest = Double.MAX_VALUE
             for (i in e..end) nearest = min(nearest, d[i])
-            val pick = if (leaving) (end downTo e).first { d[it] <= nearest + SAME_SPOT_M } else (e..end).first { d[it] <= nearest + SAME_SPOT_M }
-            val t = r.t[pick] + u[pick] * (r.t[pick + 1] - r.t[pick])
+            fun time(i: Int) = r.time[i] + u[i] * (r.time[i + 1] - r.time[i])
+            // Where it is closest; only a car that lingered there counts from when it moved on (or came).
+            val close = (e..end).first { d[it] <= nearest + 0.01 }
+            val linger = if (leaving) (end downTo e).first { d[it] <= nearest + SAME_SPOT_M } else (e..end).first { d[it] <= nearest + SAME_SPOT_M }
+            val pick = if (kotlin.math.abs(time(linger) - time(close)) >= LINGER_S) linger else close
+            val t = time(pick)
             out += Visit(pick, u[pick], t, leaving)
             e = end + 1
         }
@@ -285,7 +300,8 @@ object Stretches {
     private fun passes(tripId: Long, seg: Segment, aLat: Double, aLon: Double, bLat: Double, bLon: Double): List<StretchPass> {
         val r = seg.data.route
         if (r.size < 2) return emptyList()
-        val events = (visits(r, aLat, aLon, leaving = true) + visits(r, bLat, bLon, leaving = false)).sortedBy { it.tSec }
+        val reach = reach(aLat, aLon, bLat, bLon)
+        val events = (visits(r, aLat, aLon, reach, leaving = true) + visits(r, bLat, bLon, reach, leaving = false)).sortedBy { it.tSec }
         if (events.none { it.atA } || events.none { !it.atA }) return emptyList()
         val cum = DoubleArray(r.size)
         for (i in 1 until r.size) cum[i] = cum[i - 1] + Geo.distance(r.lat[i - 1], r.lon[i - 1], r.lat[i], r.lon[i])

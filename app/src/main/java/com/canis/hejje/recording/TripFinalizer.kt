@@ -48,10 +48,11 @@ class TripFinalizer(
 
     /**
      * @param vehicleId the garage vehicle it was made in (null: the one used last).
+     * @param join it goes on with the trip saved just before ("Continue" after stopping by mistake).
      * @param passenger someone else drove: the trip is kept, the parked spot does not move.
      */
     suspend fun finalize(
-        session: String, start: Long, end: Long, vehicleId: Long? = null, passenger: Boolean = false,
+        session: String, start: Long, end: Long, vehicleId: Long? = null, passenger: Boolean = false, join: Boolean = false,
     ): Long? = withContext(Dispatchers.Default) {
         val raw = rawDao.points(session).map(RawBuffer::toRaw)
         val s = settings.current
@@ -70,7 +71,7 @@ class TripFinalizer(
             return@withContext null
         }
         val segment = withObd(processed, session, s, vehicle.id)
-        val tripId = trips.addRecording(segment, s.mergeGapMs, s.minTripM, vehicle.id, passenger)
+        val tripId = trips.addRecording(segment, s.mergeGapMs, s.minTripM, vehicle.id, passenger, join)
         val distance = segment.data.profile.dist.sum().toDouble().roundToLong().toString()
         when {
             tripId == null -> log?.add(LogKind.TRIP_SHORT, distance)

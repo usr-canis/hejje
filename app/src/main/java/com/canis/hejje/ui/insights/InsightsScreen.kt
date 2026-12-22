@@ -1,15 +1,9 @@
 package com.canis.hejje.ui.insights
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FilterChip
-import com.canis.hejje.ui.components.label
-import com.canis.hejje.ui.components.VehicleIcon
-import com.canis.hejje.domain.Garage
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,8 +17,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,14 +64,15 @@ import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.Garage
+import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Insights
+import com.canis.hejje.domain.NamedPlace
 import com.canis.hejje.domain.Period
 import com.canis.hejje.domain.PeriodInsights
 import com.canis.hejje.domain.PeriodKind
 import com.canis.hejje.domain.Periods
 import com.canis.hejje.domain.Places
-import com.canis.hejje.domain.Geo
-import com.canis.hejje.domain.NamedPlace
 import com.canis.hejje.domain.SegmentFinder
 import com.canis.hejje.domain.Stretches
 import com.canis.hejje.domain.TripSummary
@@ -91,7 +90,9 @@ import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.VehicleIcon
 import com.canis.hejje.ui.components.countUp
+import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.detail.cruisingText
 import com.canis.hejje.ui.detail.twistLabel
@@ -101,6 +102,13 @@ import com.canis.hejje.ui.stretch.SegmentNames
 import com.canis.hejje.ui.stretch.segmentTitle
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.TripCard
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,13 +120,6 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 data class InsightsState(
     val loading: Boolean = true,
@@ -641,7 +642,7 @@ private fun PeriodBars(d: PeriodInsights, picked: Int?, f: Formatter, onPick: (I
                 b.from.year == b.to.year && b.to == b.from.plusYears(1).minusDays(1) -> if (n <= 6 || i % 2 == 0) b.from.year.toString() else ""
                 else -> if (n <= 12) b.from.month.getDisplayName(TextStyle.SHORT, locale).take(3) else ""
             }
-            Text(label, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).wrapContentWidth(unbounded = true))
         }
     }
 }

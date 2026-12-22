@@ -134,7 +134,7 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
                 if (map == null && text.trim().length >= 2) item(key = "ask-map") {
                     Suggestion(HejjeIcons.Pin, stringResource(R.string.search_map_row, text.trim())) { search() }
                 }
-                map?.let { m -> item(key = "map") { MapFound(m, f, vm::pickPlace, vm::pickRadius) } }
+                map?.let { m -> item(key = "map") { MapFound(m, f, vm::allowLookup, vm::pickPlace, vm::pickRadius) } }
                 item(key = "count") {
                     Text(
                         if (rows.isEmpty()) stringResource(R.string.search_none) else pluralStringResource(R.plurals.trip_count, rows.size, rows.size),
@@ -374,7 +374,7 @@ internal fun metres(m: Double, f: Formatter): String =
     if (!f.miles && m < 1_000) "${((m / 10).roundToInt() * 10).coerceAtLeast(10)} m" else f.distance(m)
 
 @Composable
-private fun MapFound(m: MapSearch, f: Formatter, onPlace: (Int) -> Unit, onRadius: (Double) -> Unit) {
+private fun MapFound(m: MapSearch, f: Formatter, onAllow: () -> Unit, onPlace: (Int) -> Unit, onRadius: (Double) -> Unit) {
     HejjeCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         Text(stringResource(R.string.search_on_map), style = MaterialTheme.typography.labelMedium, color = muted)
@@ -384,7 +384,10 @@ private fun MapFound(m: MapSearch, f: Formatter, onPlace: (Int) -> Unit, onRadiu
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
             }
             MapSearch.Status.NOTHING -> Text(stringResource(R.string.search_map_nothing, m.query), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-            MapSearch.Status.LOOKUP_OFF -> Text(stringResource(R.string.search_map_off), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+            MapSearch.Status.LOOKUP_OFF -> {
+                Text(stringResource(R.string.search_map_off), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                TextButton(onClick = onAllow, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.search_map_turn_on)) }
+            }
             MapSearch.Status.OFFLINE -> Text(stringResource(R.string.search_map_offline), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
             MapSearch.Status.FOUND -> {
                 val hit = m.hit!!

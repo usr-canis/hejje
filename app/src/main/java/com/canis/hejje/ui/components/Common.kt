@@ -88,6 +88,15 @@ class UndoHost(
     private val trips: TripRepository,
     private val undoLabel: String,
 ) {
+    /** Offers [action] for a moment after something was done; [passed] runs when it was not taken. */
+    fun offer(message: String, label: String = undoLabel, passed: suspend () -> Unit = {}, action: suspend () -> Unit) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val taken = snackbar.showSnackbar(message, actionLabel = label, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed
+            if (taken) action() else passed()
+        }
+    }
+
     fun show(message: String, undo: Undo? = null) {
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()

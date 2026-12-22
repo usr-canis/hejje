@@ -47,6 +47,9 @@ object HejjeIcons {
         moveTo(4f, 9f); verticalLineTo(4f); horizontalLineTo(9f); moveTo(15f, 4f); horizontalLineTo(20f); verticalLineTo(9f)
         moveTo(20f, 15f); verticalLineTo(20f); horizontalLineTo(15f); moveTo(9f, 20f); horizontalLineTo(4f); verticalLineTo(15f)
     }
+    val Recentre = icon("Recentre", { circle(12f, 12f, 1.5f) }) {
+        circle(12f, 12f, 6f); moveTo(12f, 3f); verticalLineTo(6f); moveTo(12f, 18f); verticalLineTo(21f); moveTo(3f, 12f); horizontalLineTo(6f); moveTo(18f, 12f); horizontalLineTo(21f)
+    }
     val Shrink = icon("Shrink") {
         moveTo(9f, 4f); verticalLineTo(9f); horizontalLineTo(4f); moveTo(20f, 9f); horizontalLineTo(15f); verticalLineTo(4f)
         moveTo(15f, 20f); verticalLineTo(15f); horizontalLineTo(20f); moveTo(4f, 15f); horizontalLineTo(9f); verticalLineTo(20f)

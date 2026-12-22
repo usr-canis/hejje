@@ -1,33 +1,15 @@
 package com.canis.hejje.ui.detail
 
-import com.canis.hejje.ui.components.label
-import com.canis.hejje.ui.components.tripLabel
-import com.canis.hejje.ui.components.VehicleChooser
-import com.canis.hejje.ui.components.VehicleLabel
-import com.canis.hejje.ui.components.PullSheet
-import com.canis.hejje.ui.components.rememberPullSheet
-import com.canis.hejje.data.PlaceRepository
-import com.canis.hejje.domain.Places
-import com.canis.hejje.ui.share.TripReport
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.HorizontalDivider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -40,20 +22,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,70 +64,86 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
+import com.canis.hejje.auto.FollowAlong
+import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.HardEvent
+import com.canis.hejje.domain.HardEvents
 import com.canis.hejje.domain.Insights
+import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.RouteShape
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TripStats
+import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
 import com.canis.hejje.ui.components.HejjeIcons
-import com.canis.hejje.auto.FollowAlong
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.SeriesChart
-import com.canis.hejje.ui.ObdFormat
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.canis.hejje.ui.components.SpeedChart
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.VehicleChooser
+import com.canis.hejje.ui.components.VehicleLabel
 import com.canis.hejje.ui.components.countUp
+import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.components.rememberPullSheet
+import com.canis.hejje.ui.components.tripLabel
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapButton
+import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEdge
 import com.canis.hejje.ui.map.MapLook
 import com.canis.hejje.ui.map.MapSizeButton
 import com.canis.hejje.ui.map.OverlayButton
+import com.canis.hejje.ui.map.RecentreButton
+import com.canis.hejje.ui.map.RouteSketch
 import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.map.WaySwitch
 import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.share.ShareCard
+import com.canis.hejje.ui.share.TripReport
 import com.canis.hejje.ui.theme.LocalPalette
-import com.canis.hejje.domain.HardEvent
-import com.canis.hejje.domain.HardEvents
 import com.canis.hejje.ui.trips.tripTitle
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class EditMode { TRIM, SPLIT }
 
@@ -277,6 +280,7 @@ fun TripDetailScreen(
     var look by remember { mutableStateOf(MapLook()) }
     BackHandler(full) { sheet.go(PullSheet.Stop.MIDDLE) }
     StatusIcons(if (sky.scene != null) look.topDark else null)
+    val centre = remember { MapCentre() }
     // Showing a moment shows it the way it was then.
     fun showWayAt(time: Long) { sky.scene?.takeIf { it.ways != null }?.let { way = it.wayOf(time) } }
     val highlightIndex = if (edit != null) editPoint else selected
@@ -305,6 +309,7 @@ fun TripDetailScreen(
                 // The map is heavy to create, so it waits until the screen has finished sliding in
                 // (no stutter during the transition), then fades in and draws the route.
                 var mapReady by rememberSaveable { mutableStateOf(false) }
+                var mapDrawn by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     if (!mapReady) {
                         delay(MAP_AFTER_TRANSITION_MS)
@@ -319,15 +324,21 @@ fun TripDetailScreen(
                     TripMap(
                         routes = state.routes, modifier = Modifier.fillMaxSize(),
                         bySpeed = bySpeed, byFuel = byFuel, markers = state.markers, highlight = highlight, dashed = state.startGapLine,
-                        animate = true, description = stringResource(R.string.detail_map_description, title), focus = focus,
-                        light = sky.scene, way = way, frame = frame, onLook = { look = it },
+                        description = stringResource(R.string.detail_map_description, title), focus = focus,
+                        light = sky.scene, way = way, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
                     )
                 }
+                // The route itself is there from the first moment; the map comes in behind it.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !mapDrawn, enter = androidx.compose.animation.EnterTransition.None,
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(260, delayMillis = 120)),
+                ) { RouteSketch(state.routes, state.markers, frame, Modifier.fillMaxSize()) }
             }
             // These ride on the sheet's edge.
             Box(Modifier.fillMaxSize().offset { IntOffset(0, (sheet.top - height).roundToInt()) }) {
                 // The route's colour: speed, then fuel economy (trips with OBD fuel figures), then plain;
                 // a small legend beside the chip shows the colour scale.
+                RecentreButton(centre, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + MapButton + 8.dp + frame.bottom))
                 MapSizeButton(full, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + frame.bottom)) {
                     haptics.tick()
                     scope.launch {

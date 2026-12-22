@@ -196,6 +196,15 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /** Looks the typed text up on the map (only the text and the area of the drives are sent). */
+    /** "Turn on" beside the map search that needs it: looks up place names from now on, and searches. */
+    fun allowLookup() {
+        viewModelScope.launch {
+            container.settings.update { it.copy(placeLookup = true) }
+            container.settings.data.first { it.placeLookup }
+            searchMap()
+        }
+    }
+
     fun searchMap() {
         val text = query.value.trim()
         if (text.length < 2) return

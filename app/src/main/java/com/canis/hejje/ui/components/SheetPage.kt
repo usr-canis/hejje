@@ -53,14 +53,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.ui.map.MapButton
+import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEdge
 import com.canis.hejje.ui.map.MapFrame
 import com.canis.hejje.ui.map.MapSizeButton
 import com.canis.hejje.ui.map.OverlayButton
+import com.canis.hejje.ui.map.RecentreButton
 import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.theme.LocalPalette
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * A page as a sheet over its map, as on the trip page: it rests up, in the middle, or down with only
@@ -72,6 +74,7 @@ fun SheetPage(
     sheet: PullSheet,
     list: LazyListState,
     onBack: () -> Unit,
+    centre: MapCentre,
     map: @Composable BoxScope.(MapFrame) -> Unit,
     middle: @Composable () -> Unit = {},
     end: @Composable () -> Unit = {},
@@ -102,6 +105,7 @@ fun SheetPage(
         }
         Box(Modifier.fillMaxSize().offset { IntOffset(0, (-(height - sheet.top) / 2).roundToInt()) }) { map(frame) }
         Box(Modifier.fillMaxSize().offset { IntOffset(0, (sheet.top - height).roundToInt()) }) {
+            RecentreButton(centre, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + MapButton + 8.dp))
             MapSizeButton(full, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge)) {
                 haptics.tick()
                 scope.launch {

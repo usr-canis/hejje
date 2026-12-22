@@ -139,4 +139,35 @@ class StretchesTest {
         assertEquals(2_500.0, part.distanceM, 150.0)
         assertTrue("parked ${part.stoppedMs}", part.stoppedMs >= 19 * 60_000L)
     }
+
+    /** A fast road: points 10 m apart at 30 m/s, so three share each whole second. */
+    private fun fast() = Route(
+        DoubleArray(100) { north(it * 10.0) }, DoubleArray(100) { lon0 }, IntArray(100) { it / 3 }, FloatArray(100) { 30f },
+    )
+
+    @Test fun anEndDraggedOnAFastRoad_staysWhereItIsPut() {
+        val s = northbound(1).segments.single()
+        val track = TripTrack(1, listOf(Segment(DriveSim.T0, DriveSim.T0 + 40_000, s.data.copy(route = fast()))))
+        for (m in listOf(303.0, 311.0, 318.0, 327.0)) {
+            val at = Stretches.timeAlong(track, north(m), lon0, DriveSim.T0 + 10_000)!!
+            val pass = Stretches.slice(track, at, DriveSim.T0 + 30_000)!!
+            assertEquals("$m m", 0.0, Geo.distance(north(m), lon0, pass.lat[0], pass.lon[0]), 0.5)
+        }
+    }
+
+    @Test fun theLineBeginsAndEndsAtThePointsPicked() {
+        val p = Stretches.find(north(300.0), lon0, north(1_300.0), lon0, listOf(northbound(1))).single()
+        assertEquals(0.0, Geo.distance(north(300.0), lon0, p.lat.first(), p.lon.first()), 1.0)
+        assertEquals(0.0, Geo.distance(north(1_300.0), lon0, p.lat.last(), p.lon.last()), 1.0)
+    }
+
+    @Test fun aLongStretch_countsDrivesThatMissItsEndsByMore() {
+        assertEquals(40.0, Stretches.reach(north(0.0), lon0, north(500.0), lon0), 0.1)
+        assertEquals(50.0, Stretches.reach(north(0.0), lon0, north(1_000.0), lon0), 0.5)
+        assertEquals(120.0, Stretches.reach(north(0.0), lon0, north(9_000.0), lon0), 0.1)
+        // Picked 70 m beside the road: near enough to 2 km of it, too far for 600 m.
+        val beside = lon0 + 70 / (111_320.0 * kotlin.math.cos(Math.toRadians(lat0)))
+        assertEquals(1, Stretches.find(north(100.0), beside, north(2_050.0), beside, listOf(northbound(1))).size)
+        assertEquals(0, Stretches.find(north(100.0), beside, north(700.0), beside, listOf(northbound(1))).size)
+    }
 }

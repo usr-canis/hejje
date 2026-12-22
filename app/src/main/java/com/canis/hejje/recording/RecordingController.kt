@@ -93,6 +93,12 @@ class RecordingController(
         get() = prefs.getBoolean(KEY_PASSENGER, false)
         set(value) = prefs.edit(commit = true) { putBoolean(KEY_PASSENGER, value) }
 
+    /** The drive being recorded goes on with the trip saved just before it, whatever the settings say about joining. */
+    private var joins: Boolean
+        get() = prefs.getBoolean(KEY_JOINS, false)
+        set(value) = prefs.edit(commit = true) { putBoolean(KEY_JOINS, value) }
+    private var continuing = false
+
     /** The vehicle the next started drive gets (from the device that started it, or a restart). */
     private var pendingVehicle: Long? = null
     private var pendingPassenger = false
@@ -267,6 +273,21 @@ class RecordingController(
         return _live.value != null
     }
 
+    /**
+     * Goes on with the drive that was stopped a moment ago: same vehicle, same driver, and what is
+     * recorded now is added to the trip that was just saved.
+     */
+    fun continueDrive() = onMain {
+        if (machine.state.recording) return@onMain
+        pendingVehicle = currentVehicle
+        pendingPassenger = currentPassenger
+        continuing = true
+        apply(machine.onManualStart(now()))
+        pendingVehicle = null
+        pendingPassenger = false
+        continuing = false
+    }
+
     fun manualStop() = onMain {
         if (!machine.state.recording && _watch.value != null) {
             endWatch()
@@ -305,6 +326,7 @@ class RecordingController(
             ?: if (e.manual) Vehicle.UNSET_ID else active.firstOrNull { it.id == s.lastVehicleId }?.id ?: active.firstOrNull()?.id ?: Vehicle.FIRST_ID
         currentVehicle = vehicleId
         currentPassenger = pendingVehicle != null && pendingPassenger
+        joins = continuing
         notifier.cancelStartRefused()
         endWatch()
         still = newStill(vehicleId, e.at)
@@ -385,6 +407,7 @@ class RecordingController(
         val id = session ?: return
         val vehicleId = currentVehicle
         val passenger = currentPassenger
+        val join = joins
         session = null
         _live.value = null
         still = null
@@ -397,7 +420,7 @@ class RecordingController(
             try {
                 flushLock.withLock { buffer.flush() }
                 runCatching { beforeFinalize?.invoke(id) }
-                if (discard) finalizer.discard(id) else finalizer.finalize(id, startedAt, max(endAt, startedAt + 1), vehicleId, passenger)
+                if (discard) finalizer.discard(id) else finalizer.finalize(id, startedAt, max(endAt, startedAt + 1), vehicleId, passenger, join)
             } catch (ex: Exception) {
                 reportProblem(app.getString(R.string.problem_save_failed, ex.message ?: ex.javaClass.simpleName))
             } finally {
@@ -641,6 +664,7 @@ class RecordingController(
         private const val KEY_SESSION = "session"
         private const val KEY_VEHICLE = "vehicleId"
         private const val KEY_PASSENGER = "passenger"
+        private const val KEY_JOINS = "joins"
         private const val DEFAULT_STILL_MIN = 15
         private const val KEY_REFUSED = "refusedDevice"
         private const val KEY_REFUSED_AT = "refusedAt"

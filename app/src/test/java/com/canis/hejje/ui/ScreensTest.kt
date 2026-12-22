@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -532,6 +533,34 @@ class ScreensTest {
 
     @Test @Config(qualifiers = "+night") fun dashboard_whileRecording_dark() = liveCluster("dashboard-live-dark")
 
+    @Test fun stoppingByMistake_isTakenBackWithOneTap() {
+        awaitTrips()
+        rule.onNodeWithText("Start drive").performClick()
+        rule.waitUntil(5_000) { app.container.controller.live.value != null }
+        await("Stop drive")
+        rule.onNodeWithText("Stop drive").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty() }
+        shot("drive-stopped")
+        assertEquals(null, app.container.controller.live.value)
+        rule.onNodeWithText("Continue").performClick()
+        rule.waitUntil(5_000) { app.container.controller.live.value != null }
+        rule.runOnUiThread { app.container.controller.manualStop() }
+    }
+
+    @Test fun theDate_opensTheMonths_andOneGoesThere() {
+        awaitTrips()
+        rule.onNodeWithText(newestDay()).performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Go to a month").fetchSemanticsNodes().isNotEmpty() }
+        val newest = runBlocking { app.container.trips.all().minOf { it.startTime } }
+        val name = java.time.Instant.ofEpochMilli(newest).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", java.util.Locale.getDefault()))
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.onNodeWithText(name).performClick()
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitForIdle()
+        shot("trips-month")
+        rule.onAllNodesWithText("Start drive").assertCountEquals(0)
+    }
+
     /** The Trips card grows into the live cluster, and its trip odometer counts the drive straight away. */
     private fun liveCluster(name: String) {
         awaitTrips()
@@ -797,5 +826,7 @@ class OnboardingTest {
         await("This week")
         rule.waitUntil(10_000) { rule.onAllNodesWithText("No trips yet", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("trips-empty")
+        rule.onNodeWithText("Set up your vehicle").performClick()
+        await("Garage")
     }
 }

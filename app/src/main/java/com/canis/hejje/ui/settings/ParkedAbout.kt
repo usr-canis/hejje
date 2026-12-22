@@ -68,6 +68,7 @@ fun ParkedScreen(onBack: () -> Unit) {
     val lon = s.parkedLon
     val noMaps = stringResource(R.string.parked_no_maps)
     val label = stringResource(R.string.parked_title)
+    val forgotten = stringResource(R.string.parked_forgotten)
     val near = stringResource(R.string.parked_near_place)
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -107,7 +108,13 @@ fun ParkedScreen(onBack: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = LocalPalette.current.accent, contentColor = LocalPalette.current.onAccent),
             ) { Text(stringResource(R.string.parked_navigate), style = MaterialTheme.typography.labelLarge) }
             TextButton(
-                onClick = { scope.launch { container.settings.update { it.copy(parkedLat = null, parkedLon = null, parkedAt = 0) } }; onBack() },
+                onClick = {
+                    val at = s.parkedAt
+                    container.scope.launch { container.settings.update { it.copy(parkedLat = null, parkedLon = null, parkedAt = 0) } }
+                    // A drive that ended meanwhile has its own spot.
+                    undo.offer(forgotten) { container.settings.update { if (it.parkedLat == null) it.copy(parkedLat = lat, parkedLon = lon, parkedAt = at) else it } }
+                    onBack()
+                },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             ) { Text(stringResource(R.string.parked_forget), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }

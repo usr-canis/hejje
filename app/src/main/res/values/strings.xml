@@ -115,6 +115,9 @@
 
     <!-- Trips -->
     <string name="trips_empty">No trips yet. Connect to your car’s Bluetooth and drive, and your first trip will appear here.</string>
+    <string name="drive_stopped">Drive stopped</string>
+    <string name="drive_continue">Continue</string>
+    <string name="trips_months">Go to a month</string>
     <string name="trips_no_match">No trips match this filter.</string>
     <string name="trips_search_hint">Places, notes, tags, dates</string>
     <string name="search_map_row">Find “%1$s” on the map</string>
@@ -140,7 +143,8 @@
     <string name="search_on_map">On the map</string>
     <string name="search_map_looking">Looking for “%1$s”…</string>
     <string name="search_map_nothing">Nothing called “%1$s” near your drives.</string>
-    <string name="search_map_off">Turn on Look up place names in Settings to search the map.</string>
+    <string name="search_map_off">Searching the map needs Look up place names, which is off. It sends what you type to OpenStreetMap.</string>
+    <string name="search_map_turn_on">Turn on and search</string>
     <string name="search_map_offline">Couldn’t reach the map. Check the internet connection.</string>
     <string name="search_other_places">Other places with this name</string>
     <string name="trips_need_location">Location permission is needed to record a drive.</string>
@@ -236,6 +240,7 @@
     <string name="parked_since">Parked %1$s</string>
     <string name="parked_navigate">Navigate back</string>
     <string name="parked_forget">Forget this location</string>
+    <string name="parked_forgotten">Parked location forgotten</string>
     <string name="parked_empty">The parked location appears here after your next drive ends.</string>
     <string name="parked_no_maps">No maps app is installed.</string>
     <string name="parked_map_description">Map showing where the car is parked</string>
@@ -513,6 +518,7 @@
     <string name="settings_map_weather_summary">Rain, cloud and mist as they were. Sends the date and rough area (about 10 km) to Open-Meteo</string>
     <string name="map_full">Full screen map</string>
     <string name="map_shrink">Shrink map</string>
+    <string name="map_recentre">Recentre map</string>
     <string name="sheet_more">Show more of the trip</string>
     <string name="sheet_more_segment">Show more of the segment</string>
     <string name="sheet_less">Show more of the map</string>
@@ -1007,6 +1013,7 @@
     <string name="vehicle_bt_link">Tap to link, for reliable starts</string>
     <string name="vehicle_bt_shared">Also on %1$s</string>
     <string name="vehicle_bt_remove">Remove %1$s</string>
+    <string name="vehicle_bt_removed">%1$s removed</string>
     <string name="vehicle_start_end">Start and end</string>
     <string name="vehicle_start_bt">Start when Bluetooth connects</string>
     <string name="vehicle_start_bt_off">Turned off for all vehicles in Settings › Recording</string>
