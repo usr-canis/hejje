@@ -5,18 +5,23 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -39,14 +45,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.DriveLight
+import com.canis.hejje.domain.Formatter
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.rememberHaptics
@@ -56,6 +72,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Height of the round buttons on a map, and the space between them and the map's edges. */
@@ -123,22 +140,64 @@ internal fun StatusIcons(dark: Boolean?) {
     androidx.compose.runtime.SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark }
 }
 
-/** Chooses which way over a road driven twice the map shows. */
+/** What a part of a drive is called: "Night 1 · 01:00–06:19". */
 @Composable
-internal fun WaySwitch(way: Int, onWay: (Int) -> Unit) {
+private fun partName(parts: List<DriveLight.Part>, part: Int, f: Formatter): String {
+    val p = parts.getOrNull(part - 1) ?: return stringResource(R.string.part_whole)
+    return stringResource(if (p.day) R.string.part_day else R.string.part_night, p.number, f.time(p.from), f.time(p.to))
+}
+
+/**
+ * Steps through the days and nights of a drive: 0 is the whole drive, then each part in turn. One can
+ * tap anywhere on it or slide along it.
+ */
+@Composable
+internal fun PartSlider(parts: List<DriveLight.Part>, part: Int, f: Formatter, modifier: Modifier = Modifier, onPart: (Int) -> Unit) {
     val palette = LocalPalette.current
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f), shadowElevation = 1.dp) {
-        Row(Modifier.height(MapButton).padding(4.dp).selectableGroup()) {
-            listOf(R.string.way_earlier, R.string.way_later).forEachIndexed { i, name ->
-                Box(
-                    Modifier.height(MapButton - 8.dp).clip(CircleShape)
-                        .background(if (i == way) palette.accentText.takeIf { !palette.isDark } ?: palette.accent else Color.Transparent)
-                        .selectable(i == way, role = Role.Tab) { onWay(i) }.padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        stringResource(name), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
-                        color = if (i != way) MaterialTheme.colorScheme.onSurface else if (palette.isDark) Color(0xFF1C1B1A) else Color.White,
+    val scheme = MaterialTheme.colorScheme
+    val now by rememberUpdatedState(part)
+    val pick by rememberUpdatedState(onPart)
+    val day = if (palette.isDark) Color(0xFFD9AE55) else Color(0xFFE0AC3F)
+    val night = if (palette.isDark) Color(0xFF7D82C4) else Color(0xFF4A4E86)
+    val name = partName(parts, part, f)
+    val what = stringResource(R.string.part_slider)
+    Surface(modifier.fillMaxWidth().height(MapButton), shape = CircleShape, color = scheme.surfaceContainerLow.copy(alpha = 0.94f), shadowElevation = 1.dp) {
+        Column(
+            Modifier.fillMaxSize()
+                .semantics(mergeDescendants = true) {
+                    contentDescription = what
+                    stateDescription = name
+                    progressBarRangeInfo = ProgressBarRangeInfo(part.toFloat(), 0f..parts.size.toFloat(), parts.size - 1)
+                    setProgress { v -> v.roundToInt().coerceIn(0, parts.size).let { it != now && run { pick(it); true } } }
+                }
+                .pointerInput(parts) {
+                    val edge = 16.dp.toPx()
+                    fun at(x: Float) = ((x - edge) / (size.width - 2 * edge) * (parts.size + 1)).toInt().coerceIn(0, parts.size)
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        if (at(down.position.x) != now) pick(at(down.position.x))
+                        drag(down.id) { it.consume(); if (at(it.position.x) != now) pick(at(it.position.x)) }
+                    }
+                }
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                name, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, color = scheme.onSurface,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+            Row(Modifier.fillMaxWidth().height(12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                for (i in 0..parts.size) {
+                    val on = i == part
+                    val fill = when {
+                        i == 0 -> Brush.horizontalGradient(0f to night, 0.5f to night, 0.5f to day, 1f to day)
+                        parts[i - 1].day -> SolidColor(day)
+                        else -> SolidColor(night)
+                    }
+                    Box(
+                        if (on) Modifier.weight(1f).height(12.dp).border(1.5.dp, scheme.onSurface, CircleShape).padding(3.dp).clip(CircleShape).background(fill)
+                        else Modifier.weight(1f).height(5.dp).clip(CircleShape).background(fill),
                     )
                 }
             }

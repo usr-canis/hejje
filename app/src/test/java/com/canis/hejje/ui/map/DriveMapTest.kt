@@ -39,37 +39,34 @@ class DriveMapTest {
 
     private fun scene(routes: List<MapRoute>) = DriveLight.scene(routes.map { r -> List(r.size) { DriveLight.At(r.lat[it], r.lon[it], r.time!![it]) } })!!
 
-    @Test fun sharedRoadShowsOneWay_theRestOfTheOtherIsFaint() {
-        // Out on the road; back on it only from km 20, after a parallel road 3 km east.
-        val routes = listOf(leg(0.0, 40.0, at(5), at(6)), leg(40.0, 20.0, at(8), at(8, 30), 3.0), leg(20.0, 0.0, at(8, 31), at(9)))
+    @Test fun theLineIsCut_atSunriseAndSunset_withTheFirstPassOnTop() {
+        val routes = listOf(leg(0.0, 40.0, at(5), at(7)), leg(40.0, 0.0, at(8), at(9)))
         val s = scene(routes)
-        assertNotNull(s.ways)
-        val parts = litRoutes(routes, s)
-        fun shownAt(km: Double, aside: Double, way: Int) = parts.filter { p ->
-            (0 until p.size).any { Geo.distance(p.lat[it], p.lon[it], 13.0 + km / 110.54, 77.6 + aside / 108.4) < 150 }
-        }.map { it.strength(way) }.sortedDescending()
-        assertEquals("only the way chosen on the shared road", listOf(1f, 0f), shownAt(10.0, 0.0, 0))
-        assertEquals(listOf(1f, 0f), shownAt(10.0, 0.0, 1))
-        assertEquals("the other way's own road stays, faint", listOf(0.4f), shownAt(30.0, 3.0, 0))
-        assertEquals(listOf(1f), shownAt(30.0, 3.0, 1))
-        // Cut into parts without gaps or loss.
-        assertEquals(routes.sumOf { it.length() }, parts.sumOf { it.length() }, 1.0)
-        assertTrue(parts.filter { it.way == 0 }.all { it.dark!!.all { d -> d } })
-        assertFalse(parts.last().dark!!.any { it })
+        val lines = litRoutes(routes, s)
+        assertEquals("drawn last, so on top", listOf(2, 2, 1), lines.map { it.part })
+        // Cut without gaps or loss.
+        assertEquals(routes.sumOf { it.length() }, lines.sumOf { it.length() }, 1.0)
+        assertTrue(lines.last().dark!!.first()); assertFalse(lines.first().dark!!.any { it })
+        assertEquals(lines[2].lat.last(), lines[1].lat.first(), 0.0)
+        // One light all along: one line, as recorded.
+        val day = listOf(leg(0.0, 40.0, at(9), at(10)))
+        assertEquals(listOf(0), litRoutes(day, scene(day)).map { it.part })
     }
 
     private fun MapRoute.length() = (1 until size).sumOf { Geo.distance(lat[it - 1], lon[it - 1], lat[it], lon[it]) }
 
     @Test fun aDrivesMap_hasItsSeason_andFetchesNoHillsWhileItOpens() {
         val land = com.canis.hejje.domain.Season.of(12.9, at(9))
-        val night = MapStyle.Night(7.4, listOf(emptyList()))
+        val night = MapStyle.Night(7.4, emptyList())
         val style = Json.parseToJsonElement(MapStyle.json(false, night = night, land = land)).jsonObject
         val layers = style["layers"]!!.jsonArray.map { it.jsonObject }
         val ids = layers.map { it["id"]!!.jsonPrimitive.content }
         assertEquals(ids.size, ids.toSet().size)
-        assertTrue(ids.containsAll(MapStyle.SHADOWS.map { it.first } + listOf("town", "farmland", "wood")))
+        assertTrue(ids.containsAll(MapStyle.SHADOWS.map { it.first }))
+        // Colour alone: nothing drawn by hand on the street map, which ends in straight lines.
+        assertTrue(ids.none { it in listOf("town", "landcover", "farmland", "wood", "park") })
         // The hills lie under the water, the roads and the light, and are off until the drive is drawn.
-        assertTrue(ids.indexOf(MapStyle.HILLS) in ids.indexOf("wood")..ids.indexOf("water"))
+        assertTrue(ids.indexOf(MapStyle.HILLS) in ids.indexOf("background")..ids.indexOf("water"))
         assertEquals("none", layers[ids.indexOf(MapStyle.HILLS)]["layout"]!!.jsonObject["visibility"]!!.jsonPrimitive.content)
         assertEquals("#%06X".format(land.ground), layers[0]["paint"]!!.jsonObject["background-color"]!!.jsonPrimitive.content)
         // Other maps stay plain and never ask for heights.
@@ -79,14 +76,14 @@ class DriveMapTest {
 
     @Test fun inDarkMode_theDayIsDimmed_andTheNightStaysAsItWas() {
         val s = scene(listOf(leg(0.0, 40.0, at(4), at(5)), leg(60.0, 150.0, at(10), at(12))))
-        val f = s.fields[0]
+        val f = s.field(0)
         val dim = f.dimmed()
         fun alpha(c: Int) = c ushr 24
         assertTrue(f.argb.any { alpha(it) < 60 } && f.argb.any { alpha(it) > 140 }) // both day and night on it
         assertTrue(dim.all { alpha(it) >= 130 })
         assertTrue(f.argb.indices.filter { alpha(f.argb[it]) >= 134 }.all { dim[it] == f.argb[it] })
         // Names are light by day too, and so is the route's outline dark.
-        val night = MapStyle.Night(7.4, s.fields.map { it.night })
+        val night = MapStyle.Night(7.4, s.field(0).night, true)
         assertFalse("#4D4843" in MapStyle.json(true, night = night))
         assertTrue("#4D4843" in MapStyle.json(false, night = night))
         val day = MapRoute(doubleArrayOf(12.9, 13.0), doubleArrayOf(77.6, 77.6), FloatArray(2), dark = booleanArrayOf(false, false))
@@ -96,16 +93,18 @@ class DriveMapTest {
 
     @Test fun nightStyle_isValid_andHidesNothingWithoutNight() {
         val s = scene(listOf(leg(0.0, 40.0, at(5), at(6)), leg(40.0, 0.0, at(8), at(9))))
-        val layers = Json.parseToJsonElement(MapStyle.json(false, night = MapStyle.Night(7.4, s.fields.map { it.night }))).jsonObject["layers"]!!.jsonArray.map { it.jsonObject }
+        val layers = Json.parseToJsonElement(MapStyle.json(false, night = MapStyle.Night(7.4, s.field(0).night, true))).jsonObject["layers"]!!.jsonArray.map { it.jsonObject }
         val ids = layers.map { it["id"]!!.jsonPrimitive.content }
         assertEquals(ids.size, ids.toSet().size)
         assertTrue(MapStyle.LIGHT_TOP in ids)
-        // Street lights only on the way that was dark; names on both.
-        assertTrue("road-lit-0" in ids && "road-lit-1" !in ids)
-        assertTrue("place-city-0" in ids && "place-city-1" in ids)
+        // Street lights for the whole drive and its nights, none by day; names for all three.
+        assertEquals(listOf(true, false, true), (0..2).map { "road-lit-$it" in ids })
+        assertTrue((0..2).all { "place-city-$it" in ids })
+        // A drive in one light needs no others.
+        assertFalse("place-city-1" in MapStyle.json(false, night = MapStyle.Night(7.4, s.field(0).night)))
         // Zoom stops rise for any size of trip, or the map engine refuses the style.
         for (from in listOf(0.0, 3.2, 5.9, 8.8, 9.5, 11.0, 13.0, 15.0)) {
-            val text = MapStyle.json(false, night = MapStyle.Night(from, s.fields.map { it.night }))
+            val text = MapStyle.json(false, night = MapStyle.Night(from, s.field(0).night, true))
             Regex("""\["interpolate",\["linear"],\["zoom"],([-0-9.,E]+)]""").findAll(text).forEach { m ->
                 val zooms = m.groupValues[1].split(",").filterIndexed { i, _ -> i % 2 == 0 }.map { it.toDouble() }
                 assertTrue("$from: $zooms", zooms.zipWithNext().all { (a, b) -> b > a })

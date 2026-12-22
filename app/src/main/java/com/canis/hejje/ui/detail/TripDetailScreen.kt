@@ -125,11 +125,11 @@ import com.canis.hejje.ui.map.MapEdge
 import com.canis.hejje.ui.map.MapLook
 import com.canis.hejje.ui.map.MapSizeButton
 import com.canis.hejje.ui.map.OverlayButton
+import com.canis.hejje.ui.map.PartSlider
 import com.canis.hejje.ui.map.RecentreButton
 import com.canis.hejje.ui.map.RouteSketch
 import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
-import com.canis.hejje.ui.map.WaySwitch
 import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.share.ShareCard
@@ -157,6 +157,8 @@ fun TripDetailScreen(
     onBack: () -> Unit,
     onSegment: () -> Unit = {},
     onReplay: () -> Unit = {},
+    onSimilar: () -> Unit = {},
+    onSaved: (Long) -> Unit = {},
 ) {
     val vm = hejjeViewModel(key = "trip-$tripId") { TripDetailViewModel(it, tripId) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -271,18 +273,19 @@ fun TripDetailScreen(
     // Naming a parked stop from the timeline.
     var naming by remember { mutableStateOf<TimelineEntry.Point?>(null) }
     var spot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    // The map can fill the screen; it shows the drive's own light, one way at a time on a road driven twice.
+    // The map can fill the screen; it shows the drive's own light, the whole of it or one day or night at a time.
+    val usual by vm.usual.collectAsStateWithLifecycle()
     val sky by vm.sky.collectAsStateWithLifecycle()
     val sheet = rememberPullSheet()
     val list = rememberLazyListState()
     val full = sheet.rest == PullSheet.Stop.DOWN
-    var way by rememberSaveable { mutableIntStateOf(0) }
+    var part by rememberSaveable { mutableIntStateOf(0) }
     var look by remember { mutableStateOf(MapLook()) }
     BackHandler(full) { sheet.go(PullSheet.Stop.MIDDLE) }
     StatusIcons(if (sky.scene != null) look.topDark else null)
     val centre = remember { MapCentre() }
-    // Showing a moment shows it the way it was then.
-    fun showWayAt(time: Long) { sky.scene?.takeIf { it.ways != null }?.let { way = it.wayOf(time) } }
+    // Showing a place shows it in the light it had then.
+    fun showPartAt(time: Long) { sky.scene?.let { part = it.partAt(time) } }
     val highlightIndex = if (edit != null) editPoint else selected
     val highlight = spot ?: state.chart.takeIf { highlightIndex in 0 until it.size }?.let { it.lat[highlightIndex] to it.lon[highlightIndex] }
 
@@ -325,7 +328,7 @@ fun TripDetailScreen(
                         routes = state.routes, modifier = Modifier.fillMaxSize(),
                         bySpeed = bySpeed, byFuel = byFuel, markers = state.markers, highlight = highlight, dashed = state.startGapLine,
                         description = stringResource(R.string.detail_map_description, title), focus = focus,
-                        light = sky.scene, ground = sky.ground, way = way, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
+                        light = sky.scene, ground = sky.ground, part = part, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
                     )
                 }
                 // The route itself is there from the first moment; the map comes in behind it.
@@ -522,7 +525,7 @@ fun TripDetailScreen(
                 val stats = state.stats
                 if (stats != null) {
                     val chart = state.chart
-                    val pick: (Int) -> Unit = { if (it != selected) haptics.tick(); selected = it; spot = null; picked = null; chart.times.getOrNull(it)?.let(::showWayAt) }
+                    val pick: (Int) -> Unit = { if (it != selected) haptics.tick(); selected = it; spot = null; picked = null; if (part != 0) chart.times.getOrNull(it)?.let(::showPartAt) }
                     item(key = "timeline") {
                         TimeSection(stats, f) {
                             if (state.timeline.size > 2) {
@@ -535,11 +538,16 @@ fun TripDetailScreen(
                                     onName = { naming = it }, onRemind = { haptics.tick(); vm.setRemind(it.id, it.rating < 0) },
                                 ) { points, at, time ->
                                     haptics.tick()
-                                    showWayAt(time)
+                                    showPartAt(time)
                                     focus = points
                                     spot = at
                                 }
                             }
+                        }
+                    }
+                    if (usual.drive != null || usual.segments.isNotEmpty()) {
+                        item(key = "usual") {
+                            UsualSection(usual, f, onSimilar = { haptics.tick(); onSimilar() }, onSaved = { haptics.tick(); onSaved(it) })
                         }
                     }
                     item(key = "speed") {
@@ -628,9 +636,9 @@ fun TripDetailScreen(
         // Floating buttons over the map.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = ScreenPadding, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full) sheet.go(PullSheet.Stop.MIDDLE) else onBack() }
-            // Earlier and Later, only while a road driven both in the dark and in daylight is in view.
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                sky.scene?.ways?.takeIf { look.waysInView }?.let { WaySwitch(way) { haptics.tick(); way = it } }
+            // The days and nights of the drive, only when it had both.
+            Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                sky.scene?.parts?.takeIf { it.isNotEmpty() }?.let { PartSlider(it, part, f) { p -> haptics.tick(); part = p } }
             }
             Row {
                 OverlayButton(HejjeIcons.Share, shareTitle) {

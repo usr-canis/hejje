@@ -524,8 +524,10 @@
     <string name="sheet_more">Show more of the trip</string>
     <string name="sheet_more_segment">Show more of the segment</string>
     <string name="sheet_less">Show more of the map</string>
-    <string name="way_earlier">Earlier</string>
-    <string name="way_later">Later</string>
+    <string name="part_slider">Part of the trip on the map</string>
+    <string name="part_whole">Whole trip</string>
+    <string name="part_day">Day %1$d · %2$s–%3$s</string>
+    <string name="part_night">Night %1$d · %2$s–%3$s</string>
     <string name="sky_sunrise">Sunrise %1$s</string>
     <string name="sky_sunset">Sunset %1$s</string>
     <string name="sky_rain">Rain %1$s to %2$s</string>
@@ -1156,4 +1158,57 @@
     <string name="engine_period_before">Before</string>
     <string name="settings_engine">The engine</string>
     <string name="settings_engine_summary">Rests at the end of trip pages and Insights when the OBD adapter was on</string>
+
+    <!-- Compared to usual -->
+    <string name="usual_title">Compared to usual</string>
+    <string name="usual_title_last">Compared to last time</string>
+    <string name="usual_title_two">Compared to the last two</string>
+    <string name="usual_note">Similar drives start and end within 300 m of this one and share at least 80% of its roads in the same direction, in the same kind of vehicle. Only drives before this one count; drives as a passenger are left out.\n\nUsual is the middle one when they are sorted by time, so one very slow day does not change it. It comes from the latest 20 within 12 months. With five or more that set off within an hour of this one\u2019s time of day, only those are compared.\n\nNormal is where half of the drives fall, from eight drives. Unusual is far outside it.\n\nStanding still is all the time not moving: traffic, signals and stops. Average speed is while moving.</string>
+    <string name="usual_same">About the same as usual</string>
+    <string name="usual_same_last">About the same</string>
+    <string name="usual_longer">%1$s longer than usual</string>
+    <string name="usual_shorter">%1$s shorter than usual</string>
+    <string name="usual_longer_last">%1$s longer</string>
+    <string name="usual_shorter_last">%1$s shorter</string>
+    <string name="usual_last_was">Last time was %1$s</string>
+    <string name="usual_is">Usually %1$s</string>
+    <string name="usual_more">%1$d%% more than %2$s</string>
+    <string name="usual_less">%1$d%% less than %2$s</string>
+    <plurals name="usual_drives">
+        <item quantity="one">%1$d similar drive</item>
+        <item quantity="other">%1$d similar drives</item>
+    </plurals>
+    <plurals name="usual_drives_around">
+        <item quantity="one">%1$d similar drive around %2$s</item>
+        <item quantity="other">%1$d similar drives around %2$s</item>
+    </plurals>
+    <string name="usual_this">This drive</string>
+    <string name="usual_usual">Usual</string>
+    <string name="usual_total">Total time</string>
+    <string name="usual_standing">Standing still</string>
+    <string name="usual_speed">Average speed</string>
+    <string name="usual_moving">Moving</string>
+    <string name="usual_normal">Normal %1$s to %2$s</string>
+    <string name="usual_faster_than">Faster than %1$d of %2$d</string>
+    <string name="usual_unusual">Unusual: far outside the normal range</string>
+    <string name="usual_split">Where the %1$s came from</string>
+    <string name="usual_split_note">Against the average of %1$s</string>
+    <string name="usual_lately">Lately</string>
+    <string name="usual_trend">The latest 5 took %1$s on average, the 5 before %2$s</string>
+    <string name="usual_all">All similar drives</string>
+    <string name="usual_all_note">Best time to leave, other routes</string>
+    <string name="usual_segments">Saved segments on this drive</string>
+    <string name="usual_segment_last">Last time %1$s</string>
+    <string name="usual_segment_two">Before: %1$s and %2$s</string>
+    <string name="usual_joined">%1$s · %2$s</string>
+    <string name="similar_title">Similar drives</string>
+    <string name="similar_best">Best time to leave</string>
+    <string name="similar_around">Around %1$s</string>
+    <string name="similar_best_note">Usually %1$s, against %2$s around %3$s. From %4$d and %5$d drives.</string>
+    <string name="similar_routes">Other routes</string>
+    <string name="similar_via">Via %1$s</string>
+    <string name="similar_other">Another way</string>
+    <string name="similar_usually">usually %1$s</string>
+    <string name="similar_took">took %1$s</string>
+    <string name="similar_stood">Standing still %1$s</string>
 </resources>

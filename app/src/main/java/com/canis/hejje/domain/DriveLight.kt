@@ -5,7 +5,6 @@ import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -34,11 +33,10 @@ object DriveLight {
     }
 
     /**
-     * A road used twice, once in the dark and once in daylight: everything before [split] is the
-     * first way, everything after it the second.
-     * [spots] are places on that road.
+     * A stretch of the drive in one light: the [number]th day or night of it, from sunrise to sunset or
+     * from sunset to sunrise.
      */
-    class Ways(val split: Long, val spots: List<Pair<Double, Double>>, val km: Double)
+    class Part(val from: Long, val to: Long, val day: Boolean, val number: Int)
 
     class Box(val south: Double, val west: Double, val north: Double, val east: Double)
 
@@ -64,17 +62,29 @@ object DriveLight {
 
     enum class Kind { SUNRISE, SUNSET, RAIN, MIST }
 
-    /** Something the sky did on the way. [way] is the half of the trip it belongs to (0 or 1). */
-    class Moment(val kind: Kind, val lat: Double, val lon: Double, val from: Long, val to: Long, val way: Int)
+    /** Something the sky did on the way. */
+    class Moment(val kind: Kind, val lat: Double, val lon: Double, val from: Long, val to: Long)
 
-    /** Everything the map needs. [fields] holds one picture, or two (first way, second way) when there are [ways]. */
-    class Scene(val samples: List<Sample>, val ways: Ways?, val fields: List<Field>, val moments: List<Moment>, val hasSky: Boolean) {
-        fun wayOf(time: Long): Int = if (ways != null && time >= ways.split) 1 else 0
+    /**
+     * Everything the map needs. A drive through day and night has [parts], numbered from 1; 0 is the
+     * whole drive. A part's light is worked out when it is first asked for ([field], off the main thread).
+     */
+    class Scene(val samples: List<Sample>, val parts: List<Part>, val box: Box, val moments: List<Moment>, val hasSky: Boolean) {
+        private val fields = List(parts.size + 1) { i -> lazy { field(if (i == 0) firstPasses(samples) else of(i), box) } }
 
-        /** The moment nearest to a place on the shown [way], or null when the drive came nowhere near. */
-        fun near(lat: Double, lon: Double, way: Int, withinM: Double): Sample? =
-            samples.filter { wayOf(it.time) == way }.minByOrNull { Geo.distance(lat, lon, it.lat, it.lon) }
-                ?.takeIf { Geo.distance(lat, lon, it.lat, it.lon) <= withinM }
+        fun field(part: Int): Field = fields[part].value
+        fun ready(part: Int): Boolean = fields[part].isInitialized()
+
+        /** The part a moment falls in, or 0 when the drive has none. */
+        fun partAt(time: Long): Int = if (parts.isEmpty()) 0 else parts.indexOfFirst { time <= it.to }.let { if (it < 0) parts.size else it + 1 }
+
+        fun within(part: Int, from: Long, to: Long = from): Boolean = parts.getOrNull(part - 1)?.let { from <= it.to && to >= it.from } ?: true
+
+        private fun of(part: Int) = samples.filter { within(part, it.time) }.ifEmpty { samples }
+
+        /** The moment nearest to a place in the shown [part], or null when the drive came nowhere near. */
+        fun near(lat: Double, lon: Double, part: Int, withinM: Double): Sample? =
+            of(part).minByOrNull { Geo.distance(lat, lon, it.lat, it.lon) }?.takeIf { Geo.distance(lat, lon, it.lat, it.lon) <= withinM }
     }
 
     /** Below this sun height a drive was in the dark. */
@@ -88,18 +98,42 @@ object DriveLight {
     private const val LEVELS = 512
     private const val PARKED_STEP_MS = 5 * 60_000L
 
-    /** Shared road shorter than this, or a smaller part of the trip, is not worth a switch. */
-    private const val MIN_SHARED_M = 2000.0
-    private const val MIN_SHARED_PART = 0.10
+    /** A day or night shorter than this joins its neighbour. */
+    private const val MIN_PART_MS = 30 * 60_000L
 
     fun scene(pieces: List<List<At>>, sky: List<Sky>? = null): Scene? {
         val s = samples(pieces, sky)
         if (s.size < 2) return null
-        val ways = ways(s)
-        val box = box(s)
-        val fields = if (ways == null) listOf(field(firstPasses(s), box)) else listOf(s.filter { it.time < ways.split }, s.filter { it.time >= ways.split }).map { field(it, box) }
-        return Scene(s, ways, fields, moments(s, ways, sky != null), sky != null)
+        return Scene(s, parts(s), box(s), moments(s, sky != null), sky != null).also { it.field(0) }
     }
+
+    /** The drive cut at every sunrise and sunset; empty when it had one light all along. */
+    internal fun parts(s: List<Sample>): List<Part> {
+        class Run(var from: Long, var to: Long, val day: Boolean)
+        val runs = arrayListOf(Run(s[0].time, s[0].time, s[0].sunEl >= HORIZON))
+        for (i in 1 until s.size) {
+            val day = s[i].sunEl >= HORIZON
+            if (day != runs.last().day) {
+                val cut = crossing(s[i - 1], s[i])
+                runs.last().to = cut
+                runs += Run(cut, cut, day)
+            }
+            runs.last().to = s[i].time
+        }
+        while (runs.size > 1) {
+            val k = runs.indices.minBy { runs[it].to - runs[it].from }
+            if (runs[k].to - runs[k].from >= MIN_PART_MS) break
+            if (k > 0) runs[k - 1].to = runs[k].to else runs[1].from = runs[0].from
+            runs.removeAt(k)
+            // Its neighbours on both sides are now one.
+            if (k in 1 until runs.size && runs[k - 1].day == runs[k].day) { runs[k - 1].to = runs[k].to; runs.removeAt(k) }
+        }
+        if (runs.size < 2) return emptyList()
+        return runs.mapIndexed { i, r -> Part(r.from, r.to, r.day, runs.take(i + 1).count { it.day == r.day }) }
+    }
+
+    /** When the sun crossed the horizon between two samples. */
+    private fun crossing(a: Sample, b: Sample): Long = a.time + ((b.time - a.time) * ((HORIZON - a.sunEl) / (b.sunEl - a.sunEl))).toLong()
 
     /** The route at even steps, with the time spent parked filled in, since the light went on changing. */
     fun samples(pieces: List<List<At>>, sky: List<Sky>?): List<Sample> {
@@ -155,52 +189,6 @@ object DriveLight {
         val f = ((time - a.time).toDouble() / (b.time - a.time)).coerceIn(0.0, 1.0)
         // Rain is the sum of the hour before, so the next full hour holds what fell at this time.
         return Sky(time, a.cloud + (b.cloud - a.cloud) * f, b.rain, a.visKm + (b.visKm - a.visKm) * f)
-    }
-
-    /**
-     * Whether the same road was driven both in the dark and in daylight, and where the trip then
-     * splits in two. The split leaves as much of that road as possible with one pass on each side;
-     * where it can, it falls in the longest stop there, otherwise at the farthest point.
-     */
-    fun ways(s: List<Sample>): Ways? {
-        val total = s.last().d
-        if (total < MIN_SHARED_M * 2) return null
-        val step = total / s.size
-        val reach = max(120.0, step * 0.75)
-        val grid = Near(s, reach)
-        // For each point, the farthest later pass in the other light.
-        val from = LongArray(s.size)
-        val to = LongArray(s.size)
-        val twice = BooleanArray(s.size)
-        for (i in s.indices) {
-            var j = -1
-            grid.each(s[i].lat, s[i].lon) { k ->
-                if (k > i && s[k].dark != s[i].dark && abs(s[k].sunEl - s[i].sunEl) >= 8 && s[k].d - s[i].d > reach * 2 && k > j) j = k
-            }
-            if (j < 0) continue
-            twice[i] = true
-            from[i] = s[i].time; to[i] = s[j].time
-        }
-        fun part(i: Int) = if (i == 0) 0.0 else min(s[i].d - s[i - 1].d, step * 2)
-        val covered = DoubleArray(s.size) // shared metres with one pass before and one after sample k
-        for (i in s.indices) if (twice[i]) {
-            val m = part(i)
-            for (k in i + 1 until s.size) { if (s[k].time > to[i]) break; covered[k] += m }
-        }
-        val best = covered.max()
-        if (best < MIN_SHARED_M || 2 * best < total * MIN_SHARED_PART) return null
-        val good = s.indices.filter { covered[it] >= best * 0.97 }
-        // Between two samples far apart in time the car stood still: the middle of the longest such stop.
-        var stop: LongRange? = null
-        var start = good.first()
-        for (k in good) {
-            if (k > start && s[k].d - s[start].d > 1.0) start = k
-            val r = s[start].time..s[k].time
-            if (r.last - r.first > 2 * PARKED_STEP_MS && r.last - r.first > (stop?.let { it.last - it.first } ?: 0)) stop = r
-        }
-        val split = stop?.let { (it.first + it.last) / 2 } ?: good.maxBy { Geo.distance(s[0].lat, s[0].lon, s[it].lat, s[it].lon) }.let { s[it].time }
-        val spots = s.indices.filter { twice[it] && split in (from[it] + 1)..to[it] }.map { s[it].lat to s[it].lon }
-        return Ways(split, spots, best / 1000)
     }
 
     /** Drops later passes over a road already driven, so each place keeps its first light. */
@@ -438,16 +426,15 @@ object DriveLight {
         return c
     }
 
-    private fun moments(s: List<Sample>, ways: Ways?, sky: Boolean): List<Moment> {
+    private fun moments(s: List<Sample>, sky: Boolean): List<Moment> {
         val out = ArrayList<Moment>()
-        fun way(t: Long) = if (ways != null && t >= ways.split) 1 else 0
         for (i in 1 until s.size) {
             val a = s[i - 1]
             val b = s[i]
             if ((a.sunEl < HORIZON) == (b.sunEl < HORIZON) || b.time - a.time > 3_600_000) continue
             val f = (HORIZON - a.sunEl) / (b.sunEl - a.sunEl)
-            val t = a.time + ((b.time - a.time) * f).toLong()
-            out += Moment(if (b.sunEl > a.sunEl) Kind.SUNRISE else Kind.SUNSET, a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f, t, t, way(t))
+            val t = crossing(a, b)
+            out += Moment(if (b.sunEl > a.sunEl) Kind.SUNRISE else Kind.SUNSET, a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f, t, t)
         }
         if (sky) {
             fun spells(kind: Kind, ok: (Sample) -> Boolean) {
@@ -455,7 +442,7 @@ object DriveLight {
                 fun end() {
                     if (run.size > 1 && run.last().time - run.first().time >= 15 * 60_000L) {
                         val m = run[run.size / 2]
-                        out += Moment(kind, m.lat, m.lon, run.first().time, run.last().time, way(m.time))
+                        out += Moment(kind, m.lat, m.lon, run.first().time, run.last().time)
                     }
                     run = ArrayList()
                 }
@@ -466,28 +453,5 @@ object DriveLight {
             spells(Kind.MIST) { it.misty }
         }
         return out.sortedBy { it.from }
-    }
-
-    /** For each point of a route: whether the other half of the trip used the same road (within [reachM]). */
-    fun shared(points: List<List<At>>, split: Long, reachM: Double = 60.0): List<BooleanArray> {
-        val dLat = reachM / 110_540.0
-        val lat0 = points.firstOrNull { it.isNotEmpty() }?.first()?.lat ?: return emptyList()
-        val kx = 111_320.0 * cos(Math.toRadians(lat0)).coerceAtLeast(0.05)
-        val dLon = reachM / kx
-        fun cell(lat: Double, lon: Double) = (Math.floor(lat / dLat).toLong() shl 32) xor (Math.floor(lon / dLon).toLong() and 0xffffffffL)
-        val seen = listOf(HashSet<Long>(), HashSet<Long>())
-        for (p in points) for (i in 1 until p.size) {
-            val a = p[i - 1]
-            val b = p[i]
-            val set = seen[if ((a.time + b.time) / 2 < split) 0 else 1]
-            val n = max(1, (hypot((a.lat - b.lat) * 110_540, (a.lon - b.lon) * kx) / (reachM / 2)).toInt())
-            for (k in 0..n) set += cell(a.lat + (b.lat - a.lat) * k / n, a.lon + (b.lon - a.lon) * k / n)
-        }
-        return points.map { p ->
-            BooleanArray(p.size) { i ->
-                val other = seen[if (p[i].time < split) 1 else 0]
-                (-1..1).any { y -> (-1..1).any { x -> cell(p[i].lat + y * dLat, p[i].lon + x * dLon) in other } }
-            }
-        }
     }
 }

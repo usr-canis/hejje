@@ -61,11 +61,11 @@ import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.DriveSky
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapLook
+import com.canis.hejje.ui.map.PartSlider
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
-import com.canis.hejje.ui.map.WaySwitch
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.trips.tripTitle
 import java.time.LocalDate
@@ -158,11 +158,11 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
     val trip = state.trip
 
     val sky by vm.sky.collectAsStateWithLifecycle()
-    var way by rememberSaveable { mutableIntStateOf(0) }
+    var part by rememberSaveable { mutableIntStateOf(0) }
     var look by remember { mutableStateOf(MapLook()) }
     StatusIcons(if (sky.scene != null) look.topDark else null)
-    // Showing a moment shows it the way it was then.
-    fun showWayAt(time: Long) { sky.scene?.takeIf { it.ways != null }?.let { way = it.wayOf(time) } }
+    // Showing a place shows it in the light it had then.
+    fun showPartAt(time: Long) { sky.scene?.let { part = it.partAt(time) } }
 
     val centre = remember { MapCentre() }
     SheetPage(
@@ -172,11 +172,11 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
                 state.routes, Modifier.fillMaxSize(), bySpeed = state.settings.routeBySpeed, markers = state.markers,
                 highlight = spot ?: state.chart.takeIf { selected in 0 until it.size }?.let { it.lat[selected] to it.lon[selected] },
                 description = stringResource(R.string.section_map_description), focus = focus,
-                light = sky.scene, ground = sky.ground, way = way, frame = frame, onLook = { look = it }, centre = centre,
+                light = sky.scene, ground = sky.ground, part = part, frame = frame, onLook = { look = it }, centre = centre,
             )
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
         },
-        middle = { sky.scene?.ways?.takeIf { look.waysInView }?.let { WaySwitch(way) { haptics.tick(); way = it } } },
+        middle = { sky.scene?.parts?.takeIf { it.isNotEmpty() }?.let { PartSlider(it, part, f) { p -> haptics.tick(); part = p } } },
         head = {
             if (stats == null || trip == null) {
                 if (!state.loading) Text(stringResource(R.string.section_missing), style = MaterialTheme.typography.bodyLarge)
@@ -211,8 +211,8 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
         }
         sectionItems(
             state, vm.timelineNames, f, selected,
-            onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null; state.chart.times.getOrNull(it)?.let(::showWayAt) },
-            onPlace = { points, at, time -> haptics.tick(); showWayAt(time); focus = points; spot = at },
+            onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null; if (part != 0) state.chart.times.getOrNull(it)?.let(::showPartAt) },
+            onPlace = { points, at, time -> haptics.tick(); showPartAt(time); focus = points; spot = at },
         )
     }
 }

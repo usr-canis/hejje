@@ -53,6 +53,7 @@ class AppContainer(val app: Application) {
     /** The weather trips had, once looked up; the phone may clear it. */
     val weatherDir = File(app.cacheDir, "weather")
 
+    val similar = com.canis.hejje.data.SimilarDrives(trips)
     val places = PlaceRepository(db.places(), http, trips, settings, java.io.File(app.filesDir, "via-names.json"))
     val backup = BackupManager(app, db, trips, settings)
     val github by lazy { com.canis.hejje.data.GithubBackup(app, http, backup, notifier = notifier) }

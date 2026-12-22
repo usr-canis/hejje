@@ -88,6 +88,9 @@ class ChartSeries(val speeds: FloatArray, val times: LongArray, val lat: DoubleA
     }
 }
 
+/** What "Compared to usual" shows; nothing when both are empty. */
+class UsualState(val drive: com.canis.hejje.domain.Usual? = null, val segments: List<com.canis.hejje.data.SimilarDrives.OnTheWay> = emptyList())
+
 data class DetailState(
     val loading: Boolean = true,
     val missing: Boolean = false,
@@ -236,6 +239,19 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         .transformLatest { (loaded, hidden, online) ->
             if (loaded != null) emitAll(DriveSky.of(container, loaded.segments, hidden, online.first, online.second, container.weatherDir))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DriveSky())
+
+    /** How the drive compares with the similar ones before it; looked up once the page has settled. */
+    val usual: StateFlow<UsualState> = combine(
+        state.map { it.stats != null }.distinctUntilChanged(), container.trips.trips.map { l -> l.map { listOf(it.trip.id, it.trip.startTime, it.trip.endTime, it.trip.distanceM, it.trip.passenger, it.trip.vehicleId) } }.distinctUntilChanged(),
+        container.db.roadSegments().observe(),
+    ) { ready, _, saved -> if (ready) saved else null }
+        .transformLatest { saved ->
+            if (saved == null) return@transformLatest
+            kotlinx.coroutines.delay(600)
+            val whole = runCatching { container.similar.of(tripId) }.getOrNull()
+            emit(UsualState(whole?.usual))
+            if (whole != null && saved.isNotEmpty()) emit(UsualState(whole.usual, runCatching { container.similar.segments(tripId, saved) }.getOrDefault(emptyList())))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UsualState())
 
     fun setTag(name: String, on: Boolean) = viewModelScope.launch { trips.setTag(tripId, name, on) }
 

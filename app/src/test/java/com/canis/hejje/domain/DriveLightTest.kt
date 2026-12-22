@@ -21,49 +21,56 @@ class DriveLightTest {
         DriveLight.At(lat0 + (fromKm + (toKm - fromKm) * f) / 110.54, lon0 + (aside + (asideTo - aside) * f) / 108.4, start + ((end - start) * f).toLong())
     }
 
-    @Test fun outInTheDark_backInDaylight_splitsAtTheStop() {
+    private fun names(s: DriveLight.Scene) = s.parts.map { (if (it.day) "Day " else "Night ") + it.number }
+
+    @Test fun outInTheDark_backInDaylight_isANightAndADay() {
         val s = DriveLight.scene(listOf(leg(0.0, 60.0, at(5), at(6)), leg(60.0, 0.0, at(8), at(9))))!!
-        val w = s.ways!!
-        assertEquals(at(7).toDouble(), w.split.toDouble(), 10 * 60_000.0)
-        assertEquals(60.0, w.km, 6.0)
-        assertEquals(2, s.fields.size)
-        assertTrue("dark going out", s.fields[0].shade(lat0 + 0.05, lon0) > 0.7f)
-        assertTrue("bright coming back", s.fields[1].shade(lat0 + 0.05, lon0) < 0.35f)
+        assertEquals(listOf("Night 1", "Day 1"), names(s))
+        assertEquals("cut at sunrise", at(6, 33).toDouble(), s.parts[0].to.toDouble(), 5 * 60_000.0)
+        assertEquals(s.parts[0].to, s.parts[1].from)
+        assertEquals(at(5), s.parts.first().from); assertEquals(at(9), s.parts.last().to)
+        assertTrue("dark going out", s.field(1).shade(lat0 + 0.05, lon0) > 0.7f)
+        assertTrue("bright coming back", s.field(2).shade(lat0 + 0.05, lon0) < 0.35f)
         assertEquals(listOf(DriveLight.Kind.SUNRISE), s.moments.map { it.kind })
+        assertEquals(1, s.partAt(at(5, 30))); assertEquals(2, s.partAt(at(8, 30)))
     }
 
-    @Test fun sameRoadInTheSameLight_hasNoSwitch() {
-        assertNull("both dark", DriveLight.scene(listOf(leg(0.0, 60.0, at(1), at(2)), leg(60.0, 0.0, at(22), at(23))))!!.ways)
-        assertNull("both bright", DriveLight.scene(listOf(leg(0.0, 60.0, at(9), at(10)), leg(60.0, 0.0, at(14), at(15))))!!.ways)
+    /** A part's light is only worked out once somebody looks at it: opening a trip pays for the whole drive alone. */
+    @Test fun aPartsLight_isMadeWhenAskedFor() {
+        val s = DriveLight.scene(listOf(leg(0.0, 60.0, at(5), at(6)), leg(60.0, 0.0, at(8), at(9))))!!
+        assertTrue(s.ready(0)); assertFalse(s.ready(1)); assertFalse(s.ready(2))
+        s.field(2)
+        assertFalse(s.ready(1)); assertTrue(s.ready(2))
     }
 
-    @Test fun oneWayIntoTheNight_changesAlongTheRoute() {
+    @Test fun threeDays_areNumberedDaysAndNights() {
+        val s = DriveLight.scene(listOf(leg(0.0, 300.0, at(9), at(20)), leg(300.0, 300.2, at(20, 5), at(23)), leg(300.2, 500.0, at(4, day = 13), at(21, day = 13)), leg(500.0, 0.0, at(3, day = 14), at(12, day = 14))))!!
+        assertEquals(listOf("Day 1", "Night 1", "Day 2", "Night 2", "Day 3"), names(s))
+        assertTrue(s.parts.zipWithNext().all { (a, b) -> a.to == b.from && a.to > a.from })
+    }
+
+    @Test fun oneLightAllAlong_hasNoParts() {
+        assertTrue("dark", names(DriveLight.scene(listOf(leg(0.0, 60.0, at(1), at(2))))!!).isEmpty())
+        assertTrue("bright", names(DriveLight.scene(listOf(leg(0.0, 60.0, at(9), at(10)), leg(60.0, 0.0, at(14), at(15))))!!).isEmpty())
+    }
+
+    @Test fun lessThanHalfAnHour_joinsItsNeighbour() {
+        // Off 20 minutes before sunrise: a day's drive. Off 40 minutes before it: a night, then a day.
+        assertTrue(names(DriveLight.scene(listOf(leg(0.0, 100.0, at(6, 13), at(9))))!!).isEmpty())
+        assertEquals(listOf("Night 1", "Day 1"), names(DriveLight.scene(listOf(leg(0.0, 100.0, at(5, 53), at(9))))!!))
+        // Home 20 minutes after sunset.
+        assertTrue(names(DriveLight.scene(listOf(leg(0.0, 100.0, at(15), at(18, 15))))!!).isEmpty())
+        assertEquals(listOf("Day 1", "Night 1"), names(DriveLight.scene(listOf(leg(0.0, 150.0, at(16, 30), at(19, 30))))!!))
+    }
+
+    @Test fun wholeDrive_changesAlongTheRoute() {
         val s = DriveLight.scene(listOf(leg(0.0, 150.0, at(16, 30), at(19, 30))))!!
-        assertNull(s.ways)
-        assertTrue(s.fields.single().shade(lat0 + 10 / 110.54, lon0) < 0.4f)
-        assertTrue(s.fields.single().shade(lat0 + 140 / 110.54, lon0) > 0.7f)
-        assertEquals(DriveLight.Kind.SUNSET, s.moments.single().kind)
-    }
-
-    @Test fun differentEnds_sharingARoad_stillHasTwoWays() {
-        // From km 20 up to km 60 by day, back past the start to km 0 in the dark.
-        val s = DriveLight.scene(listOf(leg(20.0, 60.0, at(16), at(17)), leg(60.0, 0.0, at(19), at(20, 30))))!!
-        assertEquals(40.0, s.ways!!.km, 5.0)
-    }
-
-    @Test fun aLoop_andAShortSharedBit_haveNoSwitch() {
-        // Out at dawn on one road, back on another 5 km east.
-        assertNull(DriveLight.scene(listOf(leg(0.0, 50.0, at(5), at(6)) + leg(50.0, 0.0, at(8), at(9), 5.0)))!!.ways)
-        // Only the first 1.5 km near home is shared.
-        val out = leg(0.0, 1.5, at(5), at(5, 5)) + leg(1.5, 40.0, at(5, 6), at(6), 0.0, 9.0)
-        val back = leg(40.0, 1.5, at(8), at(9), 9.0, 18.0) + leg(1.5, 1.5, at(9, 1), at(9, 20), 18.0, 0.0) + leg(1.5, 0.0, at(9, 21), at(9, 25))
-        assertNull(DriveLight.scene(listOf(out, back))!!.ways)
-    }
-
-    @Test fun threePasses_splitOnceBetweenDarkAndLight() {
-        val s = DriveLight.scene(listOf(leg(0.0, 30.0, at(4), at(4, 40)), leg(30.0, 0.0, at(5), at(5, 40)), leg(0.0, 30.0, at(9), at(9, 40))))!!
-        assertNotNull(s.ways)
-        assertTrue(s.ways!!.split in at(5)..at(9))
+        assertTrue(s.field(0).shade(lat0 + 10 / 110.54, lon0) < 0.4f)
+        assertTrue(s.field(0).shade(lat0 + 140 / 110.54, lon0) > 0.7f)
+        val sunset = s.moments.single()
+        assertEquals(DriveLight.Kind.SUNSET, sunset.kind)
+        // Seen at the end of the day and the start of the night.
+        assertTrue(s.within(1, sunset.from, sunset.to) && s.within(2, sunset.from, sunset.to))
     }
 
     @Test fun rainAndMist_showWhereTheyWere_onlyWithWeather() {
@@ -85,7 +92,7 @@ class DriveLightTest {
             assertEquals(Sun.position(la, lo, at(h)).first, el, 0.01)
         }
         // A short drive just after sunset: night falls from the east, across the whole picture.
-        val f = DriveLight.scene(listOf(leg(0.0, 100.0, at(18), at(18, 20))))!!.fields.single()
+        val f = DriveLight.scene(listOf(leg(0.0, 100.0, at(18), at(18, 20))))!!.field(0)
         fun el(lon: Double) = Sun.position(lat0 + 0.45, lon, at(18, 10)).first
         for (lon in listOf(lon0 - 5, lon0 - 2, lon0, lon0 + 2, lon0 + 5)) {
             assertEquals("at $lon", DriveLight.light(el(lon), 30.0, 0.0, 20.0)[3].toFloat(), f.shade(lat0 + 0.45, lon), 0.05f)
@@ -95,7 +102,7 @@ class DriveLightTest {
 
     @Test fun zoomedOutAndDraggedToACorner_theMapShowsOnlyLitPlaces() {
         for (km in listOf(2.0, 150.0, 900.0)) for ((w, h) in listOf(360.0 to 340.0, 412.0 to 915.0, 915.0 to 412.0)) {
-            val b = DriveLight.scene(listOf(leg(0.0, km, at(1), at(4))))!!.fields.single().box
+            val b = DriveLight.scene(listOf(leg(0.0, km, at(1), at(4))))!!.field(0).box
             val d = maxOf(km / 110.54, 0.23)
             val middle = DriveLight.Box(lat0 - d, lon0 - 0.23, lat0 + km / 110.54 + d, lon0 + 0.23)
             val z = DriveLight.coverZoom(b, middle, w, h)
@@ -108,7 +115,7 @@ class DriveLightTest {
 
     @Test fun nightHasAnOutline_andNoEdge() {
         for (km in listOf(3.0, 60.0, 500.0)) {
-            val f = DriveLight.scene(listOf(leg(0.0, km, at(1), at(4))))!!.fields.single()
+            val f = DriveLight.scene(listOf(leg(0.0, km, at(1), at(4))))!!.field(0)
             assertTrue("$km km: dark all over", f.argb.all { it ushr 24 > 190 })
             assertTrue("night has an outline", f.night.isNotEmpty())
             assertTrue(f.night.flatten().all { r -> r[0] == r[r.size - 2] && r[1] == r[r.size - 1] })
@@ -124,7 +131,7 @@ class DriveLightTest {
     /** The map tests every road and name against the night's outline: thousands of corners made it slow to open. */
     @Test fun nightOutline_hasFewCorners_andStillFollowsTheNight() {
         val s = DriveLight.scene(listOf(leg(0.0, 60.0, at(5), at(6)), leg(60.0, 0.0, at(8), at(9)), leg(0.0, 90.0, at(16), at(19, 30), 0.0, 60.0)))!!
-        for (f in s.fields) {
+        for (f in (0..s.parts.size).map(s::field).filter { it.night.isNotEmpty() }) {
             val corners = f.night.sumOf { a -> a.sumOf { it.size / 2 } }
             assertTrue("$corners corners", corners in 4..400)
             var wrong = 0
@@ -137,14 +144,6 @@ class DriveLightTest {
             }
             assertTrue("$wrong of 6400 places wrong", wrong < 64)
         }
-    }
-
-    @Test fun shared_marksOnlyTheRoadUsedByTheOtherHalf() {
-        val out = leg(0.0, 40.0, at(5), at(6))
-        val back = leg(40.0, 20.0, at(8), at(8, 30)) + leg(20.0, 0.0, at(8, 31), at(9), 3.0)
-        val (a, b) = DriveLight.shared(listOf(out, back), at(7))
-        assertTrue(a.last()); assertFalse(a.first())
-        assertTrue(b.first()); assertFalse(b.last())
     }
 
     @Test fun emptyAndTinyTrips_areHarmless() {

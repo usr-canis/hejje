@@ -235,7 +235,7 @@ fun StretchScreen(
                             if (others.passes.size >= 3) {
                                 item(key = "others-chart") {
                                     SectionTitle(stringResource(R.string.stretch_by_time))
-                                    TimeOfDayChart(others, state.fromTrip, f) { haptics.tick(); onSection(it.tripId, it.start, it.end) }
+                                    TimeOfDayChart(others.passes.map { ChartDrive(it.start, it.durationMs, it.tripId == state.fromTrip) }, others.typicalMs, f) { i -> haptics.tick(); others.passes[i].let { onSection(it.tripId, it.start, it.end) } }
                                 }
                             }
                             item(key = "others-each") { SectionTitle(stringResource(R.string.stretch_each)) }
@@ -312,7 +312,7 @@ fun StretchScreen(
                     if (summary.passes.size >= 3) {
                         item(key = "chart") {
                             SectionTitle(stringResource(R.string.stretch_by_time))
-                            TimeOfDayChart(summary, state.fromTrip, f) { haptics.tick(); onSection(it.tripId, it.start, it.end) }
+                            TimeOfDayChart(summary.passes.map { ChartDrive(it.start, it.durationMs, it.tripId == state.fromTrip) }, summary.typicalMs, f) { i -> haptics.tick(); summary.passes[i].let { onSection(it.tripId, it.start, it.end) } }
                         }
                     }
                     item(key = "each") { SectionTitle(stringResource(R.string.stretch_each)) }
@@ -434,9 +434,12 @@ internal fun timeScale(times: List<Long>): (Long) -> Float {
     return { (it - low + room) / span }
 }
 
-/** Each drive as a dot: when it passed (across the day) against how long it took. A tap opens the drive. */
+/** A dot of [TimeOfDayChart]: when a drive set off and how long it took; [mine] is the one being looked at. */
+internal class ChartDrive(val start: Long, val ms: Long, val mine: Boolean)
+
+/** Each drive as a dot: when it set off (across the day) against how long it took. A tap opens the drive. */
 @Composable
-private fun TimeOfDayChart(s: StretchSummary, fromTrip: Long?, f: Formatter, onPick: (StretchPass) -> Unit) {
+internal fun TimeOfDayChart(s: List<ChartDrive>, typicalMs: Long, f: Formatter, onPick: (Int) -> Unit) {
     val palette = LocalPalette.current
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -447,17 +450,17 @@ private fun TimeOfDayChart(s: StretchSummary, fromTrip: Long?, f: Formatter, onP
     val typical = stringResource(R.string.stretch_typical_line)
     val pick by rememberUpdatedState(onPick)
     val dots = remember(s) {
-        val at = timeScale(s.passes.map { it.durationMs })
-        s.passes.map { p -> Triple(p, Instant.ofEpochMilli(p.start).atZone(zone).let { (it.hour * 60 + it.minute) / 1440f }, at(p.durationMs)) }
+        val at = timeScale(s.map { it.ms })
+        s.map { p -> Triple(p, Instant.ofEpochMilli(p.start).atZone(zone).let { (it.hour * 60 + it.minute) / 1440f }, at(p.ms)) }
     }
-    val typicalAt = remember(s) { timeScale(s.passes.map { it.durationMs })(s.typicalMs) }
+    val typicalAt = remember(s) { timeScale(s.map { it.ms })(typicalMs) }
     // Room above for the slowest time and below for the quickest, so no dot covers its label.
     fun androidx.compose.ui.unit.Density.place(x: Float, y: Float, w: Float, h: Float) = Offset(w * x, h - 42.dp.toPx() - y * (h - 66.dp.toPx()))
     Canvas(
         Modifier.fillMaxWidth().height(176.dp).semantics { contentDescription = description }.pointerInput(dots) {
             detectTapGestures { o ->
                 dots.map { (p, x, y) -> p to (place(x, y, size.width.toFloat(), size.height.toFloat()) - o).getDistance() }
-                    .minByOrNull { it.second }?.takeIf { it.second <= 28.dp.toPx() }?.let { pick(it.first) }
+                    .minByOrNull { it.second }?.takeIf { it.second <= 28.dp.toPx() }?.let { pick(s.indexOf(it.first)) }
             }
         },
     ) {
@@ -470,16 +473,16 @@ private fun TimeOfDayChart(s: StretchSummary, fromTrip: Long?, f: Formatter, onP
             drawText(label, topLeft = Offset(lx, bottom + 4.dp.toPx()))
         }
         drawLine(grid, Offset(0f, bottom), Offset(size.width, bottom), 1f)
-        drawText(measurer.measure(f.exact(s.slowest.durationMs), labelStyle), topLeft = Offset(4.dp.toPx(), 0f))
-        val low = measurer.measure(f.exact(s.fastest.durationMs), labelStyle)
+        drawText(measurer.measure(f.exact(s.maxOf { it.ms }), labelStyle), topLeft = Offset(4.dp.toPx(), 0f))
+        val low = measurer.measure(f.exact(s.minOf { it.ms }), labelStyle)
         drawText(low, topLeft = Offset(4.dp.toPx(), bottom - low.size.height - 2.dp.toPx()))
         val y = place(0f, typicalAt, size.width, size.height).y
         drawLine(line.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
         val usual = measurer.measure(typical, labelStyle)
         drawText(usual, topLeft = Offset(size.width - usual.size.width - 4.dp.toPx(), y - usual.size.height - 2.dp.toPx()))
-        for ((p, dx, dy) in dots.sortedBy { it.first.tripId == fromTrip }) {
+        for ((p, dx, dy) in dots.sortedBy { it.first.mine }) {
             val at = place(dx, dy, size.width, size.height)
-            if (p.tripId == fromTrip) {
+            if (p.mine) {
                 drawCircle(palette.accent, 6.dp.toPx(), at)
                 drawCircle(palette.routeCasing, 6.dp.toPx(), at, style = Stroke(2.dp.toPx()))
             } else {

@@ -44,7 +44,7 @@ class DriveSky(val ready: Boolean = false, val scene: DriveLight.Scene? = null, 
             val scene = now.scene
             if (land && scene != null && ask.isNotEmpty()) {
                 val s = scene.samples
-                container.landTiles.around(DriveLight.around(s), scene.fields[0].box, s[s.size / 2].time)?.let { emit(DriveSky(true, scene, it)) }
+                container.landTiles.around(DriveLight.around(s), scene.box, s[s.size / 2].time)?.let { emit(DriveSky(true, scene, it)) }
             }
         }.flowOn(Dispatchers.Default)
 
@@ -54,49 +54,38 @@ class DriveSky(val ready: Boolean = false, val scene: DriveLight.Scene? = null, 
     }
 }
 
-/** What the map tells the page around it: whether the road driven both ways is in view, and how dark the map is behind the top buttons. */
-data class MapLook(val waysInView: Boolean = false, val topDark: Boolean = false)
-
-/** Bits of road shorter than this do not switch between shared and not shared. */
-private const val MIN_RUN_M = 250.0
+/** What the map tells the page around it: how dark the map is behind the top buttons. */
+data class MapLook(val topDark: Boolean = false)
 
 /**
- * The routes as the lit map draws them: each point knows whether it was dark, and with two ways over
- * one road the line is cut where the way changes and where the shared road begins and ends.
+ * The routes as the lit map draws them: each point knows whether it was dark, and the line is cut where
+ * the drive's days and nights change. Later parts come first, so on a road driven twice the first pass
+ * lies on top: the whole map shows that one's light.
  */
 internal fun litRoutes(routes: List<MapRoute>, scene: DriveLight.Scene): List<MapRoute> {
     if (routes.any { it.time == null }) return routes
     val dark = routes.map { r -> BooleanArray(r.size) { Geo.sunAltitudeDeg(r.time!![it], r.lat[it], r.lon[it]) < DriveLight.DARK_EL } }
-    val ways = scene.ways ?: return routes.mapIndexed { k, r -> r.part(0, r.size - 1, dark[k], -1, false) }
-    val shared = DriveLight.shared(routes.map { r -> List(r.size) { DriveLight.At(r.lat[it], r.lon[it], r.time!![it]) } }, ways.split)
-    return routes.flatMapIndexed { k, r ->
-        class Run(val from: Int, var to: Int, val way: Int, var both: Boolean)
-        val runs = ArrayList<Run>()
+    if (scene.parts.isEmpty()) return routes.mapIndexed { k, r -> r.cut(0, r.size - 1, dark[k], 0) }
+    val out = ArrayList<MapRoute>()
+    routes.forEachIndexed { k, r ->
+        var from = 0
         for (i in 0 until r.size) {
-            val way = if (r.time!![i] < ways.split) 0 else 1
-            val l = runs.lastOrNull()
-            if (l != null && l.way == way && l.both == shared[k][i]) l.to = i else runs += Run(i, i, way, shared[k][i])
+            val part = scene.partAt(r.time!![from])
+            if (i < r.size - 1 && scene.partAt(r.time[i + 1]) == part) continue
+            // Each part runs on to the first point of the next, so the line has no gaps.
+            val to = minOf(i + 1, r.size - 1)
+            if (to > from) out += r.cut(from, to, dark[k], part)
+            from = i + 1
+            if (from >= r.size) break
         }
-        fun length(x: Run) = (x.from + 1..x.to).sumOf { Geo.distance(r.lat[it - 1], r.lon[it - 1], r.lat[it], r.lon[it]) }
-        for (i in runs.indices) {
-            if (length(runs[i]) >= MIN_RUN_M) continue
-            val near = listOfNotNull(runs.getOrNull(i - 1), runs.getOrNull(i + 1)).firstOrNull { it.way == runs[i].way } ?: continue
-            runs[i].both = near.both
-        }
-        val out = ArrayList<Run>()
-        for (x in runs) out.lastOrNull()?.takeIf { it.way == x.way && it.both == x.both }?.let { it.to = x.to } ?: out.add(x)
-        // Each part runs on to the first point of the next, so the line has no gaps.
-        out.map { r.part(it.from, minOf(it.to + 1, r.size - 1), dark[k], it.way, it.both) }.filter { it.size >= 2 }
     }
+    return out.asReversed()
 }
 
-private fun MapRoute.part(a: Int, b: Int, dark: BooleanArray, way: Int, both: Boolean) = MapRoute(
+private fun MapRoute.cut(a: Int, b: Int, dark: BooleanArray, part: Int) = MapRoute(
     lat.copyOfRange(a, b + 1), lon.copyOfRange(a, b + 1), v.copyOfRange(a, b + 1), fuel?.copyOfRange(a, b + 1), fuelScale,
-    time?.copyOfRange(a, b + 1), dark.copyOfRange(a, b + 1), way, both,
+    time?.copyOfRange(a, b + 1), dark.copyOfRange(a, b + 1), part,
 )
-
-/** How strongly a part of the route shows when [shown] is the way chosen: the other way is faint, and not drawn at all on the shared road. */
-internal fun MapRoute.strength(shown: Int): Float = if (way < 0 || way == shown) 1f else if (both) 0f else 0.4f
 
 /** The small round marks for sunrise, sunset, rain and mist. */
 internal object SkyMarks {

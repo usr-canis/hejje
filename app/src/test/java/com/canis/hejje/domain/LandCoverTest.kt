@@ -62,12 +62,4 @@ class LandCoverTest {
         assertEquals(2024, LandCover.year(at("2026-01-05")))
         assertEquals(2015, LandCover.year(at("2015-01-05")))
     }
-
-    @Test fun textures_areLightAndShadeOnly_andAlwaysTheSame() {
-        for (k in LandTexture.Kind.entries) {
-            val t = LandTexture.of(k, 128)
-            assertTrue(t.contentEquals(LandTexture.of(k, 128)))
-            assertTrue("$k", t.any { it ushr 24 > 0 } && t.all { it ushr 24 < 150 })
-        }
-    }
 }

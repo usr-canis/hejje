@@ -12,6 +12,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -266,8 +268,8 @@ class ScreensTest {
         assertEquals(listOf("Commute", "Work"), runBlocking { app.container.trips.tagNames(restored.id) }.sorted())
     }
 
-    /** A road north driven from [out], and back on it from [back] (hours, India time, a few days ago); [endShort] stops before home. */
-    private fun thereAndBack(out: Int, back: Int?, endShort: Boolean = false): List<Segment> {
+    /** A road north driven from [out], and back on it from [back] (hours, India time, a few days ago). */
+    private fun thereAndBack(out: Int, back: Int?): List<Segment> {
         val day = java.time.LocalDate.now().minusDays(5).atStartOfDay(java.time.ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()
         val a = DriveSim(t = day + out * 3_600_000L, lat = 13.03, lon = 77.65)
         a.heading = 10.0
@@ -275,8 +277,15 @@ class ScreensTest {
         if (back == null) return listOf(a.segment())
         val b = DriveSim(t = day + back * 3_600_000L, lat = a.lat, lon = a.lon)
         b.heading = 190.0
-        b.drive(if (endShort) 600 else 900, 20f).drive(20, 0f, accel = 2f)
+        b.drive(900, 20f).drive(20, 0f, accel = 2f)
         return listOf(a.segment(), b.segment())
+    }
+
+    private val slider = hasContentDescription("Part of the trip on the map")
+
+    private fun slider(name: String) = rule.waitUntil(20_000) {
+        rule.onAllNodes(slider and androidx.compose.ui.test.SemanticsMatcher(name) { androidx.compose.ui.semantics.SemanticsProperties.StateDescription in it.config && it.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription].startsWith(name) })
+            .fetchSemanticsNodes().isNotEmpty()
     }
 
     private fun openDrive(segments: List<Segment>) {
@@ -287,11 +296,16 @@ class ScreensTest {
         await("Distance")
     }
 
-    @Test fun roadDrivenInTheDarkAndByDay_offersEarlierAndLater_andTheMapFillsTheScreen() {
+    @Test fun driveThroughNightAndDay_hasASlider_andTheMapFillsTheScreen() {
         openDrive(thereAndBack(4, 9))
-        await("Earlier")
-        shot("detail-ways")
-        rule.onNodeWithText("Later").performClick()
+        slider("Whole trip")
+        shot("detail-parts")
+        // Slid along to the right end, it shows the day; tapped in the middle, the night.
+        rule.onNode(slider).performTouchInput { swipeRight(width * 0.1f, width * 0.95f, 300) }
+        slider("Day 1")
+        shot("detail-day")
+        rule.onNode(slider).performTouchInput { click() }
+        slider("Night 1")
         rule.onNodeWithContentDescription("Full screen map").performClick()
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Shrink map").assertExists()
@@ -307,10 +321,55 @@ class ScreensTest {
         await("Distance")
     }
 
-    @Test fun roadDrivenBothWays_butEndingElsewhere_saysEarlierAndLater() {
-        openDrive(thereAndBack(4, 9, endShort = true))
-        await("Earlier")
-        rule.onNodeWithText("Later").assertExists()
+    /** [n] mornings of the same drive north, the last one 12 minutes slower, for the newest. */
+    private fun commute(n: Int, slow: Int = 12): List<Segment> {
+        fun drive(daysAgo: Int, extra: Int, hour: Int = 9, east: Boolean = false): List<Segment> {
+            val day = java.time.LocalDate.now().minusDays(daysAgo.toLong()).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val s = DriveSim(t = day + hour * 3_600_000L + (daysAgo % 7) * 240_000L, lat = 13.03, lon = 77.65)
+            s.heading = if (east) 60.0 else 0.0
+            s.drive(600, 14f).drive(60 + extra * 60, 0f, accel = 2f)
+            s.heading = if (east) -60.0 else 0.0
+            s.drive(600, 14f).drive(20, 0f, accel = 2f)
+            return listOf(s.segment())
+        }
+        runBlocking {
+            for (i in 0 until n) app.container.trips.insertTrip("c$i", drive(12 + i, listOf(0, 3, 1, 5, 2)[i % 5]), "", "Sadashivanagar", "Hebbal", emptyList())
+            if (n >= 8) for (i in 0..3) app.container.trips.insertTrip("e$i", drive(13 + i, 15 + i, hour = 18), "", "Sadashivanagar", "Hebbal", emptyList())
+        }
+        val r = drive(12, 0).first().data.route
+        runBlocking { app.container.db.roadSegments().upsert(com.canis.hejje.data.db.RoadSegmentEntity(name = "Outer Ring Road", aLat = r.latAt(r.indexAt(100f)), aLon = r.lonAt(r.indexAt(100f)), bLat = r.latAt(r.indexAt(500f)), bLon = r.lonAt(r.indexAt(500f)), createdAt = 0)) }
+        return drive(5, slow)
+    }
+
+    @Test fun usualDrive_isComparedWithTheOnesBefore() {
+        openDrive(commute(11))
+        await("Distance")
+        scrollTo("Timeline")
+        rule.waitUntil(10_000) { runCatching { scrollTo("Compared to usual") }.isSuccess }
+        rule.onNodeWithText("longer than usual", substring = true).assertExists()
+        rule.onNodeWithText("Faster than 0 of 11", substring = true).assertExists()
+        shot("detail-usual")
+        scrollTo("Saved segments on this drive")
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Outer Ring Road").fetchSemanticsNodes().isNotEmpty() }
+        shot("detail-usual-2")
+        scrollTo("All similar drives")
+        rule.onNodeWithText("All similar drives").performClick()
+        await("Best time to leave")
+        await("Around 09:00")
+        shot("similar")
+    }
+
+    @Test @Config(qualifiers = "+night") fun usualDrive_dark() {
+        openDrive(commute(4, slow = 0))
+        rule.waitUntil(10_000) { runCatching { scrollTo("Compared to usual") }.isSuccess }
+        rule.onNodeWithText("Faster than", substring = true).assertDoesNotExist()
+        shot("detail-usual-dark")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun lastTwoDrives_onASmallPhone() {
+        openDrive(commute(2))
+        rule.waitUntil(10_000) { runCatching { scrollTo("Compared to the last two") }.isSuccess }
+        shot("small-usual")
     }
 
     @Test fun tripPage_isPulledUpAndDownOverTheMap() {
@@ -336,9 +395,9 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Shrink map").assertExists()
     }
 
-    @Test fun oneWayOrTheSameLight_hasNoSwitch() {
+    @Test fun oneLightAllAlong_hasNoSlider() {
         openDrive(thereAndBack(10, 14))
-        rule.onNodeWithText("Earlier").assertDoesNotExist()
+        rule.onNode(slider).assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "+night") fun tripDetail_dark() {
