@@ -96,6 +96,8 @@ internal class SkinColors(
  */
 internal object CarMapStyle {
     const val ROUTE = "route"
+    /** The last stretch of the drive, redrawn as the vehicle moves (the long line is not). */
+    const val TIP = "route-tip"
     const val GUIDE = "guide-route"
     /** How strongly roads show through raised buildings. */
     private const val XRAY = 0.35
@@ -170,10 +172,15 @@ internal object CarMapStyle {
         layers += """{"id":"guide","type":"line","source":"$GUIDE","layout":{"line-cap":"round","line-join":"round"},""" +
             """"paint":{"line-color":"${c.guide}","line-width":$guideW,"line-opacity":0.5}}"""
         // The drive so far, over the roads.
-        layers += """{"id":"route-casing","type":"line","source":"$ROUTE","layout":{"line-cap":"round","line-join":"round"},""" +
-            """"paint":{"line-color":"${c.routeCasing}","line-width":${w(10 to 6.5, 14 to 11.0, 16 to 15.0, 18 to 21.0)}}}"""
-        layers += """{"id":"route","type":"line","source":"$ROUTE","layout":{"line-cap":"round","line-join":"round"},""" +
-            """"paint":{"line-color":"${c.route}","line-width":$routeW}}"""
+        val casingW = w(10 to 6.5, 14 to 11.0, 16 to 15.0, 18 to 21.0)
+        for ((id, source) in listOf("route-casing" to ROUTE, "tip-casing" to TIP)) {
+            layers += """{"id":"$id","type":"line","source":"$source","layout":{"line-cap":"round","line-join":"round"},""" +
+                """"paint":{"line-color":"${c.routeCasing}","line-width":$casingW}}"""
+        }
+        for ((id, source) in listOf("route" to ROUTE, "tip" to TIP)) {
+            layers += """{"id":"$id","type":"line","source":"$source","layout":{"line-cap":"round","line-join":"round"},""" +
+                """"paint":{"line-color":"${c.route}","line-width":$routeW}}"""
+        }
         if (buildings3d) {
             // Raised buildings over the roads, and the roads (and drive) faintly through them, so a
             // road behind a building still shows where it goes.
@@ -184,8 +191,10 @@ internal object CarMapStyle {
             line("motorway-xray", "transportation", c.motorway, motorway, motorwayW, minzoom = 15, opacity = XRAY)
             layers += """{"id":"guide-xray","type":"line","source":"$GUIDE","minzoom":15,"layout":{"line-cap":"round","line-join":"round"},""" +
                 """"paint":{"line-color":"${c.guide}","line-width":$guideW,"line-opacity":${XRAY * 0.8}}}"""
-            layers += """{"id":"route-xray","type":"line","source":"$ROUTE","minzoom":15,"layout":{"line-cap":"round","line-join":"round"},""" +
-                """"paint":{"line-color":"${c.route}","line-width":$routeW,"line-opacity":${XRAY + 0.1}}}"""
+            for ((id, source) in listOf("route-xray" to ROUTE, "tip-xray" to TIP)) {
+                layers += """{"id":"$id","type":"line","source":"$source","minzoom":15,"layout":{"line-cap":"round","line-join":"round"},""" +
+                    """"paint":{"line-color":"${c.route}","line-width":$routeW,"line-opacity":${XRAY + 0.1}}}"""
+            }
         }
 
         // Few names, large: main roads from zoom 14, side streets only when close in.
@@ -205,7 +214,7 @@ internal object CarMapStyle {
 
         val dem = if (c.hills) ""","dem":{"type":"raster-dem","tiles":["$DEM"],"tileSize":256,"encoding":"terrarium","maxzoom":14}""" else ""
         val sources = """"ofm":{"type":"vector","url":"${MapStyle.TILES}","attribution":"${MapStyle.ATTRIBUTION}"},""" +
-            """"$ROUTE":{"type":"geojson","data":$EMPTY},"$GUIDE":{"type":"geojson","data":$EMPTY},"$PLACES":{"type":"geojson","data":$EMPTY}$dem"""
+            """"$ROUTE":{"type":"geojson","data":$EMPTY},"$TIP":{"type":"geojson","data":$EMPTY},"$GUIDE":{"type":"geojson","data":$EMPTY},"$PLACES":{"type":"geojson","data":$EMPTY}$dem"""
         return """{"version":8,"name":"Hejje car","glyphs":"${MapStyle.GLYPHS}","sources":{$sources},"layers":[${layers.joinToString(",")}]}"""
     }
 }

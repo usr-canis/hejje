@@ -5,16 +5,20 @@ import com.canis.hejje.domain.roads.MatchPoint
 import com.canis.hejje.domain.roads.RoadMatcher
 import com.canis.hejje.domain.roads.RoadNet
 import com.canis.hejje.domain.roads.TileKey
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * The drive so far on the car map, along the roads: the recent part is matched again with each
  * new position, older parts are kept as matched. Where no road fits (or before the road tiles
- * are on the phone) the GPS line is drawn.
+ * are on the phone) the GPS line is drawn. Safe to use from two threads: the matching runs off the
+ * main one.
  */
 internal class LiveRoadLine {
-    private var net: RoadNet? = null
+    @Volatile private var net: RoadNet? = null
     /** The tiles [net] was built from. */
-    var keys: Set<TileKey> = emptySet()
+    @Volatile var keys: Set<TileKey> = emptySet()
         private set
     private val frozen = ArrayList<Pair<Double, Double>>()
     /** How many trace points [frozen] stands for. */
@@ -24,7 +28,11 @@ internal class LiveRoadLine {
     private var lastSize = 0
 
     /** The line to draw, and where the vehicle is on the road (null: off-road or not known). */
-    class Line(val points: List<Pair<Double, Double>>, val onRoad: Pair<Double, Double>?)
+    class Line(
+        val points: List<Pair<Double, Double>>, val onRoad: Pair<Double, Double>?,
+        /** The road from [onRoad] on, the way the vehicle goes (empty when not known). */
+        val ahead: List<Pair<Double, Double>> = emptyList(),
+    )
 
     /** The tiles around [lat], [lon] that the matching needs. */
     fun wanted(lat: Double, lon: Double): Set<TileKey> {
@@ -32,17 +40,17 @@ internal class LiveRoadLine {
         return (-1..1).flatMap { dx -> (-1..1).map { dy -> TileKey(c.x + dx, c.y + dy) } }.toSet()
     }
 
-    fun setNet(n: RoadNet, from: Set<TileKey>) {
+    @Synchronized fun setNet(n: RoadNet, from: Set<TileKey>) {
         net = n
         keys = from
     }
 
-    fun reset() {
+    @Synchronized fun reset() {
         frozen.clear(); frozenCount = 0; firstLat = Double.NaN; firstLon = Double.NaN; lastSize = 0
     }
 
     /** The line for the trace [lat], [lon] (a point every few metres) ending at the vehicle [now]. */
-    fun update(lat: DoubleArray, lon: DoubleArray, now: Pair<Double, Double>?): Line {
+    @Synchronized fun update(lat: DoubleArray, lon: DoubleArray, now: Pair<Double, Double>?): Line {
         val n = lat.size
         // The trace was thinned out (a long drive) or restarted: match it afresh.
         if (n < lastSize || (n > 0 && (lat[0] != firstLat || lon[0] != firstLon))) reset()
@@ -58,19 +66,20 @@ internal class LiveRoadLine {
         if (raw.size - frozenCount > WINDOW * 2) {
             val upto = raw.size - WINDOW
             val part = match(raw.subList(frozenCount, upto), m)
-            val keep = part.first.let { if (frozen.isNotEmpty() && it.isNotEmpty()) it.drop(1) else it }
+            val keep = part.points.let { if (frozen.isNotEmpty() && it.isNotEmpty()) it.drop(1) else it }
             frozen += keep
             frozenCount = upto - 1 // the last frozen point starts the next window
         }
-        val (tail, onRoad) = match(raw.subList(frozenCount, raw.size), m)
+        val end = match(raw.subList(frozenCount, raw.size), m)
+        val tail = end.points
         val out = ArrayList<Pair<Double, Double>>(frozen.size + tail.size)
         out += frozen
         out += if (frozen.isNotEmpty() && tail.isNotEmpty()) tail.drop(1) else tail
-        return Line(out, onRoad)
+        return Line(out, end.onRoad, end.ahead)
     }
 
-    private fun match(pts: List<Pair<Double, Double>>, net: RoadNet): Pair<List<Pair<Double, Double>>, Pair<Double, Double>?> {
-        if (pts.size < 2) return pts to null
+    private fun match(pts: List<Pair<Double, Double>>, net: RoadNet): Line {
+        if (pts.size < 2) return Line(pts, null)
         // The trace has no times: a steady pace stands in (the matcher only needs their order and spacing).
         var t = 0.0
         val mp = ArrayList<MatchPoint>(pts.size)
@@ -82,12 +91,32 @@ internal class LiveRoadLine {
         val line = (0 until r.size).map { r.lat[it] to r.lon[it] }
         val last = r.size - 1
         val on = if (last >= 0 && r.pieceOf.last() >= 0 && r.src[last] == pts.size - 1) r.lat[last] to r.lon[last] else null
-        return line to on
+        return Line(line, on, if (on == null) emptyList() else ahead(net, r.pieceOf.last(), line))
+    }
+
+    /** The piece of road the line ends on, from there on for [AHEAD_M]. */
+    private fun ahead(net: RoadNet, piece: Int, line: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
+        val end = line.last()
+        val x = net.x(end.second); val y = net.y(end.first)
+        val hit = net.near(x, y, 3.0).firstOrNull { it.piece.id == piece } ?: return emptyList()
+        // Which way along it: as the line came.
+        val from = line.lastOrNull { Geo.distance(it.first, it.second, end.first, end.second) > 5.0 } ?: return emptyList()
+        val b = Math.toRadians(hit.bearing)
+        val up = (x - net.x(from.second)) * sin(b) + (y - net.y(from.first)) * cos(b) >= 0
+        val p = hit.piece
+        val out = arrayListOf(end)
+        val rest = if (up) hit.seg + 1 until p.x.size else hit.seg downTo 0
+        for (i in rest) {
+            out += net.lat(p.y[i]) to net.lon(p.x[i])
+            if (abs(p.s[i] - hit.along) > AHEAD_M) break
+        }
+        return out
     }
 
     private companion object {
         /** Trace points matched again with each update (about 600 m). */
         const val WINDOW = 40
         const val PACE = 10.0
+        const val AHEAD_M = 150.0
     }
 }

@@ -55,7 +55,7 @@ class CarMapTest {
             val layers = (0 until style.getJSONArray("layers").length()).map { style.getJSONArray("layers").getJSONObject(it) }
             val ids = layers.map { it.getString("id") }
             assertEquals("${skin.key}: ids unique", ids.size, ids.toSet().size)
-            for (id in listOf("route", "route-casing", "place-dot", CarMapStyle.PLACE_NAME, CarMapStyle.ROAD_QUERY, CarMapStyle.AREA_QUERY, "road-name")) {
+            for (id in listOf("route", "route-casing", "tip", "tip-casing", "place-dot", CarMapStyle.PLACE_NAME, CarMapStyle.ROAD_QUERY, CarMapStyle.AREA_QUERY, "road-name")) {
                 assertTrue("${skin.key} has $id", id in ids)
             }
             // The drive and the places draw over the roads; places last, so their names are never hidden.
@@ -289,7 +289,8 @@ class CarMapTest {
             // The host keeps the top-right buttons and the map buttons on the right.
             val free = Rect((if (size == "guiding") 330 else (12 * d).toInt()), (64 * d).toInt(), w - (76 * d).toInt(), h - (8 * d).toInt())
             val o = CarMapOverlay(app).apply { density = d; visible = free; record = mutableListOf() }
-            o.state = base.copy(puck = framing(free, d, false).let { (a, b) -> PointF(free.exactCenterX(), ((free.top + a + free.bottom - b) / 2).toFloat()) }, puckAngle = 0f)
+            o.state = base
+            o.setPuck(framing(free, d, false).let { (a, b) -> PointF(free.exactCenterX(), ((free.top + a + free.bottom - b) / 2).toFloat()) }, 0f)
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(bitmap)
             ground(c, w, h, base.colors)

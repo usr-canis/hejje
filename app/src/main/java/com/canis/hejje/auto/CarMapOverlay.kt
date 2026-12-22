@@ -14,6 +14,7 @@ import android.text.TextUtils
 import android.view.View
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.withRotation
+import kotlin.math.abs
 
 /** What the overlay shows over the car map; every text is ready to draw. */
 internal data class OverlayState(
@@ -27,9 +28,6 @@ internal data class OverlayState(
     val warn: Boolean = false,
     val road: String? = null,
     val area: String? = null,
-    /** Where the vehicle is on screen, and which way it points (degrees clockwise from screen up). */
-    val puck: PointF? = null,
-    val puckAngle: Float = 0f,
     /** False when the position is old: the arrow turns grey. */
     val puckFresh: Boolean = true,
     val attribution: String = "© OpenStreetMap",
@@ -50,7 +48,20 @@ internal data class OverlayState(
  */
 internal class CarMapOverlay(context: Context) : View(context) {
     var state: OverlayState? = null
-        set(value) { field = value; invalidate() }
+        set(value) { if (field != value) { field = value; invalidate() } }
+    /** Where the vehicle is on screen, and which way it points (degrees clockwise from screen up); set every frame. */
+    private var puck: PointF? = null
+    private var puckAngle = 0f
+
+    fun setPuck(at: PointF?, angle: Float) {
+        val was = puck
+        // Following, the arrow stays put on screen: nothing to redraw.
+        val same = if (was == null || at == null) was == at else abs(was.x - at.x) < .25f && abs(was.y - at.y) < .25f
+        if (same && abs(angle - puckAngle) < .2f) return
+        puck = at; puckAngle = angle
+        invalidate()
+    }
+
     var visible: Rect? = null
         set(value) { field = value; invalidate() }
     /** Density of the car screen (dpi / 160). */
@@ -78,7 +89,7 @@ internal class CarMapOverlay(context: Context) : View(context) {
         val ink = if (s.colors.dark) Color.WHITE else INK
         val muted = if (s.colors.dark) 0xFFD3D8DE.toInt() else 0xFF454D56.toInt()
         val card = if (s.colors.dark) 0xFF1B2027.toInt() else Color.WHITE
-        s.puck?.let { puck(canvas, it, s, d) }
+        puck?.let { puck(canvas, it, s, d) }
 
         val box = dock(area, d)
         val wide = isWide(area, d)
@@ -163,7 +174,7 @@ internal class CarMapOverlay(context: Context) : View(context) {
         fill.style = Paint.Style.FILL
         fill.color = if (s.colors.dark) 0x40FFFFFF else 0x30000000
         canvas.drawCircle(p.x, p.y, r * 1.9f, fill)
-        canvas.withRotation(s.puckAngle, p.x, p.y) {
+        canvas.withRotation(puckAngle, p.x, p.y) {
             path.reset()
             path.moveTo(p.x, p.y - r * 1.25f)
             path.lineTo(p.x + r, p.y + r)

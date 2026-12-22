@@ -212,6 +212,19 @@ internal class CarGuidance(private val context: Context, private val container: 
         }
     }.getOrNull()
 
+    /** The trip from where the vehicle is on it, for the next [AHEAD_M]; null when not on it. */
+    fun ahead(): List<Pair<Double, Double>>? {
+        val r = route ?: return null
+        val p = progress?.takeIf { !it.offRoute && it.away <= ON_TRIP_M } ?: return null
+        val end = (p.along + AHEAD_M).coerceAtMost(r.length)
+        val out = arrayListOf(r.latLonAt(p.along))
+        for (i in r.segAt(p.along) + 1 until r.size) {
+            if (r.s[i] >= end) break
+            out += r.lat[i] to r.lon[i]
+        }
+        return out.apply { add(r.latLonAt(end)) }
+    }
+
     /** What the car shows above the map: the next turn, or "off the trip". */
     fun navigationInfo(): NavigationTemplate.NavigationInfo? {
         val p = progress ?: return null
@@ -359,5 +372,11 @@ internal class CarGuidance(private val context: Context, private val container: 
         if (!ttsReady) return
         audio?.requestAudioFocus(focus)
         t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "hejje-nav")
+    }
+
+    private companion object {
+        const val AHEAD_M = 150.0
+        /** This close to the old trip the vehicle is on its road, metres. */
+        const val ON_TRIP_M = 20.0
     }
 }

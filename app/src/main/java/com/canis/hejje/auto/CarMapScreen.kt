@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.content.Intent
 import android.location.Location
 import android.os.Looper
+import android.os.SystemClock
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
@@ -64,6 +65,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
     internal val guidance = CarGuidance(carContext, container, lifecycleScope)
     private val roadLine = LiveRoadLine()
     private var roadJob: Job? = null
+    private var placeJob: Job? = null
     private var arrivedAt = 0L
     /** The car asked for a simulated drive ("test drive"): guidance then drives itself along the trip. */
     private var autoDrive = false
@@ -121,7 +123,8 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
                     if (roadsChanged) roadLine.reset()
                     if (styleChanged) applyStyle()
                     if (turnChanged) { map.tilt = s.settings.carTilt.toDouble(); map.northUp = s.settings.carNorthUp; invalidate() }
-                    if (traceChanged) pushRoute()
+                    if (traceChanged) place()
+                    s.live?.let { carSpeed(it, System.currentTimeMillis()) }?.let(map::setSpeed)
                     refreshOverlay()
                 }
         }
@@ -130,6 +133,8 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
                 zones.filter { it.id !in settings.carHiddenPlaces }.map { CarPlace(it.name, it.lat, it.lon) }
             }.collect(map::setPlaces)
         }
+        // A speed or position grown old goes, even when nothing new comes in.
+        lifecycleScope.launch { while (true) { delay(2_000); refreshOverlay() } }
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 guidance.onScreen = true
@@ -283,22 +288,39 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
         map.setStyle("${skin.key}:${c.dark}:${now.settings.car3d}", CarMapStyle.json(c, now.settings.car3d))
     }
 
-    /** The drive so far, on the roads when the map knows them; returns where the vehicle is on the road. */
-    private fun pushRoute(): Pair<Double, Double>? {
+    /**
+     * Puts the vehicle and the drive so far on the map, on the roads when it knows them. Fitting
+     * them to the roads happens off the main thread, so the map keeps moving meanwhile.
+     */
+    private fun place() {
+        val l = lastFix
+        val here = l?.let { it.latitude to it.longitude }
         val t = now.trace
-        if (now.live == null) { map.setRoute(emptyList()); roadLine.reset(); return null }
-        // Up to where the vehicle is now, so the line reaches the arrow.
-        val here = lastFix?.let { it.latitude to it.longitude }
-        if (!now.settings.followRoads) {
-            val pts = ArrayList<Pair<Double, Double>>(t.lat.size + 1)
-            for (i in t.lat.indices) pts += t.lat[i] to t.lon[i]
-            here?.let { pts += it }
-            map.setRoute(pts)
-            return null
+        val live = now.live
+        val roads = now.settings.followRoads
+        if (live == null) roadLine.reset()
+        placeJob?.cancel()
+        placeJob = lifecycleScope.launch {
+            val line = when {
+                live == null -> LiveRoadLine.Line(emptyList(), null)
+                // Up to where the vehicle is now, so the line reaches the arrow.
+                !roads -> LiveRoadLine.Line(t.lat.indices.map { t.lat[it] to t.lon[it] } + listOfNotNull(here), null)
+                else -> withContext(Dispatchers.Default) { roadLine.update(t.lat, t.lon, here) }
+            }
+            map.setRoute(line.points)
+            if (l != null) map.setFix(fixOf(l, line))
         }
-        val line = roadLine.update(t.lat, t.lon, here)
-        map.setRoute(line.points)
-        return line.onRoad
+    }
+
+    /** The vehicle's position with the way ahead: along the trip being followed, else along the road it is on. */
+    private fun fixOf(l: Location, line: LiveRoadLine.Line): CarFix {
+        val gps = if (l.hasSpeed()) l.speed else 0f
+        val speed = now.live?.let { carSpeed(it, System.currentTimeMillis()) } ?: gps
+        val heading = l.bearing.takeIf { l.hasBearing() && gps > 1.5f } ?: now.trace.heading
+        val age = if (l.elapsedRealtimeNanos > 0) (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1e9 else 0.0
+        val path = guidance.ahead() ?: line.ahead.ifEmpty { listOf(line.onRoad ?: (l.latitude to l.longitude)) }
+        // An old position (the last known one, at the start) says nothing about moving now.
+        return CarFix(l.latitude, l.longitude, heading, if (age > FIX_FRESH_MS / 1000) 0f else speed, l.time, path, age)
     }
 
     /** Keeps the road shapes around the vehicle loaded (from the phone's tile cache, or downloaded). */
@@ -315,7 +337,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
                 }
             }.getOrNull() ?: return@launch
             roadLine.setNet(net, want)
-            pushRoute()
+            place()
         }
     }
 
@@ -349,12 +371,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
     private fun onFix(l: Location) {
         lastFix = l
         val speed = if (l.hasSpeed()) l.speed else 0f
-        val heading = l.bearing.takeIf { l.hasBearing() && speed > 1.5f } ?: now.trace.heading
         loadRoads(l.latitude, l.longitude)
-        // On a road the arrow sits on it, where the drive line ends.
-        val onRoad = if (now.live != null) pushRoute() else null
-        val (lat, lon) = onRoad ?: (l.latitude to l.longitude)
-        map.setFix(CarFix(lat, lon, heading, speed, l.time))
         if (guidance.active) {
             guidance.onFix(l.latitude, l.longitude, speed)
             if (guidance.progress?.arrived == true) {
@@ -362,6 +379,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
                 else if (l.time - arrivedAt >= ARRIVED_END_MS) endGuidance()
             }
         }
+        place()
         refreshOverlay()
     }
 
@@ -378,7 +396,6 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
         val obdLive = live != null && now.obd.status == ObdStatus.LIVE
         val sample = now.obd.sample.takeIf { obdLive }
         val hot = sample?.coolant?.let { it.isFinite() && it >= HOT_C } == true
-        val (pt, angle) = map.puck() ?: (null to 0f)
         o.state = OverlayState(
             colors = colors(),
             speed = speed?.let(f::speedValue),
@@ -388,8 +405,6 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
             warn = (obdLive && now.obd.mil) || hot,
             road = map.road,
             area = map.area,
-            puck = pt,
-            puckAngle = angle,
             puckFresh = fix != null && time - fix.time <= FIX_FRESH_MS,
         )
     }
@@ -398,7 +413,7 @@ internal class CarMapScreen(carContext: CarContext) : Screen(carContext), Surfac
         map.attach(surfaceContainer)
         applyStyle()
         map.northUp = now.settings.carNorthUp
-        pushRoute()
+        place()
         refreshOverlay()
     }
 
