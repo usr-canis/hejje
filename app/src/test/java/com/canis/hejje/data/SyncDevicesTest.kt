@@ -396,6 +396,25 @@ class SyncDevicesTest {
         assertEquals("a", HejjeJson.decodeFromString(com.canis.hejje.domain.BackupFile.serializer(), file).trips.single().uuid)
     }
 
+    @Test fun updatingFrom1_44_sendsNothingAgain_andStillKnowsWhatWasDeleted() = runBlocking {
+        val a = Device("phone")
+        for (i in 1..5) a.drive("t$i", i * 2L)
+        a.gh.sync()
+        // As 1.44.2 leaves it: no list of changes yet, one trip deleted and one edited but not sent.
+        a.trips.delete(a.id("t1")); a.note("t2", "edited before the update")
+        a.db.openHelper.writableDatabase.apply { execSQL("DELETE FROM changes"); execSQL("INSERT INTO changes(uuid, deleted, old) SELECT uuid, 0, 1 FROM trips") }
+        val file = File(a.context.filesDir, "github-sync-base.json")
+        val old = file.readText()
+        file.writeText(old.replace(",\"v\":1", "").also { check(it != old) })
+        File(a.context.filesDir, "github-edits.json").delete()
+        assertEquals("not shown as waiting", 0, a.db.changes().all().count { !it.old })
+        val s = a.gh.syncBoth()
+        assertEquals(listOf(0, 1, 1, 0), listOf(s.added, s.changed, s.removed, s.pulled))
+        assertEquals(4, a.trips.all().size)
+        assertEquals("edited before the update", there("t2").note)
+        settled(a)
+    }
+
     @Test fun twoPlacesEdited_theNewestNameStays() = runBlocking {
         val a = Device("phone")
         a.db.zones().upsert(ZoneEntity(0, "Home", 12.97, 77.59, 200.0))
