@@ -2,6 +2,7 @@ package com.canis.hejje.ui
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
@@ -382,8 +383,19 @@ class ObdScreensTest {
         rule.onAllNodesWithText("rpm", substring = true, useUnmergedTree = true).assertCountEquals(0)
         app.container.obd.showForTest(ObdLive(ObdStatus.LOST, sample, 2, fuelUnit = "L", connected = true))
         rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("OBD signal 0 of 4").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("OBD adapter lost", substring = true).assertExists()
         shot("$name-lost")
-        assertTrue(app.container.obd.live.value.status == ObdStatus.LOST)
+        // A hot engine speaks up on the card, and on the live page also with the map full.
+        app.container.obd.showForTest(ObdLive(ObdStatus.LIVE, sample.copy(t = System.currentTimeMillis(), coolant = 112f), 0, 6.2f, 15.8f, "L"))
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithText("Engine hot", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("$name-hot")
+        rule.onNodeWithContentDescription("Live map").performClick()
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Full screen map").fetchSemanticsNodes().isNotEmpty() }
+        shot("$name-hot-page")
+        rule.onNodeWithContentDescription("Full screen map").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Engine hot", substring = true).assertIsDisplayed()
+        shot("$name-hot-down")
         rule.runOnUiThread { controller.manualStop() }
     }
 

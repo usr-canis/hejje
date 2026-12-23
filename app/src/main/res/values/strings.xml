@@ -178,6 +178,11 @@
     <string name="drive_speed_unknown">Speed unknown</string>
     <string name="drive_signal_car">OBD</string>
     <string name="drive_signal_gps">GPS</string>
+    <string name="drive_alert_check">Check engine light is on</string>
+    <string name="drive_alert_hot">Engine hot · %1$s</string>
+    <string name="drive_alert_battery">Battery not charging · %1$s</string>
+    <string name="drive_alert_lost">OBD adapter lost, reconnecting</string>
+    <string name="drive_alert_missing">OBD adapter not found. Is it switched on?</string>
     <string name="drive_signal_said">%1$s signal %2$d of 4</string>
     <string name="live_map_row_summary">3D buildings and places</string>
     <string name="live_map_title">Live map</string>

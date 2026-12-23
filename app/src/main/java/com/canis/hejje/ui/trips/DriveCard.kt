@@ -180,7 +180,7 @@ internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?
 /**
  * Driving, on the trips page: the drive so far on its map, with the speed, the road and the place, the
  * distance and the time under it. How well it is recorded shows as circles; the engine's readings are
- * kept for the trip's own page.
+ * kept for the trip's own page, and speak up here only as a warning.
  */
 @Composable
 internal fun DriveCard(
@@ -219,7 +219,7 @@ internal fun DriveCard(
         }
         // The drive so far on its map. It opens the live page and takes no fingers itself, so the list scrolls.
         val label = stringResource(R.string.live_open)
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(mapHeight(300, .34f)).clip(RoundedCornerShape(16.dp)).background(Drive.window)) {
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(mapHeight(300, .34f) - if (driveWarning(obd) != null) 52.dp else 0.dp).clip(RoundedCornerShape(16.dp)).background(Drive.window)) {
             LivePreview(Modifier.fillMaxSize().clearAndSetSemantics {}, place)
             MapCredit(Modifier.align(Alignment.BottomEnd))
             Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onMap).semantics { contentDescription = label })
@@ -227,6 +227,7 @@ internal fun DriveCard(
         Spacer(Modifier.height(8.dp))
         LiveHead(live, obd, place.road, place.area, f, Drive.text, Drive.muted, Drive.text.copy(alpha = 0.16f))
         LiveFigures(live, f, Drive.text, Drive.muted)
+        WarningLine(obd, Modifier.padding(top = 16.dp))
         OutlinedButton(
             onClick = onStop, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 48.dp),
             border = BorderStroke(1.5.dp, Drive.text), colors = ButtonDefaults.outlinedButtonColors(contentColor = Drive.text),

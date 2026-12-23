@@ -34,6 +34,20 @@ class DriveCardTest {
         assertEquals(0, Signal.obd(ObdLive(ObdStatus.LOST), now))
     }
 
+    private fun engine(coolant: Float = 88f, volts: Float = 14.1f, rpm: Float = 2140f, mil: Boolean = false) =
+        ObdLive(ObdStatus.LIVE, ObdSample(0, 0, speed = 86f, rpm = rpm, coolant = coolant, volts = volts), mil = mil)
+
+    @Test fun warnings_onlyWhenSomethingIsWrong_mostSeriousFirst() {
+        assertNull(driveWarning(null))
+        assertNull(driveWarning(engine()))
+        assertEquals(DriveWarning.HOT, driveWarning(engine(coolant = 106f)))
+        assertEquals(DriveWarning.BATTERY, driveWarning(engine(volts = 12.1f)))
+        assertEquals(DriveWarning.CHECK_ENGINE, driveWarning(engine(coolant = 110f, mil = true)))
+        assertNull("engine off", driveWarning(engine(volts = 12.1f, rpm = 0f)))
+        assertEquals(DriveWarning.ADAPTER_LOST, driveWarning(ObdLive(ObdStatus.LOST, connected = true)))
+        assertEquals(DriveWarning.ADAPTER_MISSING, driveWarning(ObdLive(ObdStatus.LOST)))
+    }
+
     private fun trip(lat: Double, lon: Double, place: String?) = TripEntity(
         uuid = "u", startTime = 0, endTime = 1, distanceM = 0.0, movingMs = 0, idleMs = 0, stoppedMs = 0, maxSpeed = 0f,
         stopCount = 0, stopMs = 0, elevGain = 0f, elevLoss = 0f, altMin = null, altMax = null, hardBrakes = 0, hardAccels = 0,

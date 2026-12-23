@@ -34,7 +34,7 @@
 - Ends on Bluetooth disconnect or after standing still; each vehicle sets which.
 - Started by hand with no vehicle's Bluetooth connected? The trip stays "Vehicle not set" and you're asked which it was. Nothing is guessed.
 - If Android blocks a start in the background, a notification lets you start with one tap, and missed connections are caught up when the app next runs.
-- A calm drive card while you drive: the route so far on a map, the speed, distance and time, the road and the place, and how good the GPS and OBD signals are.
+- A calm drive card while you drive: the route so far on a map, the speed, distance and time, the road and the place, and how good the GPS and OBD signals are. With an adapter, it warns you when the engine is hot, the battery is not charging or the check engine light is on.
 - Speed comes from GPS plus the phone's motion sensors, so it reacts quickly and reads zero when you stop.
 
 ### Vehicles

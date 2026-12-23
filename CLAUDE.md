@@ -57,7 +57,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 ## Live map
 - It comes up by itself when a drive starts, and when the app is opened during one. Back goes to the trips, and it stays closed until the app is opened anew.
 - The recording card on Trips has a map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording line, bar or dot anywhere else.
-- While recording, only: speed, distance, time, the road and the place. Never the engine's readings or warnings; they are recorded and shown on the trip's page. The timeline, speed and elevation stay in the sheet, pulled up.
+- While recording, only: speed, distance, time, the road and the place. Never the engine's readings; they are recorded and shown on the trip's page. A warning (`WarningLine`: check engine, hot, battery, adapter lost) always shows, on the card and on the page also with the sheet down, and only while something is wrong. The timeline, speed and elevation stay in the sheet, pulled up.
 - How well it records is four circles for GPS and four for OBD (`Signals`), wherever a recording shows: page, card, notification, widget. OBD only with an adapter.
 - The page is the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, Stop. Up: the drive so far.
 - No navigation, and no Android Auto: both are gone for good.

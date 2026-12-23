@@ -103,6 +103,7 @@ import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
 import com.canis.hejje.ui.trips.ShownSpeed
 import com.canis.hejje.ui.trips.Signals
+import com.canis.hejje.ui.trips.WarningLine
 import com.canis.hejje.ui.trips.elapsed
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.cos
@@ -169,6 +170,8 @@ internal fun LiveScreen(onBack: () -> Unit) {
         head = {
             val area = reserve?.let { stringResource(R.string.live_reserve, it) } ?: place.area
             LiveHead(live, obd, place.road, area, f, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outlineVariant)
+            // With the speed, so it shows also while the map fills the screen.
+            WarningLine(adapter, Modifier.padding(top = 8.dp, bottom = 16.dp))
         },
         more = R.string.live_more,
         backLeaves = true,
