@@ -61,7 +61,7 @@ data class WidgetData(
     val live: WidgetLive?,
 )
 
-/** A drive being recorded: its distance, how long, and where the speed comes from. */
+/** A drive being recorded: its distance, how long, and its signals. */
 data class WidgetLive(val value: String, val unit: String, val line: String, val status: String, val signal: String?)
 
 /** The layouts' sizes. Android picks the largest that fits the space the launcher really gives. */
@@ -119,7 +119,7 @@ private fun Surface(d: WidgetData, open: Action, vertical: Dp = 16.dp, content: 
     ) { content() }
 }
 
-/** "THIS WEEK" or "● Recording", and on the right the wordmark or where the speed comes from. */
+/** "THIS WEEK" or "● Recording", and on the right the wordmark or the signals. */
 @Composable
 private fun Header(d: WidgetData, brand: Boolean) {
     val context = LocalContext.current
@@ -130,7 +130,8 @@ private fun Header(d: WidgetData, brand: Boolean) {
             if (brand) Wordmark(context.getColor(R.color.widget_text))
         } else {
             Image(ImageProvider(R.drawable.widget_dot), null, GlanceModifier.size(8.dp))
-            Text(live.status, GlanceModifier.defaultWeight().padding(start = 8.dp), style = TextStyle(color = driveText, fontSize = LINE, fontWeight = FontWeight.Medium), maxLines = 1)
+            // A small widget has room for one of the two: the dot says that it records.
+            Text(if (brand) live.status else live.signal?.substringBefore("  ") ?: live.status, GlanceModifier.defaultWeight().padding(start = 8.dp), style = TextStyle(color = driveText, fontSize = LINE, fontWeight = FontWeight.Medium), maxLines = 1)
             if (brand && live.signal != null) Text(live.signal, style = TextStyle(color = driveMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -148,8 +149,8 @@ fun SheetPage(
         ) {
             OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full && !backLeaves) sheet.go(PullSheet.Stop.MIDDLE) else onBack() }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { middle() }
-            // As wide as the back button also when empty, so the middle stays in the middle.
-            Box(Modifier.size(MapButton)) { end() }
+            // At least as wide as the back button, also when empty, so the middle stays in the middle.
+            Box(Modifier.sizeIn(minWidth = MapButton, minHeight = MapButton)) { end() }
         }
     }
 }

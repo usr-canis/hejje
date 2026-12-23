@@ -11,6 +11,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.view.Choreographer
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.withRotation
@@ -19,11 +20,15 @@ import com.canis.hejje.domain.Glide
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
+import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.sin
 import kotlin.math.tan
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -33,10 +38,12 @@ import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point as GeoPoint
 
 /** One of the user's places on the live map. */
@@ -53,21 +60,24 @@ internal data class LiveFix(
     val tunnel: Boolean = false,
 )
 
+/** What a live map is for: the page, the recording card's picture of the whole drive, or the parked vehicle. */
+internal enum class LiveKind { PAGE, DRIVE, PARKED }
+
 /**
- * The live map of the drive being recorded: it moves [view]'s map with the vehicle, heading-up and
- * tilted by default or north-up, until the user pans; it then stays put until [recenter]. It also
- * reads which road and area the vehicle is on from the map's own data, so no address lookups are
- * needed.
+ * The live map of the drive being recorded: it moves [view]'s map with the vehicle, heading-up and tilted,
+ * until the user pans; it then stays put until [recenter]. It also reads which road and area the vehicle is
+ * on from the map's own data, so no address lookups are needed.
  *
- * Everything that moves is moved together, frame by frame, by [frame]: the arrow ([Glide], drawn by
- * [puckView]), the camera behind it and the end of the drive line. It stops when nothing moves any
- * more, and while the page is not looked at ([running] false between [stop] and [start]).
+ * Everything that moves is moved together, frame by frame, by [frame]: the vehicle ([Glide]), the [tiger]
+ * in its place, the camera behind it and the end of the drive line. It stops when nothing moves any more,
+ * and while the page is not looked at ([running] false between [stop] and [start]).
  */
 internal class LiveMap(
-    private val view: MapView, private val puckView: PuckView, private val density: Float,
-    /** A small picture of the whole drive, north up, that takes no fingers. */
-    private val overview: Boolean = false,
+    private val view: MapView, private val tiger: TigerView, /** Instead of the tiger, on a phone that cannot draw it. */ private val puckView: PuckView,
+    private val density: Float, private val kind: LiveKind = LiveKind.PAGE,
 ) {
+    /** A small picture that takes no fingers. */
+    private val overview = kind != LiveKind.PAGE
     /** What the drive covers so far: south, west, north, east. */
     private var box: DoubleArray? = null
     /** The overview as it is, easing: middle (as [Overview] has it) and zoom. */
@@ -80,9 +90,17 @@ internal class LiveMap(
         set(value) { if (field != value) { field = value; wake() } }
     private var fix: LiveFix? = null
     private val glide = Glide()
-    /** The drive so far without its last stretch, and that stretch: only this follows the arrow. */
+    /** The drive so far and how far along each point is; [route] is it without its last stretch, and that stretch: only this follows the vehicle. */
+    private var line: List<Pair<Double, Double>> = emptyList()
+    private var along = DoubleArray(0)
     private var route: List<Pair<Double, Double>> = emptyList()
     private var tail: List<Pair<Double, Double>> = emptyList()
+    private var tailAt = 0
+    private var tailStep = 0.0
+    /** What the stripes were last drawn for. */
+    private var striped: List<Any>? = null
+    /** The part long behind, as last handed to the map: as long as the drive, so only when it really grew. */
+    private var old: List<Pair<Double, Double>>? = null
     private var tipAt = 0L
     /** The camera as it is, easing to where it should be: zoom, tilt, turn, and the space around the vehicle. */
     private var camera: DoubleArray? = null
@@ -93,23 +111,25 @@ internal class LiveMap(
     private var lastFrame = 0L
     private val ticker = Choreographer.FrameCallback(::frame)
     private var looked = false
-    /** Two fingers on the map: it is theirs until they let go. */
+    /** Two fingers on the map: they set the zoom, and it goes on following. */
     private var held = false
+    private var pinch: ScaleGestureDetector? = null
     private var places: List<LivePlace> = emptyList()
-    var northUp = false
-        set(value) { field = value; map?.uiSettings?.isTiltGesturesEnabled = !value; wake() }
     /** The user moved the map: it stops following until [recenter]. */
-    var browsing = false
-        private set(value) { if (field != value) { field = value; onBrowsing?.invoke(value) } }
-    var onBrowsing: ((Boolean) -> Unit)? = null
-    /** The zoom while following: only a pinch changes it. */
-    var zoom = DEFAULT_ZOOM
-        set(value) { field = value.coerceIn(MIN_ZOOM, MAX_ZOOM); wake() }
-    /** Called with the zoom and tilt two fingers left, to keep them for next time. */
-    var onView: ((zoom: Double, tilt: Double) -> Unit)? = null
-    /** The tilt while following heading-up, degrees. */
-    var tilt = TILT
-        set(value) { field = value.coerceIn(0.0, MAX_TILT); wake() }
+    private var browsing = false
+        set(value) {
+            if (field == value) return
+            field = value
+            // Followed, a pinch goes round the vehicle ([pinch]); moved, the map's own does.
+            map?.uiSettings?.isZoomGesturesEnabled = value
+            tell()
+        }
+    /** Whether the view is not the usual one any more, for the button that brings it back. */
+    var onMoved: ((Boolean) -> Unit)? = null
+    /** The zoom while following: a pinch changes it, [recenter] resets it. */
+    private var zoom = DEFAULT_ZOOM
+
+    private fun tell() { onMoved?.invoke(browsing || abs(zoom - DEFAULT_ZOOM) > .05) }
 
     /** The road and area under the vehicle, as last read from the map (each confirmed twice). */
     var road: String? = null
@@ -126,7 +146,9 @@ internal class LiveMap(
         map = m
         m.uiSettings.apply {
             isRotateGesturesEnabled = false
-            isTiltGesturesEnabled = !northUp
+            // The tilt belongs to the zoom.
+            isTiltGesturesEnabled = false
+            isZoomGesturesEnabled = false
             isDoubleTapGesturesEnabled = false
             isQuickZoomGesturesEnabled = false
             isScaleVelocityAnimationEnabled = false
@@ -140,7 +162,16 @@ internal class LiveMap(
             wake()
             return
         }
-        view.addOnDidFinishRenderingFrameListener { _, _, _ -> if (browsing || held) showPuck() }
+        pinch = ScaleGestureDetector(view.context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(d: ScaleGestureDetector): Boolean {
+                if (browsing) return true
+                zoom = (zoom + log2(d.scaleFactor.toDouble())).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                tell()
+                wake()
+                return true
+            }
+        }).apply { isQuickScaleEnabled = false }
+        view.addOnDidFinishRenderingFrameListener { _, _, _ -> if (browsing) showPuck() }
         m.addOnMoveListener(object : MapLibreMap.OnMoveListener {
             override fun onMoveBegin(detector: MoveGestureDetector) { if (!held && detector.pointersCount == 1) browsing = true }
             override fun onMove(detector: MoveGestureDetector) = Unit
@@ -148,40 +179,33 @@ internal class LiveMap(
         })
         view.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                // A pinch goes round the vehicle, so following it is not lost.
-                MotionEvent.ACTION_POINTER_DOWN -> if (!held) { held = true; m.uiSettings.focalPoint = if (browsing) null else puck()?.first }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (held) { held = false; letGo(m) }
+                // Two fingers do not pan while it follows.
+                MotionEvent.ACTION_POINTER_DOWN -> if (!browsing) { held = true; m.uiSettings.isScrollGesturesEnabled = false }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (held) { held = false; m.uiSettings.isScrollGesturesEnabled = true }
             }
+            pinch?.onTouchEvent(e)
             false
         }
         pending?.let { (key, json) -> load(key, json) }
         wake()
     }
 
-    private fun letGo(m: MapLibreMap) {
-        m.uiSettings.focalPoint = null
-        if (browsing) return
-        zoom = m.cameraPosition.zoom
-        if (!northUp) tilt = m.cameraPosition.tilt
-        onView?.invoke(zoom, tilt)
-        recenter()
-    }
-
     /** The page is looked at: things move. */
-    fun start() { looked = true; wake() }
+    fun start() { looked = true; tiger.awake = true; wake() }
 
     /** Out of sight, or on the way out: nothing is drawn. */
     fun stop() {
         looked = false
+        tiger.awake = false
         Choreographer.getInstance().removeFrameCallback(ticker)
         running = false; camera = null
     }
 
-    fun detach() { stop(); view.setOnTouchListener(null); map = null; style = null; styleKey = null }
+    fun detach() { stop(); tiger.close(); view.setOnTouchListener(null); map = null; style = null; styleKey = null }
 
     private var pending: Pair<String, String>? = null
 
-    /** Shows [skin]; [key] tells when it changed (skin, day or night, 3D). */
+    /** Shows this style; [key] tells when it changed (day or night, 3D). */
     fun setStyle(key: String, json: String) {
         pending = key to json
         if (key != styleKey) load(key, json)
@@ -192,6 +216,9 @@ internal class LiveMap(
         styleKey = key
         m.setStyle(Style.Builder().fromJson(json)) { s ->
             style = s
+            striped = null
+            old = null
+            namesBut(road)
             pushRoute()
             pushTip()
             pushPlaces()
@@ -199,14 +226,30 @@ internal class LiveMap(
     }
 
     fun setRoute(points: List<Pair<Double, Double>>) {
-        if (overview) { box = Overview.box(points); wake() }
-        // Split where the last stretch begins, on a round number of metres, so that the long line
-        // (and a skin's stripes) seldom starts anew. Both parts have that point: the line is unbroken.
-        val at = tailStart(points)
-        tail = points.subList(at, points.size)
-        val head = points.subList(0, if (points.isEmpty()) 0 else at + 1)
-        if (head != route) { route = head; pushRoute() }
+        if (kind == LiveKind.DRIVE) { box = Overview.box(points); wake() }
+        line = points
+        along = along(points)
+        striped = null
+        split()
         pushTip()
+    }
+
+    /**
+     * Split where the last stretch begins, on a round number of metres, so that the long line seldom starts
+     * anew. Both parts have that point: the line is unbroken.
+     */
+    private fun split() {
+        tailStep = tailStep(behind())
+        tailAt = tailStart(along, tailStep)
+        tail = line.subList(tailAt, line.size)
+        val head = line.subList(0, if (line.isEmpty()) 0 else tailAt + 1)
+        if (head != route) { route = head; pushRoute() }
+    }
+
+    /** The parked vehicle stands here. */
+    fun park(lat: Double, lon: Double) {
+        glide.fix(listOf(lat to lon), 0f, 0f)
+        wake()
     }
 
     fun setPlaces(list: List<LivePlace>) {
@@ -217,13 +260,57 @@ internal class LiveMap(
 
     private fun pushRoute() = pushLine(LiveMapStyle.ROUTE, route)
 
-    /** The last stretch of the drive, up to exactly where the arrow is. */
-    private fun pushTip() = pushLine(LiveMapStyle.TIP, if (glide.placed) Glide.tip(if (tail.isEmpty()) tail else tail + fix?.path.orEmpty(), glide.lat, glide.lon) else tail)
+    /** How far behind the vehicle the line ends, metres: clear of the tiger and its tail. */
+    private fun behind(): Double {
+        if (tiger.failed || !glide.placed) return 0.0
+        val scale = scale() ?: return 0.0
+        return ROOM * Tiger.size(scale) / scale
+    }
 
-    private fun pushLine(source: String, points: List<Pair<Double, Double>>) {
+    /** Dp to a metre where the vehicle is. */
+    private fun scale(): Double? {
+        val m = map ?: return null
+        val flat = 512 * 2.0.pow(m.cameraPosition.zoom) / (EARTH * cos(Math.toRadians(glide.lat)))
+        // Followed, the map's middle is the vehicle; moved away, things farther off are smaller.
+        if (!browsing) return flat
+        val a = m.projection.toScreenLocation(LatLng(glide.lat, glide.lon))
+        val turn = Math.toRadians(m.cameraPosition.bearing)
+        val b = m.projection.toScreenLocation(LatLng(glide.lat - sin(turn) * SPAN / 110_540, glide.lon + cos(turn) * SPAN / (111_320 * cos(Math.toRadians(glide.lat)))))
+        return (hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble()) / SPAN / density).takeIf { it.isFinite() && it > 0 } ?: flat
+    }
+
+    /** The last stretch of the drive, up to just behind the vehicle, and the stripes on it. */
+    private fun pushTip() {
+        if (kind == LiveKind.PARKED) return
+        val behind = behind()
+        if (tailStep(behind) != tailStep) split()
+        if (!glide.placed || tail.isEmpty()) { pushLine(LiveMapStyle.TIP, tail); return }
+        val tip = cutEnd(Glide.tip(tail + fix?.path.orEmpty(), glide.lat, glide.lon), behind)
+        pushLine(LiveMapStyle.TIP, tip)
+        pushStripes(tip)
+    }
+
+    /** Stripes at fixed places on the road: as the drive goes on there are more of them, and none ever moves. */
+    private fun pushStripes(tip: List<Pair<Double, Double>>) {
+        val gap = stripeGap(map?.cameraPosition?.zoom ?: return)
+        val end = along[tailAt] + along(tip).let { if (it.isEmpty()) 0.0 else it.last() }
+        val now = listOf(gap, floor((end - gap * LiveMapStyle.STRIPE) / gap))
+        if (now == striped) return
+        striped = now
+        // Long behind, plain dashes do.
+        val from = floor((end - NEAR_STRIPES * gap) / (20 * gap)) * 20 * gap
+        val near = along.indexOfLast { it <= from }.coerceIn(0, tailAt)
+        val behind = line.subList(0, near + 1)
+        if (behind != old) { old = behind; pushLine(LiveMapStyle.OLD, behind) }
+        pushLines(LiveMapStyle.STRIPES, stripes(line.subList(near, tailAt) + tip, along[near], gap))
+    }
+
+    private fun pushLine(source: String, points: List<Pair<Double, Double>>) = pushLines(source, listOf(points))
+
+    private fun pushLines(source: String, lines: List<List<Pair<Double, Double>>>) {
         val src = style?.getSourceAs<GeoJsonSource>(source) ?: return
-        val pts = points.map { GeoPoint.fromLngLat(it.second, it.first) }
-        src.setGeoJson(FeatureCollection.fromFeatures(if (pts.size >= 2) listOf(Feature.fromGeometry(LineString.fromLngLats(pts))) else emptyList()))
+        val shapes = lines.filter { it.size >= 2 }.map { l -> l.map { GeoPoint.fromLngLat(it.second, it.first) } }
+        src.setGeoJson(FeatureCollection.fromFeatures(if (shapes.isEmpty()) emptyList() else listOf(Feature.fromGeometry(MultiLineString.fromLngLats(shapes)))))
     }
 
     private fun pushPlaces() {
@@ -247,8 +334,11 @@ internal class LiveMap(
         if (v > 1f) wake()
     }
 
+    /** Back to the vehicle, and to the usual zoom, tilt and direction. */
     fun recenter() {
         browsing = false
+        zoom = DEFAULT_ZOOM
+        tell()
         map?.cameraPosition?.let { c ->
             val t = c.target ?: return@let
             camera?.let { cam -> cam[ZOOM] = c.zoom; cam[TILTED] = c.tilt; cam[BEARING] = c.bearing }
@@ -284,14 +374,19 @@ internal class LiveMap(
         val m = map
         if (m == null) { running = false; return }
         val dt = if (lastFrame == 0L) 1.0 / 60 else (now - lastFrame) / 1e9
-        // 60 frames a second at most, also on a phone with a faster screen; the small picture needs only 20.
-        if (dt < if (overview) 0.045 else 0.012) { Choreographer.getInstance().postFrameCallback(ticker); return }
+        // 60 frames a second at most, also on a phone with a faster screen; the small picture needs only 30.
+        if (dt < if (kind == LiveKind.DRIVE) 0.03 else 0.012) { Choreographer.getInstance().postFrameCallback(ticker); return }
         lastFrame = now
         var moving = glide.step(dt.coerceAtMost(0.25))
-        if (overview) moving = moveOver(m, dt.coerceAtMost(0.25)) || moving
-        else if (!browsing && !held) moving = moveCamera(m, dt.coerceAtMost(0.25)) || moving
+        when (kind) {
+            LiveKind.DRIVE -> moving = moveOver(m, dt.coerceAtMost(0.25)) || moving
+            LiveKind.PARKED -> m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(glide.lat, glide.lon))
+                .zoom(PARKED_ZOOM).tilt(MAX_TILT).bearing(PARKED_TURN).padding(0.0, 36.0 * density, 0.0, 0.0).build()))
+            LiveKind.PAGE -> if (!browsing) moving = moveCamera(m, dt.coerceAtMost(0.25)) || moving
+        }
+        tiger.speed = glide.pace.toFloat()
         showPuck()
-        // Ten times a second is enough for the line: its end is under the arrow.
+        // Ten times a second is enough for the line: the tiger is ahead of its end.
         if (tail.isNotEmpty() && (now - tipAt >= TIP_NS || !moving)) { tipAt = now; pushTip() }
         if (moving) Choreographer.getInstance().postFrameCallback(ticker) else running = false
     }
@@ -314,9 +409,9 @@ internal class LiveMap(
     /** The camera on the vehicle, easing to the zoom, tilt, turn and framing it should have. True while it still moves. */
     private fun moveCamera(m: MapLibreMap, dt: Double): Boolean {
         val v = visible ?: Rect(0, 0, view.width, view.height)
-        val (above, below) = framing(v, density, northUp)
+        val (above, below) = framing(v, density)
         val want = doubleArrayOf(
-            zoom, if (northUp) 0.0 else tilt, if (northUp) 0.0 else glide.heading,
+            zoom, tiltAt(zoom), glide.heading,
             v.left.toDouble(), v.top + above, (view.width - v.right).toDouble(), view.height - v.bottom + below,
         )
         val cam = camera ?: want.copyOf().also { camera = it }
@@ -338,11 +433,12 @@ internal class LiveMap(
     }
 
     private fun showPuck() {
-        val (at, angle) = puck() ?: (null to 0f)
-        puckView.set(at, angle)
+        val p = puck()
+        if (tiger.failed) { puckView.set(p?.first, p?.second ?: 0f); return }
+        tiger.place(p?.first, p?.second?.toDouble() ?: 0.0, map?.cameraPosition?.tilt ?: 0.0, scale() ?: return)
     }
 
-    /** The vehicle on screen and which way its arrow points, or null before the map or a position. */
+    /** The vehicle on screen and which way it goes there, or null before the map or a position. */
     private fun puck(): Pair<PointF, Float>? {
         val m = map ?: return null
         if (!glide.placed) return null
@@ -353,8 +449,17 @@ internal class LiveMap(
     private fun readPlace() {
         val m = map ?: return
         val f = fix ?: return
-        if (style == null || overview) return
+        if (style == null || kind == LiveKind.PARKED) return
         val (pt, _) = puck() ?: return
+        if (overview) {
+            // Too far out for roads; the area is the one it can name.
+            if (f.t - areaReadAt < AREA_EVERY_MS && area != null) return
+            areaReadAt = f.t
+            val seen = runCatching { m.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), LiveMapStyle.AREA_QUERY) }.getOrNull().orEmpty()
+            val a = nearestArea(seen.mapNotNull(::areaOf), f.lat, f.lon) ?: return
+            if (a != area) { area = a; onChanged?.invoke() }
+            return
+        }
         val r = 20f * density
         val roads = runCatching { m.queryRenderedFeatures(RectF(pt.x - r, pt.y - r, pt.x + r, pt.y + r), LiveMapStyle.ROAD_QUERY) }.getOrNull().orEmpty()
             .mapNotNull(::roadName).distinct()
@@ -365,7 +470,7 @@ internal class LiveMap(
         }
         var changed = false
         if (next != road) {
-            if (next == roadCandidate || road == null) { road = next; changed = true } else roadCandidate = next
+            if (next == roadCandidate || road == null) { road = next; changed = true; namesBut(next) } else roadCandidate = next
         } else roadCandidate = null
         if (f.t - areaReadAt >= AREA_EVERY_MS || area == null) {
             areaReadAt = f.t
@@ -377,6 +482,11 @@ internal class LiveMap(
         if (changed) onChanged?.invoke()
     }
 
+    /** The road being driven has its name on the page, not under the drive's line. */
+    private fun namesBut(road: String?) {
+        (style?.getLayer(LiveMapStyle.ROAD_NAME) as? SymbolLayer)?.setFilter(Expression.raw(LiveMapStyle.namesBut(road)))
+    }
+
     private fun roadName(f: Feature): String? =
         (f.getStringProperty("name:latin") ?: f.getStringProperty("name") ?: f.getStringProperty("ref"))?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -386,45 +496,111 @@ internal class LiveMap(
         return MapArea(name, f.getStringProperty("class").orEmpty(), p.latitude(), p.longitude())
     }
 
-    private companion object {
-        const val TILT = 50.0
-        const val MAX_TILT = 60.0
-        const val DEFAULT_ZOOM = 16.5
-        const val MIN_ZOOM = 4.0
-        const val MAX_ZOOM = 19.5
+    companion object {
+        /** The usual view: streets close enough to read, and the road ahead. */
+        const val DEFAULT_ZOOM = 16.8
+        const val MAX_TILT = 50.0
+
+        /** The tilt belongs to the zoom: close in it looks ahead, far out it lies flat. */
+        fun tiltAt(zoom: Double) = MAX_TILT * Tiger.smooth(12.8, 15.6, zoom)
+
+        /** From one stripe to the next, metres: about the same on screen at every zoom. */
+        fun stripeGap(zoom: Double) = 11 * 2.0.pow(maxOf(-1.0, Math.round(2 * (16.5 - zoom)) / 2.0))
+
+        private const val PARKED_ZOOM = 16.6
+        /** Seen from the side, so that its face shows. */
+        private const val PARKED_TURN = 92.0
+        /** From the vehicle to the end of the line, in the tiger's own measure. */
+        private const val ROOM = 1.5
+        private const val EARTH = 40_075_016.686
+        private const val SPAN = 20.0
+        private const val NEAR_STRIPES = 130
+        private const val MIN_ZOOM = 4.0
+        private const val MAX_ZOOM = 19.5
         /** The camera's own easing, seconds: turning, and everything else. */
-        const val TURN_S = 0.45
-        const val VIEW_S = 0.18
-        const val OVER_S = 0.5
-        const val ZOOM = 0
-        const val TILTED = 1
-        const val BEARING = 2
+        private const val TURN_S = 0.45
+        private const val VIEW_S = 0.18
+        private const val OVER_S = 0.5
+        private const val ZOOM = 0
+        private const val TILTED = 1
+        private const val BEARING = 2
         /** The stretch of the drive line redrawn as the vehicle moves, metres, and how often. */
-        const val TIP_NS = 100_000_000L
-        const val AREA_EVERY_MS = 5_000L
+        private const val TIP_NS = 100_000_000L
+        private const val AREA_EVERY_MS = 5_000L
         /** Around a stop looked at, degrees. */
-        const val NEAR = 0.002
+        private const val NEAR = 0.002
     }
 }
 
 /**
- * Space to leave above and below the vehicle in the free area [v], px, so that it sits about two
- * thirds down (more of the road ahead shows), or in the middle with north up, and always clear of
- * the edge.
+ * Space to leave above and below the vehicle in the free area [v], px, so that it sits seven tenths down
+ * (more of the road ahead shows), and always clear of the edge.
  */
-internal fun framing(v: Rect, d: Float, northUp: Boolean): Pair<Double, Double> {
-    val y = minOf(if (northUp) v.exactCenterY() else v.top + v.height() * .68f, maxOf(v.bottom - 44f * d, v.exactCenterY()))
+internal fun framing(v: Rect, d: Float): Pair<Double, Double> {
+    val y = minOf(v.top + v.height() * .70f, maxOf(v.bottom - 52f * d, v.exactCenterY()))
     val shift = 2.0 * y - v.top - v.bottom
     return if (shift >= 0) shift to 0.0 else 0.0 to -shift
 }
 
-/** Where the last stretch of the drive line begins: 80 to 180 m from its end, moving on in steps. */
-internal fun tailStart(points: List<Pair<Double, Double>>): Int {
-    if (points.size < 2) return 0
-    val along = DoubleArray(points.size)
-    for (i in 1 until points.size) along[i] = along[i - 1] + Geo.distance(points[i - 1].first, points[i - 1].second, points[i].first, points[i].second)
-    val from = floor((along.last() - TAIL_M) / TAIL_STEP_M) * TAIL_STEP_M
+/** How far along the line each of its points is, metres. */
+internal fun along(points: List<Pair<Double, Double>>): DoubleArray {
+    val out = DoubleArray(points.size)
+    for (i in 1 until points.size) out[i] = out[i - 1] + Geo.distance(points[i - 1].first, points[i - 1].second, points[i].first, points[i].second)
+    return out
+}
+
+/** The steps in which the last stretch of the line moves on, metres: longer than what is left out [behind] the vehicle. */
+internal fun tailStep(behind: Double): Double {
+    var step = TAIL_STEP_M
+    while (step < behind) step *= 2
+    return step
+}
+
+/** Where the last stretch of the drive line begins: at least 80 m and a [step] from its end. */
+internal fun tailStart(along: DoubleArray, step: Double = TAIL_STEP_M): Int {
+    if (along.size < 2) return 0
+    val from = floor((along.last() - TAIL_M - step) / step) * step
     return along.indexOfLast { it <= from }.coerceAtLeast(0)
+}
+
+/** The point [part] of the way from [a] to [b]. */
+private fun between(a: Pair<Double, Double>, b: Pair<Double, Double>, part: Double) = (a.first + (b.first - a.first) * part) to (a.second + (b.second - a.second) * part)
+
+/** [line] without its last [m] metres. */
+internal fun cutEnd(line: List<Pair<Double, Double>>, m: Double): List<Pair<Double, Double>> {
+    if (m <= 0 || line.size < 2) return line
+    val at = along(line)
+    val end = at.last() - m
+    if (end <= 0) return emptyList()
+    val i = at.indexOfLast { it <= end }.coerceAtMost(line.size - 2)
+    val l = at[i + 1] - at[i]
+    return line.subList(0, i + 1) + between(line[i], line[i + 1], if (l > 0) (end - at[i]) / l else .0)
+}
+
+/**
+ * The stripes across [line], whose first point is [first] metres into the drive: one every [gap] metres of the
+ * drive, each a piece of the line. Only whole ones.
+ */
+internal fun stripes(line: List<Pair<Double, Double>>, first: Double, gap: Double): List<List<Pair<Double, Double>>> {
+    if (line.size < 2) return emptyList()
+    val at = along(line)
+    val out = ArrayList<List<Pair<Double, Double>>>()
+    var i = 0
+    fun point(d: Double): Pair<Double, Double> {
+        while (i < line.size - 2 && at[i + 1] < d) i++
+        val l = at[i + 1] - at[i]
+        return between(line[i], line[i + 1], if (l > 0) (d - at[i]) / l else .0)
+    }
+    var q = ceil(first / gap) * gap - first
+    while (q + gap * LiveMapStyle.STRIPE <= at.last()) {
+        val one = arrayListOf(point(q))
+        val end = q + gap * LiveMapStyle.STRIPE
+        while (i < line.size - 2 && at[i + 1] < end) { i++; one += line[i] }
+        one += point(end)
+        out += one
+        q += gap
+    }
+    return out
 }
 
 /** The view that holds a whole drive, in the map's own flat square (0 to 1 from west to east and from north to south). */
@@ -457,11 +633,11 @@ internal object Overview {
 private const val TAIL_M = 80.0
 private const val TAIL_STEP_M = 100.0
 
-/** The vehicle on the live map: an arrow in a soft halo, grey when the position is old. */
+/** The vehicle on a phone that cannot draw the tiger: an arrow in a soft halo, grey when the position is old. */
 internal class PuckView(context: Context) : View(context) {
     private var at: PointF? = null
     private var angle = 0f
-    var colors: SkinColors? = null
+    var colors: LiveColors? = null
         set(value) { if (field !== value) { field = value; invalidate() } }
     var fresh = true
         set(value) { if (field != value) { field = value; invalidate() } }
@@ -484,7 +660,7 @@ internal class PuckView(context: Context) : View(context) {
     }
 }
 
-internal fun drawPuck(canvas: Canvas, p: PointF, angle: Float, c: SkinColors, fresh: Boolean, d: Float, fill: Paint, path: Path) {
+internal fun drawPuck(canvas: Canvas, p: PointF, angle: Float, c: LiveColors, fresh: Boolean, d: Float, fill: Paint, path: Path) {
     val r = 13f * d
     fill.style = Paint.Style.FILL
     fill.color = if (c.dark) 0x40FFFFFF else 0x30000000

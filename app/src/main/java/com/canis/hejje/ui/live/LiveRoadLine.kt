@@ -51,6 +51,9 @@ internal class LiveRoadLine {
         keys = from
     }
 
+    /** The road at this place, by its name or number. */
+    fun nameAt(lat: Double, lon: Double): String? = net?.let { it.nameAt(it.x(lon), it.y(lat), null) }
+
     @Synchronized fun reset() {
         frozen.clear(); frozenCount = 0; frozenKind = null; firstLat = Double.NaN; firstLon = Double.NaN; lastSize = 0
     }

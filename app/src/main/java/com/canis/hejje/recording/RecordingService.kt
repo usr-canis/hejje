@@ -58,6 +58,8 @@ class RecordingService : Service() {
     private var pressure = Float.NaN
     private var foreground = false
     private var shownText: String? = ""
+    private var shownDistance: String? = null
+    private var shownAt = 0L
     private var shownFinishing: Boolean? = null
     private lateinit var motion: MotionSensors
 
@@ -180,8 +182,16 @@ class RecordingService : Service() {
 
     private fun showNotification(live: LiveState?, finishing: Boolean) {
         val f = formatter()
-        val text = live?.takeIf { it.hasFix }?.let { f.distance(it.distanceM) }
+        val distance = live?.takeIf { it.hasFix }?.let { f.distance(it.distanceM) }
+        val now = System.currentTimeMillis()
+        val container = (application as HejjeApp).container
+        val signal = live?.let { com.canis.hejje.ui.trips.Signal.text(this, it, container.obd.live.value.takeIf { container.settings.current.obdEnabled }, now) }
+        val text = if (signal == null) distance else (distance ?: getString(R.string.notif_waiting_gps)) + "  ·  " + signal
         if (text == shownText && finishing == shownFinishing) return
+        // A signal that comes and goes is no reason to post every second.
+        if (distance == shownDistance && finishing == shownFinishing && shownText != null && now - shownAt < SIGNAL_EVERY_MS) return
+        shownDistance = distance
+        shownAt = now
         shownText = text
         shownFinishing = finishing
         val chip = live?.takeIf { it.hasFix }?.let { f.chipDistance(it.distanceM) }
@@ -313,6 +323,7 @@ class RecordingService : Service() {
     companion object {
         private const val MAX_DRIVE_MS = 24 * 3_600_000L
         private const val WATCH_INTERVAL_MS = 30_000L
+        private const val SIGNAL_EVERY_MS = 15_000L
         private const val WATCHING = "watching"
     }
 }

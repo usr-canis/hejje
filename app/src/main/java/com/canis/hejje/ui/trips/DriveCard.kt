@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -49,28 +48,26 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Garage
-import com.canis.hejje.domain.Meal
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.Totals
 import com.canis.hejje.domain.Vehicle
-import com.canis.hejje.food.NextStop
+import com.canis.hejje.ui.live.LiveFigures
+import com.canis.hejje.ui.live.LiveHead
+import com.canis.hejje.ui.live.LivePlaceNames
 import com.canis.hejje.ui.live.LivePreview
-import com.canis.hejje.obd.EngineLimits
+import com.canis.hejje.ui.live.ParkedPreview
+import com.canis.hejje.ui.live.rememberNow
 import com.canis.hejje.obd.ObdLive
-import com.canis.hejje.obd.ObdStatus
 import com.canis.hejje.recording.LiveState
 import com.canis.hejje.ui.LocalPlaces
-import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.PulsingDot
-import com.canis.hejje.ui.components.icon
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.tripIcon
 import com.canis.hejje.ui.components.tripLabel
@@ -91,26 +88,6 @@ internal object Drive {
     val warn = Color(0xFFFFD98A)
     val warnBack = Color(0xFF4A3300)
 }
-
-/** Battery below this while the engine runs: the alternator is not charging it. */
-private const val LOW_VOLTS = 12.5f
-
-/** A reading that needs the driver, shown in place of the next stop; normal readings stay hidden. */
-internal enum class EngineAlert { CHECK_ENGINE, HOT, BATTERY }
-
-internal fun engineAlert(obd: ObdLive): EngineAlert? {
-    val s = obd.sample ?: return null
-    return when {
-        obd.mil -> EngineAlert.CHECK_ENGINE
-        !s.coolant.isNaN() && s.coolant >= EngineLimits.HOT_C -> EngineAlert.HOT
-        !s.volts.isNaN() && !s.rpm.isNaN() && s.rpm > EngineLimits.CAUGHT_RPM && s.volts < LOW_VOLTS -> EngineAlert.BATTERY
-        else -> null
-    }
-}
-
-/** Revs as a share of the bar: the vehicle's highest RPM when set, else a typical 7,000 (a bike's 11,000). */
-internal fun rpmShare(rpm: Float, maxRpm: Int, twoWheeler: Boolean = false): Float =
-    if (rpm.isNaN()) 0f else (rpm / com.canis.hejje.obd.RpmLimit.top(maxRpm, twoWheeler)).coerceIn(0f, 1f)
 
 /** Parked: this week's distance in words and one figure, where the car is, and a labelled Start. */
 @Composable
@@ -158,6 +135,16 @@ internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?
                 parkedPlace != null -> stringResource(R.string.parked_near, parkedPlace, ago)
                 else -> stringResource(R.string.parked_only, ago)
             }
+            // The tiger sleeps where the vehicle stands. Right after a drive it lies down first.
+            key(settings.parkedAt) {
+                val justNow = remember { System.currentTimeMillis() - settings.parkedAt in 0..JUST_NOW_MS }
+                Box(Modifier.fillMaxWidth().padding(top = 16.dp).height(mapHeight(176, .24f)).clip(RoundedCornerShape(16.dp)).background(dash.window)) {
+                    ParkedPreview(justNow, Modifier.fillMaxSize().clearAndSetSemantics {})
+                    MapCredit(Modifier.align(Alignment.BottomEnd))
+                    // Takes the taps, so the list scrolls over it. The row below says the same to a screen reader.
+                    Box(Modifier.fillMaxSize().clickable(onClick = onParked).clearAndSetSemantics {})
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp))
                     .clickable(onClickLabel = stringResource(R.string.parked_open), onClick = onParked)
@@ -191,28 +178,16 @@ internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?
 }
 
 /**
- * Driving, on the trips page: the drive so far on its map, the speed, distance and time under it, and a
- * single line of context. The live page has the rest. With the adapter, revs as a thin bar and fuel use now; coolant, battery and the check
- * engine light speak up only when something is wrong.
+ * Driving, on the trips page: the drive so far on its map, with the speed, the road and the place, the
+ * distance and the time under it. How well it is recorded shows as circles; the engine's readings are
+ * kept for the trip's own page.
  */
 @Composable
 internal fun DriveCard(
-    live: LiveState, next: NextStop?, f: Formatter, onStop: () -> Unit, obd: ObdLive?, maxRpm: Int,
+    live: LiveState, f: Formatter, onStop: () -> Unit, obd: ObdLive?,
     vehicle: Vehicle = Vehicle.DEFAULT, onVehicle: () -> Unit = {}, onMap: () -> Unit = {},
 ) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    val engine = obd?.takeIf { it.status == ObdStatus.LIVE && it.sample != null }
-    // With the adapter answering, the speed is the car's own. Otherwise GPS: none for too long shows
-    // a dash; unsure, the digits go grey and TalkBack says "about".
-    val shown = ShownSpeed.of(live, obd, now)
-    val uncertain = shown.unsure
-    val speed = shown.speed
+    val place = remember { LivePlaceNames() }
     val open by rememberUpdatedState(onMap)
     Column(
         // A tap anywhere opens the map. Plain taps only: a clickable would make one thing of all its
@@ -231,81 +206,29 @@ internal fun DriveCard(
                     .heightIn(min = 44.dp).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(if (live.hasFix) R.string.drive_recording else R.string.notif_waiting_gps), style = head, color = Drive.text, maxLines = 1)
-                Text("  ·  ", style = head, color = Drive.muted, maxLines = 1)
+                // With the adapter's circles there is room for the vehicle only: the dot says that it records.
+                if (obd == null) {
+                    Text(stringResource(if (live.hasFix) R.string.drive_recording else R.string.notif_waiting_gps), style = head, color = Drive.text, maxLines = 1)
+                    Text("  ·  ", style = head, color = Drive.muted, maxLines = 1)
+                }
                 Icon(vehicle.tripIcon(live.passenger), null, Modifier.size(16.dp), tint = Drive.accent)
                 Spacer(Modifier.width(5.dp))
                 Text(name, Modifier.weight(1f, fill = false), style = head, color = Drive.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            // "OBD" only when the speed shown is the car's own (some adapters give no speed).
-            Signal(shown.car, live.hasFix && !uncertain)
+            Signals(live, obd, rememberNow(), Drive.text, Drive.warn)
         }
         // The drive so far on its map. It opens the live page and takes no fingers itself, so the list scrolls.
         val label = stringResource(R.string.live_open)
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(168.dp).clip(RoundedCornerShape(16.dp)).background(Drive.window)) {
-            LivePreview(Modifier.fillMaxSize().clearAndSetSemantics {})
-            Text(
-                stringResource(R.string.live_credit), Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(4.dp))
-                    .background(Drive.panel.copy(alpha = 0.6f)).padding(horizontal = 4.dp), style = TextStyle(fontSize = 10.sp, lineHeight = 14.sp), color = Drive.text, maxLines = 1,
-            )
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(mapHeight(300, .34f)).clip(RoundedCornerShape(16.dp)).background(Drive.window)) {
+            LivePreview(Modifier.fillMaxSize().clearAndSetSemantics {}, place)
+            MapCredit(Modifier.align(Alignment.BottomEnd))
             Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onMap).semantics { contentDescription = label })
         }
-        val described = shown.said(f)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // The unit is already in the speed's description.
-            Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = described }) {
-                Text(
-                    speed?.let { f.speedValue(it) } ?: "–", Modifier.alignByBaseline(),
-                    style = TextStyle(fontSize = 56.sp, lineHeight = 60.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = (-1).sp),
-                    color = if (uncertain || speed == null) Drive.muted else Drive.text, maxLines = 1,
-                )
-                Text(f.speedUnit, Modifier.alignByBaseline().padding(start = 8.dp), style = TextStyle(fontSize = 13.sp), color = Drive.muted, maxLines = 1)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                val trip = f.distance(live.distanceM)
-                val tripText = stringResource(R.string.cluster_trip_description, trip)
-                Text(trip, Modifier.semantics { contentDescription = tripText }, style = figure(16.sp, FontWeight.SemiBold), color = Drive.text, maxLines = 1)
-                Text(elapsed(now - live.startedAt), Modifier.padding(top = 4.dp), style = figure(16.sp, FontWeight.SemiBold), color = Drive.text, maxLines = 1)
-            }
-        }
-        if (engine != null) {
-            val s = engine.sample!!
-            // Only what the car reports: no rev bar without RPM, no fuel line without a way to work it out.
-            val fuel = if (!engine.reports.fuel) null
-            else if (!s.speed.isNaN() && s.speed > 5f) ObdFormat.economy(engine.economy, engine.fuelUnit, f.miles) else ObdFormat.flow(engine.perHour, engine.fuelUnit)
-            val revs = engine.reports.rpm
-            if (revs) {
-                Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Drive.window)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(rpmShare(s.rpm, maxRpm, vehicle.kind.twoWheeler)).background(Drive.accent))
-                }
-            }
-            if (revs || fuel != null) {
-                Row(Modifier.fillMaxWidth().padding(top = if (revs) 6.dp else 12.dp)) {
-                    Text(if (revs) ObdFormat.rpm(s.rpm) else "", Modifier.weight(1f), style = figure(13.sp, FontWeight.Medium), color = Drive.muted, maxLines = 1)
-                    fuel?.let { Text(stringResource(R.string.drive_fuel_now, it), style = figure(13.sp, FontWeight.Medium), color = Drive.muted, maxLines = 1) }
-                }
-            }
-        }
-        val alert = engine?.let(::engineAlert)
-        when {
-            alert != null -> EngineLine(alert, engine)
-            obd != null && obd.status == ObdStatus.LOST -> Line(
-                null, stringResource(if (obd.connected) R.string.obd_lost_title else R.string.obd_missing_title),
-                if (obd.connected) stringResource(R.string.obd_lost_text, obd.attempt) else stringResource(R.string.obd_missing_text),
-                warn = false,
-            )
-            next != null -> {
-                val left = (next.aheadM - (live.distanceM - next.atDriveM)).coerceAtLeast(0.0)
-                val icon = when (Meal.of(next.purpose)) {
-                    Meal.FOOD -> HejjeIcons.Food
-                    Meal.COFFEE -> HejjeIcons.Coffee
-                    null -> HejjeIcons.place("pin")
-                }
-                Line(icon, null, stringResource(R.string.cluster_next_stop) + " · " + next.name, warn = false, end = f.distance(left))
-            }
-        }
+        Spacer(Modifier.height(8.dp))
+        LiveHead(live, obd, place.road, place.area, f, Drive.text, Drive.muted, Drive.text.copy(alpha = 0.16f))
+        LiveFigures(live, f, Drive.text, Drive.muted)
         OutlinedButton(
-            onClick = onStop, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
+            onClick = onStop, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 48.dp),
             border = BorderStroke(1.5.dp, Drive.text), colors = ButtonDefaults.outlinedButtonColors(contentColor = Drive.text),
         ) {
             Icon(HejjeIcons.Stop, null, Modifier.size(16.dp))
@@ -315,51 +238,18 @@ internal fun DriveCard(
     }
 }
 
-private fun figure(size: TextUnit, weight: FontWeight) = TextStyle(fontSize = size, fontWeight = weight, fontFeatureSettings = "tnum")
-
-/** Where speed comes from, in words (colour alone never says it): the car, GPS, or weak GPS. */
+/** The card's map is [most] dp high, less on a short screen: the button under it stays in sight. */
 @Composable
-private fun Signal(car: Boolean, gpsGood: Boolean) {
-    val ok = car || gpsGood
+private fun mapHeight(most: Int, share: Float) = minOf(most.toFloat(), LocalConfiguration.current.screenHeightDp * share).dp
+
+/** Who drew the map, in the corner of a card's small one. */
+@Composable
+private fun MapCredit(modifier: Modifier) {
     Text(
-        stringResource(if (car) R.string.drive_signal_car else if (gpsGood) R.string.drive_signal_gps else R.string.drive_signal_weak),
-        Modifier.clip(RoundedCornerShape(50)).background(if (ok) Drive.goodBack else Drive.warnBack).padding(horizontal = 9.dp, vertical = 3.dp),
-        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = if (ok) Drive.good else Drive.warn, maxLines = 1,
+        stringResource(R.string.live_credit), modifier.padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Drive.panel.copy(alpha = 0.6f)).padding(horizontal = 4.dp),
+        style = TextStyle(fontSize = 10.sp, lineHeight = 14.sp), color = Drive.text, maxLines = 1,
     )
 }
 
-/** What is wrong with the engine, on one line. */
-@Composable
-internal fun EngineLine(alert: EngineAlert, obd: ObdLive) {
-    val s = obd.sample ?: return
-    Line(
-        HejjeIcons.Warning, null,
-        when (alert) {
-            EngineAlert.CHECK_ENGINE -> stringResource(R.string.drive_alert_check)
-            EngineAlert.HOT -> stringResource(R.string.drive_alert_hot, ObdFormat.temp(s.coolant))
-            EngineAlert.BATTERY -> stringResource(R.string.drive_alert_battery, ObdFormat.volts(s.volts))
-        },
-        warn = true,
-    )
-}
-
-/** The one line of context: a warning, the adapter's state, or the next saved stop. */
-@Composable
-private fun Line(icon: ImageVector?, title: String?, text: String, warn: Boolean, end: String? = null) {
-    val fg = if (warn) Drive.warn else Drive.text
-    Row(
-        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(if (warn) Drive.warnBack else Drive.window)
-            .padding(horizontal = 12.dp, vertical = 9.dp).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, null, Modifier.size(16.dp), tint = if (warn) Drive.warn else Drive.accent)
-            Spacer(Modifier.width(8.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            if (title != null) Text(title, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(text, style = TextStyle(fontSize = if (title != null) 12.sp else 13.sp, fontWeight = if (title != null) FontWeight.Normal else FontWeight.Medium), color = if (title != null) Drive.muted else fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (end != null) Text(end, Modifier.padding(start = 8.dp), style = figure(13.sp, FontWeight.Bold), color = Drive.accent, maxLines = 1)
-    }
-}
+/** A drive that ended this short a while ago: the tiger has yet to lie down. */
+private const val JUST_NOW_MS = 10_000L

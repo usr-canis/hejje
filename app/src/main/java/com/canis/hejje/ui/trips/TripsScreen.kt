@@ -97,7 +97,6 @@ import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
-import com.canis.hejje.ui.components.PulsingDot
 import com.canis.hejje.ui.components.RouteThumb
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.TripVehicleIcon
@@ -127,7 +126,6 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
             onDismiss = { choosingVehicle = false },
         )
     }
-    val next by vm.next.collectAsStateWithLifecycle()
     val obd by container.obd.live.collectAsStateWithLifecycle()
     val f = rememberFormatter(state.settings.miles)
     val haptics = rememberHaptics()
@@ -162,7 +160,6 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
             horizontalArrangement = Arrangement.End,
         ) {
             run {
-                if (live != null) PulsingDot(Modifier.padding(end = 4.dp))
                 IconButton(onClick = onSearch) {
                     Icon(HejjeIcons.Search, stringResource(R.string.action_search))
                 }
@@ -191,7 +188,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
             item(key = "summary") {
                 InstrumentCluster(
                     week = ui.week, settings = ui.settings, live = live, f = f, parkedPlace = ui.parkedPlace,
-                    onParked = onParked, onStart = start, onStop = stop, onSetUp = onSetUp, next = next, onMap = { haptics.tick(); onLive() },
+                    onParked = onParked, onStart = start, onStop = stop, onSetUp = onSetUp, onMap = { haptics.tick(); onLive() },
                     onVehicle = { haptics.tick(); choosingVehicle = true },
                     obd = obd.takeIf { ui.settings.obdEnabled && it.status != com.canis.hejje.obd.ObdStatus.OFF },
                     // Same side margins as the trip cards; the vertical space lets the shadow fade out.

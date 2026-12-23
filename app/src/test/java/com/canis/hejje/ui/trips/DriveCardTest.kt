@@ -2,34 +2,36 @@ package com.canis.hejje.ui.trips
 
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.db.TripEntity
+import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.obd.ObdLive
 import com.canis.hejje.obd.ObdSample
 import com.canis.hejje.obd.ObdStatus
+import com.canis.hejje.recording.LiveState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DriveCardTest {
-    private fun live(coolant: Float = 88f, volts: Float = 14.1f, rpm: Float = 2140f, mil: Boolean = false) =
-        ObdLive(ObdStatus.LIVE, ObdSample(0, 0, speed = 86f, rpm = rpm, coolant = coolant, volts = volts), mil = mil)
+    private val now = 1_000_000L
+    private fun live(acc: Float = 5f, age: Long = 500) = LiveState(startedAt = 0, manual = false, hasFix = true, lastFixAt = now - age,
+        last = DriveSim(lat = 13.05, lon = 77.7).drive(2, 20f).points.last().copy(acc = acc))
+    private fun adapter(age: Long) = ObdLive(ObdStatus.LIVE, ObdSample(now - age, 0, speed = 86f))
 
-    @Test fun normalReadings_stayQuiet() = assertNull(engineAlert(live()))
-
-    @Test fun problems_speakUp_mostSeriousFirst() {
-        assertEquals(EngineAlert.HOT, engineAlert(live(coolant = 106f)))
-        assertEquals(EngineAlert.BATTERY, engineAlert(live(volts = 12.1f)))
-        assertEquals(EngineAlert.CHECK_ENGINE, engineAlert(live(coolant = 110f, mil = true)))
+    @Test fun gpsCircles_followHowNearAndFreshThePositionIs() {
+        assertEquals(listOf(4, 3, 2, 1), listOf(5f, 12f, 25f, 60f).map { Signal.gps(live(it), now) })
+        assertEquals("unknown accuracy", 3, Signal.gps(live(Float.NaN), now))
+        assertEquals("late", 1, Signal.gps(live(age = 6_000), now))
+        assertEquals("gone", 0, Signal.gps(live(age = 11_000), now))
+        assertEquals("none yet", 0, Signal.gps(live().copy(hasFix = false), now))
+        assertEquals("tunnel", 1, Signal.gps(live().copy(gap = true), now))
     }
 
-    @Test fun lowVolts_withTheEngineOff_isNotAnAlert() = assertNull(engineAlert(live(volts = 12.1f, rpm = 0f)))
-
-    @Test fun rpmBar_usesTheCarsHighestRpm_orSevenThousand() {
-        assertEquals(0.5f, rpmShare(2750f, 5500), 1e-4f)
-        assertEquals(0.3057f, rpmShare(2140f, 0), 1e-3f)
-        // A bike without its highest RPM set: a typical 11,000.
-        assertEquals(0.5f, rpmShare(5500f, 0, twoWheeler = true), 1e-4f)
-        assertEquals(1f, rpmShare(9000f, 5500), 0f)
-        assertEquals(0f, rpmShare(Float.NaN, 0), 0f)
+    @Test fun obdCircles_onlyWithAnAdapter_andFadeAsItGoesQuiet() {
+        assertNull(Signal.obd(null, now))
+        assertNull(Signal.obd(ObdLive(ObdStatus.OFF), now))
+        assertEquals(listOf(4, 3, 2, 1), listOf(500L, 4_000L, 7_000L, 20_000L).map { Signal.obd(adapter(it), now) })
+        assertEquals(1, Signal.obd(ObdLive(ObdStatus.CONNECTING), now))
+        assertEquals(0, Signal.obd(ObdLive(ObdStatus.LOST), now))
     }
 
     private fun trip(lat: Double, lon: Double, place: String?) = TripEntity(

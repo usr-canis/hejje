@@ -1,99 +1,36 @@
 package com.canis.hejje.ui.live
 
-import androidx.annotation.StringRes
-import com.canis.hejje.R
+import com.canis.hejje.domain.Sun
 import com.canis.hejje.ui.map.MapStyle
 
-/**
- * The live map's looks. Every skin is the app's own style over the free OpenFreeMap tiles (OpenMapTiles
- * schema, data © OpenStreetMap contributors), with a light and a dark version: the app's theme says which.
- */
-internal enum class MapSkin(val key: String, @StringRes val label: Int, private val day: SkinColors, private val night: SkinColors) {
-    HEJJE("auto", R.string.skin_hejje, SkinColors(
-        dark = false, background = "#F1EEEA", water = "#C9D7E1", green = "#DFE6D6", building = "#E5E0DA", buildingTop = "#DCD6CF",
-        roadMinor = "#FFFFFF", roadMajor = "#FFFFFF", motorway = "#F3D9B5", casing = "#D9D2CA", rail = "#D3CEC8",
-        label = "#4F4A45", labelMinor = "#7D7771", halo = "#F7F5F2", route = "#E8772E", routeCasing = "#FFFFFF", place = "#E8772E",
-    ), SkinColors(
-        dark = true, background = "#15181B", water = "#0E1318", green = "#192019", building = "#1E2226", buildingTop = "#262B30",
-        roadMinor = "#30363C", roadMajor = "#46505A", motorway = "#5E523F", casing = null, rail = "#2A2E32",
-        label = "#C9C4BE", labelMinor = "#8E8984", halo = "#15181B", route = "#FF8A3D", routeCasing = "#15181B", place = "#FF8A3D",
-    )),
-    NEON("neon", R.string.skin_neon, SkinColors(
-        dark = false, background = "#F3F0FF", water = "#D6E2FF", green = "#E9E6F8", building = "#E6E1F5", buildingTop = "#D9D1F0",
-        roadMinor = "#FFFFFF", roadMajor = "#E0559F", motorway = "#17AFBB", casing = "#CFC6EA", rail = "#D6CFEA",
-        label = "#2B2350", labelMinor = "#6A6196", halo = "#F8F6FF", route = "#EF8A00", routeCasing = "#FFFFFF", place = "#EF8A00", glow = false,
-    ), SkinColors(
-        dark = true, background = "#120F26", water = "#0B1634", green = "#16152E", building = "#1C1838", buildingTop = "#2A2352",
-        roadMinor = "#2B2552", roadMajor = "#D2449A", motorway = "#36D6E0", casing = null, rail = "#2A2448",
-        label = "#E4DEFF", labelMinor = "#A79FD6", halo = "#120F26", route = "#FFB347", routeCasing = "#120F26", place = "#FFB347", glow = true,
-    )),
-    ATLAS("atlas", R.string.skin_atlas, SkinColors(
-        dark = false, background = "#F4EBD9", water = "#9CC6DE", green = "#CDDDB0", building = "#E7DAC4", buildingTop = "#DCCCB2",
-        roadMinor = "#FFFFFF", roadMajor = "#F4C04E", motorway = "#5B8FD1", casing = "#B9A88C", rail = "#BDB09A",
-        label = "#3B3227", labelMinor = "#6B5F50", halo = "#FBF5EA", route = "#E8592E", routeCasing = "#FFFFFF", place = "#C2412A",
-    ), SkinColors(
-        dark = true, background = "#1E1A14", water = "#1B2B38", green = "#222A1C", building = "#2A2520", buildingTop = "#352F28",
-        roadMinor = "#3A342B", roadMajor = "#B8892F", motorway = "#4F7DB8", casing = null, rail = "#3A342C",
-        label = "#EDE2CC", labelMinor = "#A89A82", halo = "#1E1A14", route = "#FF7A45", routeCasing = "#1E1A14", place = "#FF7A45",
-    )),
-    SUNSET("sunset", R.string.skin_sunset, SkinColors(
-        dark = false, background = "#FBEDE4", water = "#CFE3EA", green = "#EEE4D6", building = "#F2DED3", buildingTop = "#E8CFC1",
-        roadMinor = "#FFFFFF", roadMajor = "#E9967A", motorway = "#EDBE5F", casing = "#E2C3B4", rail = "#E0CABD",
-        label = "#4A2C3A", labelMinor = "#866272", halo = "#FFF6F0", route = "#1FA595", routeCasing = "#FFFFFF", place = "#1FA595",
-    ), SkinColors(
-        dark = true, background = "#2A1A2D", water = "#1D2040", green = "#2D2131", building = "#382536", buildingTop = "#4A2F45",
-        roadMinor = "#4B3047", roadMajor = "#E07A5F", motorway = "#F2CC8F", casing = null, rail = "#45303F",
-        label = "#F6E1CF", labelMinor = "#C4A59A", halo = "#2A1A2D", route = "#5ED3C6", routeCasing = "#2A1A2D", place = "#5ED3C6",
-    )),
-    ARCTIC("arctic", R.string.skin_arctic, SkinColors(
-        dark = false, background = "#EEF3F7", water = "#BCD4E6", green = "#DCE8E3", building = "#E0E7EE", buildingTop = "#D3DCE5",
-        roadMinor = "#FFFFFF", roadMajor = "#FFFFFF", motorway = "#A7C1DA", casing = "#C6D3DE", rail = "#C9D3DC",
-        label = "#3F4F5D", labelMinor = "#6C7C8A", halo = "#F5F8FB", route = "#E8772E", routeCasing = "#FFFFFF", place = "#D05A1E",
-    ), SkinColors(
-        dark = true, background = "#0F1A24", water = "#13283A", green = "#142226", building = "#18242F", buildingTop = "#213140",
-        roadMinor = "#22313F", roadMajor = "#3C5A75", motorway = "#6F9CC4", casing = null, rail = "#1E2B37",
-        label = "#D5E3EF", labelMinor = "#8AA0B3", halo = "#0F1A24", route = "#FF8A3D", routeCasing = "#0F1A24", place = "#FF9A57",
-    )),
-    TERRAIN("terrain", R.string.skin_terrain, SkinColors(
-        dark = false, background = "#EEEADF", water = "#B3CFE0", green = "#D0E0BE", building = "#E2DCD1", buildingTop = "#D6CFC2",
-        roadMinor = "#FFFFFF", roadMajor = "#FFF6DC", motorway = "#E5C26A", casing = "#CFC2A8", rail = "#CBC2B3",
-        label = "#4A453E", labelMinor = "#7A7368", halo = "#F6F3EC", route = "#E8772E", routeCasing = "#FFFFFF", place = "#B5481F", hills = true,
-    ), SkinColors(
-        dark = true, background = "#1A1C18", water = "#14232E", green = "#1E2719", building = "#24261F", buildingTop = "#2E3027",
-        roadMinor = "#34352D", roadMajor = "#5A5641", motorway = "#A88B42", casing = null, rail = "#2E2F28",
-        label = "#E3DED1", labelMinor = "#9B9585", halo = "#1A1C18", route = "#FF8A3D", routeCasing = "#1A1C18", place = "#F08A4A", hills = true,
-    )),
-    /** The route is the tiger: orange with black stripes, through deep forest. */
-    TIGER("tiger", R.string.skin_tiger, SkinColors(
-        dark = false, background = "#E6EAD8", water = "#AECBD0", green = "#B9CFA3", building = "#D9DCC8", buildingTop = "#CDD1BA",
-        roadMinor = "#FBFBF3", roadMajor = "#FFFDF0", motorway = "#D9C98F", casing = "#B4BFA0", rail = "#BBC2AC",
-        label = "#2B3A27", labelMinor = "#5D6B55", halo = "#F0F3E6", route = "#F07A1A", routeCasing = "#FFFFFF", place = "#B4480F", stripes = "#1B1712",
-    ), SkinColors(
-        dark = true, background = "#0E1A13", water = "#0C1D24", green = "#14271A", building = "#18251C", buildingTop = "#213126",
-        roadMinor = "#24352A", roadMajor = "#3C5342", motorway = "#6E6A3E", casing = null, rail = "#203026",
-        label = "#DDE6D3", labelMinor = "#93A48E", halo = "#0E1A13", route = "#FF8A1F", routeCasing = "#0A120D", place = "#FFA552", stripes = "#17110A",
-    )),
-    ;
-
-    /** The colours drawn: light or dark. */
-    fun colors(dark: Boolean): SkinColors = if (dark) night else day
-
-    companion object {
-        /** Unknown or retired keys (Hejje day and night, Radar, Blueprint) become [HEJJE]. */
-        fun of(key: String?): MapSkin = entries.firstOrNull { it.key == key } ?: HEJJE
-    }
-}
-
-/** One skin's colours (#RRGGBB). [casing] outlines roads on light skins; [glow] haloes the main roads; [hills] shades the terrain; [stripes] cross the drive's line. */
-internal class SkinColors(
+/** The live map's colours (#RRGGBB): deep forest, and the drive in a tiger's stripes. */
+internal class LiveColors(
     val dark: Boolean,
     val background: String, val water: String, val green: String, val building: String, val buildingTop: String,
-    val roadMinor: String, val roadMajor: String, val motorway: String, val casing: String?, val rail: String,
+    val roadMinor: String, val roadMajor: String, val motorway: String, /** Outlines the roads. */ val casing: String, val rail: String,
     val label: String, val labelMinor: String, val halo: String,
-    val route: String, val routeCasing: String, val place: String,
-    val glow: Boolean = false, val hills: Boolean = false,
-    val stripes: String? = null,
-)
+    val route: String, val routeCasing: String, val stripes: String, val place: String,
+) {
+    companion object {
+        private val DAY = LiveColors(
+            dark = false, background = "#E6EAD8", water = "#AECBD0", green = "#B9CFA3", building = "#D9DCC8", buildingTop = "#CDD1BA",
+            roadMinor = "#FBFBF3", roadMajor = "#FFFDF0", motorway = "#D9C98F", casing = "#B4BFA0", rail = "#BBC2AC",
+            label = "#2B3A27", labelMinor = "#5D6B55", halo = "#F0F3E6", route = "#F07A1A", routeCasing = "#FFFFFF", stripes = "#1B1712", place = "#B4480F",
+        )
+        private val NIGHT = LiveColors(
+            dark = true, background = "#0E1A13", water = "#0C1D24", green = "#14271A", building = "#18251C", buildingTop = "#213126",
+            roadMinor = "#24352A", roadMajor = "#3C5342", motorway = "#6E6A3E", casing = "#0A130D", rail = "#203026",
+            label = "#DDE6D3", labelMinor = "#93A48E", halo = "#0E1A13", route = "#FF8A1F", routeCasing = "#0A120D", stripes = "#17110A", place = "#FFA552",
+        )
+
+        fun of(dark: Boolean) = if (dark) NIGHT else DAY
+
+        /** Whether the sun is down at this place: the map is dark then, whatever the app's theme. */
+        fun night(lat: Double, lon: Double, at: Long) = Sun.position(lat, lon, at).first < SUNSET
+        /** The sun's height at sunset, degrees. */
+        private const val SUNSET = -0.833
+    }
+}
 
 /**
  * The live map's style JSON. Names are kept few and large: main road names from zoom 14, other
@@ -105,18 +42,28 @@ internal object LiveMapStyle {
     const val ROUTE = "route"
     /** The last stretch of the drive, redrawn as the vehicle moves (the long line is not). */
     const val TIP = "route-tip"
+    /** The drive's stripes, each a short line fixed to the road, and the part long behind that is only dashed. */
+    const val STRIPES = "stripes"
+    const val OLD = "route-old"
+    /** How much of the way from one stripe to the next is black. */
+    const val STRIPE = 0.36
     /** How strongly roads show through raised buildings. */
     private const val XRAY = 0.35
+    const val ROAD_NAME = "road-name"
     const val PLACES = "places"
     const val ROAD_QUERY = "road-query"
     const val AREA_QUERY = "area-query"
     const val PLACE_NAME = "place-name"
-    /** Free elevation tiles (Terrarium encoding), the same the replay uses. */
-    private const val DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
     private const val EMPTY = """{"type":"FeatureCollection","features":[]}"""
     private const val NAME = """["coalesce",["get","name:latin"],["get","name"]]"""
 
-    fun json(c: SkinColors, buildings3d: Boolean): String {
+    /** The names of main roads, but not of [road]: it lies under the drive's line, and the page says it. */
+    fun namesBut(road: String?): String {
+        val main = """["in",["get","class"],["literal",["primary","secondary","trunk","motorway"]]]"""
+        return if (road == null) main else """["all",$main,["!=",$NAME,${org.json.JSONObject.quote(road)}]]"""
+    }
+
+    fun json(c: LiveColors, buildings3d: Boolean): String {
         val layers = ArrayList<String>()
         fun w(vararg stops: Pair<Int, Double>) =
             """["interpolate",["exponential",1.5],["zoom"],${stops.joinToString(",") { "${it.first},${it.second}" }}]"""
@@ -143,26 +90,15 @@ internal object LiveMapStyle {
         val motorwayW = w(5 to 0.8, 12 to 3.0, 14 to 6.0, 18 to 24.0)
 
         layers += """{"id":"background","type":"background","paint":{"background-color":"${c.background}"}}"""
-        if (c.hills) {
-            val (shadow, highlight, accent) = if (c.dark) Triple("#000000", "#3A3B33", "#2A281F") else Triple("#5A4E3C", "#FFFFFF", "#8A7B62")
-            layers += """{"id":"hills","type":"hillshade","source":"dem","paint":{"hillshade-exaggeration":0.45,""" +
-                """"hillshade-shadow-color":"$shadow","hillshade-highlight-color":"$highlight","hillshade-accent-color":"$accent"}}"""
-        }
         fill("landcover", "landcover", c.green, """["in",["get","class"],["literal",["wood","grass","farmland"]]]""", opacity = 0.6)
         fill("park", "park", c.green)
         fill("water", "water", c.water)
         line("waterway", "waterway", c.water, """["==",["geometry-type"],"LineString"]""", w(8 to 0.5, 14 to 2.0), minzoom = 8)
         if (!buildings3d) fill("building", "building", c.building, minzoom = 15)
         line("rail", "transportation", c.rail, """["==",["get","class"],"rail"]""", w(10 to 0.5, 16 to 1.5), minzoom = 10, dash = "[3,3]")
-        c.casing?.let { casing ->
-            line("road-minor-casing", "transportation", casing, minor, w(12 to 1.0, 14 to 3.5, 18 to 16.0), minzoom = 13)
-            line("road-major-casing", "transportation", casing, major, w(7 to 1.0, 12 to 3.5, 14 to 6.5, 18 to 24.0), minzoom = 9)
-            line("motorway-casing", "transportation", casing, motorway, w(5 to 1.2, 12 to 4.0, 14 to 7.5, 18 to 26.0), minzoom = 7)
-        }
-        if (c.glow) {
-            line("road-major-glow", "transportation", c.roadMajor, major, w(7 to 2.0, 12 to 6.0, 14 to 10.0, 18 to 34.0), minzoom = 9, blur = 6.0, opacity = 0.35)
-            line("motorway-glow", "transportation", c.motorway, motorway, w(5 to 2.0, 12 to 7.0, 14 to 12.0, 18 to 36.0), minzoom = 6, blur = 6.0, opacity = 0.4)
-        }
+        line("road-minor-casing", "transportation", c.casing, minor, w(12 to 1.0, 14 to 3.5, 18 to 16.0), minzoom = 13)
+        line("road-major-casing", "transportation", c.casing, major, w(7 to 1.0, 12 to 3.5, 14 to 6.5, 18 to 24.0), minzoom = 9)
+        line("motorway-casing", "transportation", c.casing, motorway, w(5 to 1.2, 12 to 4.0, 14 to 7.5, 18 to 26.0), minzoom = 7)
         line("road-minor", "transportation", c.roadMinor, minor, minorW, minzoom = 12)
         line("road-major", "transportation", c.roadMajor, major, majorW, minzoom = 7)
         line("motorway", "transportation", c.motorway, motorway, motorwayW, minzoom = 5)
@@ -172,41 +108,31 @@ internal object LiveMapStyle {
             """"filter":["in",["get","class"],["literal",["suburb","neighbourhood","quarter","village","hamlet","town","city"]]],""" +
             """"paint":{"circle-radius":2,"circle-color":"${c.background}","circle-opacity":0.01}}"""
 
-        val routeW = w(10 to 4.0, 14 to 7.0, 16 to 10.0, 18 to 15.0)
-        // The drive so far, over the roads.
-        val casingW = w(10 to 6.5, 14 to 11.0, 16 to 15.0, 18 to 21.0)
-        for ((id, source) in listOf("route-casing" to ROUTE, "tip-casing" to TIP)) {
-            layers += """{"id":"$id","type":"line","source":"$source","layout":{"line-cap":"round","line-join":"round"},""" +
-                """"paint":{"line-color":"${c.routeCasing}","line-width":$casingW}}"""
-        }
-        for ((id, source) in listOf("route" to ROUTE, "tip" to TIP)) {
-            layers += """{"id":"$id","type":"line","source":"$source","layout":{"line-cap":"round","line-join":"round"},""" +
-                """"paint":{"line-color":"${c.route}","line-width":$routeW}}"""
-        }
-        fun stripes(black: String, vararg lines: Pair<String, String>, opacity: Double = 1.0) = lines.forEach { (id, source) ->
-            layers += """{"id":"$id","type":"line","source":"$source","layout":{"line-join":"round"},""" +
-                """"paint":{"line-color":"$black","line-width":$routeW,"line-opacity":$opacity,"line-dasharray":[0.4,0.7]}}"""
-        }
-        c.stripes?.let { stripes(it, "stripes" to ROUTE, "tip-stripes" to TIP) }
         if (buildings3d) {
-            // Raised buildings over the roads, and the roads (and drive) faintly through them, so a
-            // road behind a building still shows where it goes.
-            layers += """{"id":"building","type":"fill-extrusion","source":"ofm","source-layer":"building","minzoom":15,""" +
+            // Raised buildings over the roads, and the roads faintly through them.
+            layers += """{"id":"building","type":"fill-extrusion","source":"ofm","source-layer":"building","minzoom":14,""" +
                 """"paint":{"fill-extrusion-color":"${c.buildingTop}","fill-extrusion-opacity":0.7,""" +
                 """"fill-extrusion-height":["coalesce",["get","render_height"],8],"fill-extrusion-base":["coalesce",["get","render_min_height"],0]}}"""
             line("road-major-xray", "transportation", c.roadMajor, major, majorW, minzoom = 15, opacity = XRAY)
             line("motorway-xray", "transportation", c.motorway, motorway, motorwayW, minzoom = 15, opacity = XRAY)
-            for ((id, source) in listOf("route-xray" to ROUTE, "tip-xray" to TIP)) {
-                layers += """{"id":"$id","type":"line","source":"$source","minzoom":15,"layout":{"line-cap":"round","line-join":"round"},""" +
-                    """"paint":{"line-color":"${c.route}","line-width":$routeW,"line-opacity":${XRAY + 0.1}}}"""
-            }
-            // The faint copy above washes the stripes out: they come again, stronger.
-            c.stripes?.let { stripes(it, "stripes-xray" to ROUTE, "tip-stripes-xray" to TIP, opacity = 0.8) }
         }
+        // The drive so far, over everything but names: a building never hides it.
+        val routeW = w(10 to 4.0, 14 to 7.0, 16 to 10.0, 18 to 15.0)
+        val casingW = w(10 to 6.5, 14 to 11.0, 16 to 15.0, 18 to 21.0)
+        fun drive(id: String, source: String, color: String, width: String, cap: String, dash: String = "") {
+            layers += """{"id":"$id","type":"line","source":"$source","layout":{"line-cap":"$cap","line-join":"round"},""" +
+                """"paint":{"line-color":"$color","line-width":$width$dash}}"""
+        }
+        drive("route-casing", ROUTE, c.routeCasing, casingW, "round")
+        drive("tip-casing", TIP, c.routeCasing, casingW, "round")
+        drive("route", ROUTE, c.route, routeW, "round")
+        drive("tip", TIP, c.route, routeW, "round")
+        drive("old-stripes", OLD, c.stripes, routeW, "butt", ""","line-dasharray":[0.38,0.68]""")
+        drive("stripes", STRIPES, c.stripes, routeW, "butt")
 
         // Few names, large: main roads from zoom 14, side streets only when close in.
         label("road-name-minor", "transportation_name", """["in",["get","class"],["literal",["tertiary","minor"]]]""", "14", c.labelMinor, minzoom = 16.5, line = true)
-        label("road-name", "transportation_name", """["in",["get","class"],["literal",["primary","secondary","trunk","motorway"]]]""",
+        label(ROAD_NAME, "transportation_name", """["in",["get","class"],["literal",["primary","secondary","trunk","motorway"]]]""",
             w(14 to 14.0, 18 to 18.0), c.label, minzoom = 14, line = true, bold = true)
         label("area-name", "place", """["in",["get","class"],["literal",["suburb","quarter","village"]]]""", "15", c.labelMinor, minzoom = 12, maxzoom = 16.5)
         label("town-name", "place", """["==",["get","class"],"town"]""", "16", c.label, minzoom = 9, maxzoom = 15, bold = true)
@@ -219,9 +145,8 @@ internal object LiveMapStyle {
             """"text-size":17,"text-max-width":16,"text-anchor":"top","text-offset":[0,0.9],"text-allow-overlap":true,"text-ignore-placement":true},""" +
             """"paint":{"text-color":"${c.label}","text-halo-color":"${c.halo}","text-halo-width":2}}"""
 
-        val dem = if (c.hills) ""","dem":{"type":"raster-dem","tiles":["$DEM"],"tileSize":256,"encoding":"terrarium","maxzoom":14}""" else ""
         val sources = """"ofm":{"type":"vector","url":"${MapStyle.TILES}","attribution":"${MapStyle.ATTRIBUTION}"},""" +
-            """"$ROUTE":{"type":"geojson","data":$EMPTY},"$TIP":{"type":"geojson","data":$EMPTY},"$PLACES":{"type":"geojson","data":$EMPTY}$dem"""
+            listOf(ROUTE, TIP, OLD, STRIPES, PLACES).joinToString(",") { """"$it":{"type":"geojson","data":$EMPTY}""" }
         return """{"version":8,"name":"Hejje live","glyphs":"${MapStyle.GLYPHS}","sources":{$sources},"layers":[${layers.joinToString(",")}]}"""
     }
 }

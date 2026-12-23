@@ -72,7 +72,6 @@ import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Totals
-import com.canis.hejje.food.NextStop
 import com.canis.hejje.recording.LiveState
 import com.canis.hejje.recording.TraceState
 import com.canis.hejje.ui.components.HejjeIcons
@@ -155,7 +154,6 @@ fun InstrumentCluster(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
     parkedPlace: String? = null,
-    next: NextStop? = null,
     obd: com.canis.hejje.obd.ObdLive? = null,
     onVehicle: () -> Unit = {},
     onSetUp: () -> Unit = {},
@@ -186,7 +184,7 @@ fun InstrumentCluster(
     ) {
         Crossfade(driving, label = "cluster") { recording ->
             val shown = lastLive
-            if (recording && shown != null) DriveCard(shown, next, f, onStop, obd, settings.car(shown.vehicleId).maxRpm, settings.vehicle(shown.vehicleId), onVehicle, onMap)
+            if (recording && shown != null) DriveCard(shown, f, onStop, obd, settings.vehicle(shown.vehicleId), onVehicle, onMap)
             else IdleCard(week, settings, parkedPlace, f, onParked, onStart, onSetUp)
         }
     }

@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.widget.FrameLayout
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,20 +18,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +48,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,18 +79,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Geo
-import com.canis.hejje.obd.ObdStatus
 import com.canis.hejje.recording.LiveState
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.SheetPage
-import com.canis.hejje.ui.components.StatRow
-import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
-import com.canis.hejje.ui.detail.LinkRow
 import com.canis.hejje.ui.detail.TimeSection
 import com.canis.hejje.ui.detail.TripElevation
 import com.canis.hejje.ui.detail.TripSpeed
@@ -92,31 +97,22 @@ import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEngine
 import com.canis.hejje.ui.map.MapFrame
 import com.canis.hejje.ui.map.MapStyle
-import com.canis.hejje.ui.map.OverlayButton
+import com.canis.hejje.ui.map.MapButton
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
-import com.canis.hejje.ui.trips.EngineLine
+import com.canis.hejje.ui.theme.LocalReduceMotion
 import com.canis.hejje.ui.trips.ShownSpeed
+import com.canis.hejje.ui.trips.Signals
 import com.canis.hejje.ui.trips.elapsed
-import com.canis.hejje.ui.trips.engineAlert
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
-
-/** The three ways to look at the live map; one button goes round them. */
-internal enum class LiveView(val northUp: Boolean, /** Null: whatever it was. */ val tilt: Float?) {
-    TILTED(false, 50f), FLAT(false, 0f), NORTH(true, null);
-
-    fun next() = entries[(ordinal + 1) % entries.size]
-
-    companion object {
-        fun of(northUp: Boolean, tilt: Float) = if (northUp) NORTH else if (tilt < 10f) FLAT else TILTED
-    }
-}
 
 /**
  * The drive being recorded, live: a sheet over its map, like a trip's page. Down, it leaves the speed,
@@ -124,7 +120,7 @@ internal enum class LiveView(val northUp: Boolean, /** Null: whatever it was. */
  * The screen stays on while it is open.
  */
 @Composable
-internal fun LiveScreen(onBack: () -> Unit, onStyle: () -> Unit) {
+internal fun LiveScreen(onBack: () -> Unit) {
     val vm = hejjeViewModel { LiveViewModel(it) }
     val container = LocalContainer.current
     val now by vm.live.collectAsStateWithLifecycle()
@@ -136,6 +132,7 @@ internal fun LiveScreen(onBack: () -> Unit, onStyle: () -> Unit) {
     val live = kept[0] ?: return
     val settings by vm.settings.collectAsStateWithLifecycle()
     val obd by container.obd.live.collectAsStateWithLifecycle()
+    val adapter = obd.takeIf { settings.obdEnabled }
     val f = rememberFormatter(settings.miles)
     val haptics = rememberHaptics()
     val undo = LocalUndo.current
@@ -161,34 +158,23 @@ internal fun LiveScreen(onBack: () -> Unit, onStyle: () -> Unit) {
 
     SheetPage(
         sheet, rememberLazyListState(), onBack, centre,
-        map = { frame -> LiveMapView(vm, Modifier.fillMaxSize(), frame, sheet, centre, place, look) },
+        map = { frame -> LiveMapView(vm, Modifier.fillMaxSize(), LiveKind.PAGE, frame, sheet, centre, place, look) },
         end = {
-            // One button for the view, showing what a tap gives.
-            val next = LiveView.of(settings.liveNorthUp, settings.liveTilt).next()
-            OverlayButton(
-                when (next) { LiveView.TILTED -> HejjeIcons.ViewTilted; LiveView.FLAT -> HejjeIcons.ViewFlat; LiveView.NORTH -> HejjeIcons.ViewNorth },
-                stringResource(when (next) { LiveView.TILTED -> R.string.live_view_tilted; LiveView.FLAT -> R.string.live_view_flat; LiveView.NORTH -> R.string.live_view_north }),
-            ) {
-                haptics.tick()
-                vm.update { it.copy(liveNorthUp = next.northUp, liveTilt = next.tilt ?: it.liveTilt) }
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f), shadowElevation = 1.dp) {
+                Box(Modifier.height(MapButton).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Signals(live, adapter, rememberNow(), MaterialTheme.colorScheme.onSurface, if (LocalPalette.current.isDark) Color(0xFFFFD98A) else Color(0xFF9A5B00))
+                }
             }
         },
         head = {
             val area = reserve?.let { stringResource(R.string.live_reserve, it) } ?: place.area
-            LiveHead(live, obd, place.road, area, f)
+            LiveHead(live, obd, place.road, area, f, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outlineVariant)
         },
         more = R.string.live_more,
         backLeaves = true,
     ) {
         item(key = "figures") {
-            val time = rememberNow()
-            engineAlert(obd)?.takeIf { obd.status == ObdStatus.LIVE }?.let { EngineLine(it, obd) }
-            StatRow {
-                StatTile(stringResource(R.string.stat_distance), f.distance(live.distanceM), Modifier.weight(1f))
-                StatTile(stringResource(R.string.live_time), elapsed(time - live.startedAt), Modifier.weight(1f))
-                val alt = live.last?.alt?.takeIf { !it.isNaN() && live.hasFix }
-                StatTile(stringResource(R.string.detail_elevation), alt?.let { f.height(it) } ?: "–", Modifier.weight(1f))
-            }
+            LiveFigures(live, f, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = {
                     haptics.confirm()
@@ -196,7 +182,7 @@ internal fun LiveScreen(onBack: () -> Unit, onStyle: () -> Unit) {
                     // Stopping is one tap, so for a moment one tap also takes it back.
                     undo.offer(stopped, goOn) { vm.continueRecording() }
                 },
-                Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp),
+                Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface),
             ) {
                 Icon(HejjeIcons.Stop, null, Modifier.padding(end = 8.dp).size(16.dp))
@@ -224,9 +210,6 @@ internal fun LiveScreen(onBack: () -> Unit, onStyle: () -> Unit) {
             item(key = "speed") { TripSpeed(told.stats, told.chart, selected, { selected = it }, f, null, R.string.live_chart_hint) }
             item(key = "elevation") { TripElevation(told.stats, told.chart, selected, { selected = it }, told.baro, f) }
         }
-        item(key = "style") {
-            LinkRow(stringResource(R.string.live_style), stringResource(MapSkin.of(settings.mapSkin).label), Modifier.padding(top = 28.dp)) { haptics.tick(); onStyle() }
-        }
     }
 }
 
@@ -239,7 +222,7 @@ internal class LivePlaceNames {
 
 /** Ticks every second while shown. */
 @Composable
-private fun rememberNow(): Long {
+internal fun rememberNow(): Long {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -250,26 +233,25 @@ private fun rememberNow(): Long {
     return now
 }
 
-/** Always in view, also with the sheet down: the speed, and beside it the road and the area. */
+/** The speed, and beside it the road and the area: always in view on the live page, also with the sheet down, and on the recording card. */
 @Composable
-private fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive, road: String?, area: String?, f: Formatter) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+internal fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive?, road: String?, area: String?, f: Formatter, text: Color, muted: Color, rule: Color) {
     val s = ShownSpeed.of(live, obd, rememberNow())
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 72.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val said = s.said(f)
-        Row(Modifier.width(132.dp).clearAndSetSemantics { contentDescription = said }) {
+        Row(Modifier.width(FIRST).clearAndSetSemantics { contentDescription = said }) {
             Text(
                 s.speed?.let { f.speedValue(it) } ?: "–", Modifier.alignByBaseline(), maxLines = 1,
                 style = TextStyle(fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = (-0.5).sp),
-                color = if (s.unsure || s.speed == null) muted else MaterialTheme.colorScheme.onSurface,
+                color = if (s.unsure || s.speed == null) muted else text,
             )
             Text(f.speedUnit, Modifier.alignByBaseline().padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1)
         }
-        Box(Modifier.padding(vertical = 8.dp).width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+        Box(Modifier.padding(vertical = 8.dp).width(1.dp).fillMaxHeight().background(rule))
         val status = stringResource(if (live.hasFix) R.string.live_recording else R.string.notif_waiting_gps)
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(
-                road ?: area ?: status, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
+                road ?: area ?: status, style = MaterialTheme.typography.titleMedium, color = text,
                 maxLines = if (road != null && area != null) 1 else 3, overflow = TextOverflow.Ellipsis,
             )
             if (road != null && area != null) Text(area, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -277,35 +259,102 @@ private fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive, road: St
     }
 }
 
+/** Distance and time, under the speed and the road. */
+@Composable
+internal fun LiveFigures(live: LiveState, f: Formatter, text: Color, muted: Color) {
+    val now = rememberNow()
+    @Composable
+    fun figure(label: Int, value: String, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) {}) {
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = muted, maxLines = 1)
+        Text(value, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = text, maxLines = 1)
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
+        figure(R.string.stat_distance, f.distance(live.distanceM), Modifier.width(FIRST))
+        figure(R.string.live_time, elapsed(now - live.startedAt), Modifier.weight(1f))
+    }
+}
+
+/** The first column of the figures: the speed, and the distance under it. */
+private val FIRST = 132.dp
+
 /** The recording card's picture of the drive so far: the whole route, and where the vehicle is on it. */
 @Composable
-internal fun LivePreview(modifier: Modifier = Modifier) {
+internal fun LivePreview(modifier: Modifier = Modifier, place: LivePlaceNames = remember { LivePlaceNames() }) {
     val vm = hejjeViewModel { LiveViewModel(it) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.follow() } }
-    LiveMapView(vm, modifier)
+    LaunchedEffect(vm) { vm.road.collect { place.road = it } }
+    LiveMapView(vm, modifier, LiveKind.DRIVE, place = place)
+}
+
+/** Where the vehicle is parked, with the tiger asleep on it; [justNow] it still has to lie down. */
+@Composable
+internal fun ParkedPreview(justNow: Boolean, modifier: Modifier = Modifier) {
+    val vm = hejjeViewModel { LiveViewModel(it) }
+    // Only once the map engine is there: the app opens without waiting for it.
+    var ready by remember { mutableStateOf(MapEngine.ready) }
+    var dark by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!ready) { withTimeoutOrNull(4_000) { snapshotFlow { MapEngine.ready }.first { it } }; ready = true }
+    }
+    Box(modifier) {
+        if (ready) {
+            LiveMapView(vm, Modifier.fillMaxSize(), LiveKind.PARKED, asleep = !justNow, onDark = { dark = it })
+            Snores(if (justNow) 7_000L else 1_500L, Color(LiveColors.of(dark).label.toColorInt()), Modifier.align(Alignment.Center).offset((-28).dp, (-20).dp))
+        }
+    }
+}
+
+/** Three small z's rising from the sleeper, a few pictures a second: hardly any work. */
+@Composable
+private fun Snores(after: Long, color: Color, modifier: Modifier) {
+    val calm = LocalReduceMotion.current
+    var at by remember { mutableFloatStateOf(-1f) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        delay(after)
+        if (calm) { at = .5f; return@LaunchedEffect }
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { at = (System.currentTimeMillis() % 4_800) / 4_800f; delay(90) } }
+    }
+    Box(modifier.clearAndSetSemantics {}) {
+        for (i in 0..2) Text(
+            "z", Modifier.graphicsLayer {
+                val t = if (at < 0) 0f else (at + i / 3f) % 1f
+                alpha = if (at < 0) 0f else (minOf(t * 5, (1 - t) * 2.5f)).coerceIn(0f, .85f)
+                translationX = -14.dp.toPx() * t; translationY = -34.dp.toPx() * t
+                scaleX = .8f + .6f * t; scaleY = scaleX
+            }, style = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold), color = color,
+        )
+    }
 }
 
 /**
- * The map, under the page's [sheet], or without one as a small picture of the whole drive. Where the map
- * engine is missing, the line and the arrow alone.
+ * The map, under the page's [sheet], or without one as a small picture. By day light and by night dark, as
+ * the sun is there. Where the map engine is missing, the line and an arrow alone.
  */
 @Composable
 private fun LiveMapView(
-    vm: LiveViewModel, modifier: Modifier, frame: MapFrame = MapFrame(false, 0.dp, 0.dp), sheet: PullSheet? = null,
+    vm: LiveViewModel, modifier: Modifier, kind: LiveKind = LiveKind.PAGE, frame: MapFrame = MapFrame(false, 0.dp, 0.dp), sheet: PullSheet? = null,
     centre: MapCentre = remember { MapCentre() }, place: LivePlaceNames = remember { LivePlaceNames() }, look: List<Pair<Double, Double>>? = null,
+    asleep: Boolean = false, onDark: (Boolean) -> Unit = {},
 ) {
-    val overview = sheet == null
+    val overview = kind != LiveKind.PAGE
     val context = LocalContext.current
     val container = LocalContainer.current
     val density = LocalDensity.current
-    val dark = LocalPalette.current.isDark
+    val calm = LocalReduceMotion.current
+    val theme = LocalPalette.current.isDark
     val settings by vm.settings.collectAsStateWithLifecycle()
     val line by vm.line.collectAsStateWithLifecycle()
     val fix by vm.fix.collectAsStateWithLifecycle()
     val places by vm.places.collectAsStateWithLifecycle()
-    val skin = MapSkin.of(settings.mapSkin)
-    val colors = skin.colors(dark)
+    // Looked up again every minute: the sun sets while one drives.
+    val minute = rememberNow() / 60_000
+    val here = if (kind == LiveKind.PARKED) null else fix?.let { it.lat to it.lon }
+    val spot = here ?: settings.parkedLat?.let { la -> settings.parkedLon?.let { lo -> la to lo } }
+    val dark = remember(minute, spot == null) { spot?.let { (la, lo) -> LiveColors.night(la, lo, minute * 60_000) } ?: theme }
+    LaunchedEffect(dark) { onDark(dark) }
+    val colors = LiveColors.of(dark)
     val described = stringResource(R.string.live_map_description)
     BoxWithConstraints(modifier.semantics { contentDescription = described }) {
         val width = constraints.maxWidth
@@ -332,30 +381,36 @@ private fun LiveMapView(
             }
         }
         if (mapView == null) {
-            LiveCanvas(line, fix, colors, settings.liveNorthUp || overview, free(sheet?.top), overview, Modifier.fillMaxSize())
+            LiveCanvas(if (kind == LiveKind.PARKED) emptyList() else line, if (kind == LiveKind.PARKED) spot?.let { LiveFix(it.first, it.second, null, 0f, 0) } else fix, colors, free(sheet?.top), overview, Modifier.fillMaxSize())
             return@BoxWithConstraints
         }
         val puck = remember { PuckView(context) }
-        val map = remember { LiveMap(mapView, puck, density.density, overview) }
+        val tiger = remember { TigerView(context, if (overview) 150 else 390, calm).also { it.overview = kind == LiveKind.DRIVE; it.parked = kind == LiveKind.PARKED; it.asleep = asleep } }
+        val map = remember { LiveMap(mapView, tiger, puck, density.density, kind) }
+        // A card scrolled away is kept, so that it need not be made again, but nothing in it moves.
+        var seen by remember { mutableStateOf(true) }
+        if (overview) {
+            val list = LocalPinnableContainer.current
+            DisposableEffect(list) { val pin = list?.pin(); onDispose { pin?.release() } }
+        }
         val names by rememberUpdatedState(place)
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         DisposableEffect(mapView, lifecycle) {
             var started = false
             var resumed = false
+            tiger.onFailed = { if (started && seen) map.start() }
             mapView.onCreate(null)
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_START -> { mapView.onStart(); started = true; map.start() }
+                    Lifecycle.Event.ON_START -> { mapView.onStart(); started = true; if (seen) map.start() }
                     Lifecycle.Event.ON_RESUME -> { mapView.onResume(); resumed = true }
                     Lifecycle.Event.ON_PAUSE -> { mapView.onPause(); resumed = false }
                     Lifecycle.Event.ON_STOP -> { map.stop(); mapView.onStop(); started = false }
                     else -> Unit
                 }
             }
-            map.zoom = settings.liveZoom.toDouble()
-            map.onBrowsing = { centre.moved = it }
-            map.onChanged = { names.road = map.road; names.area = map.area }
-            map.onView = { zoom, tilt -> vm.update { it.copy(liveZoom = zoom.toFloat(), liveTilt = tilt.toFloat()) } }
+            map.onMoved = { centre.moved = it }
+            map.onChanged = { if (kind == LiveKind.PAGE) names.road = map.road; names.area = map.area }
             lifecycle.addObserver(observer)
             mapView.getMapAsync(map::attach)
             onDispose {
@@ -367,10 +422,12 @@ private fun LiveMapView(
             }
         }
         LaunchedEffect(map, width, height, frame.top) { snapshotFlow { sheet?.top }.collect { map.visible = free(it) } }
-        LaunchedEffect(map, skin, dark, settings.live3d) {
+        LaunchedEffect(map, dark, settings.live3d) {
             puck.colors = colors
-            map.setStyle("${skin.key}:$dark:${settings.live3d}", LiveMapStyle.json(colors, settings.live3d && !overview))
+            tiger.dark = dark
+            map.setStyle("$dark:${settings.live3d}", LiveMapStyle.json(colors, settings.live3d && !overview))
         }
+        LaunchedEffect(map, seen) { if (!seen) map.stop() else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) map.start() }
         if (!overview) LaunchedEffect(map, frame) {
             mapView.getMapAsync { m ->
                 val (l, t, r, b) = MapStyle.creditMargins(context, frame)
@@ -378,35 +435,40 @@ private fun LiveMapView(
                 m.uiSettings.setAttributionTintColor(colors.labelMinor.toColorInt())
             }
         }
-        LaunchedEffect(map, settings.liveNorthUp, settings.liveTilt) { map.tilt = settings.liveTilt.toDouble(); map.northUp = settings.liveNorthUp }
-        LaunchedEffect(map, places) { map.setPlaces(places) }
-        LaunchedEffect(map, line) { map.setRoute(line) }
-        LaunchedEffect(map, fix) { fix?.let(map::setFix) }
-        LaunchedEffect(map, centre.asked) { if (centre.asked > 0) map.recenter() }
-        LaunchedEffect(map, look) { look?.let(map::look) }
-        // The speed comes more often than the position.
-        LaunchedEffect(map) {
-            vm.live.collect { l ->
-                val time = System.currentTimeMillis()
-                l?.let { LiveViewModel.liveSpeed(it, time) }?.let(map::setSpeed)
-                puck.fresh = l != null && time - l.lastFixAt <= LiveViewModel.FRESH_MS
+        if (kind == LiveKind.PARKED) LaunchedEffect(map, spot) { spot?.let { (la, lo) -> map.park(la, lo) } }
+        else {
+            LaunchedEffect(map, places) { map.setPlaces(places) }
+            LaunchedEffect(map, line) { map.setRoute(line) }
+            LaunchedEffect(map, fix) { fix?.let(map::setFix) }
+            LaunchedEffect(map, centre.asked) { if (centre.asked > 0) map.recenter() }
+            LaunchedEffect(map, look) { look?.let(map::look) }
+            // The speed comes more often than the position.
+            LaunchedEffect(map) {
+                vm.live.collect { l ->
+                    val time = System.currentTimeMillis()
+                    l?.let { LiveViewModel.liveSpeed(it, time) }?.let(map::setSpeed)
+                    puck.fresh = l != null && time - l.lastFixAt <= LiveViewModel.FRESH_MS
+                }
             }
         }
-        AndroidView({ FrameLayout(it).apply { addView(mapView); addView(puck) } }, Modifier.fillMaxSize())
+        AndroidView(
+            { FrameLayout(it).apply { addView(mapView); addView(puck); addView(tiger, FrameLayout.LayoutParams(tiger.side, tiger.side)) } },
+            Modifier.fillMaxSize().then(if (overview) Modifier.onGloballyPositioned { c -> seen = !c.boundsInWindow().isEmpty } else Modifier),
+        )
     }
 }
 
 /** The drive so far and the arrow, without a map. */
 @Composable
-private fun LiveCanvas(line: List<Pair<Double, Double>>, fix: LiveFix?, c: SkinColors, northUp: Boolean, free: Rect, overview: Boolean, modifier: Modifier) {
+private fun LiveCanvas(line: List<Pair<Double, Double>>, fix: LiveFix?, c: LiveColors, free: Rect, overview: Boolean, modifier: Modifier) {
     val density = LocalDensity.current.density
     val fill = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val path = remember { Path() }
     Canvas(modifier.background(Color(c.background.toColorInt()))) {
         val at = fix ?: return@Canvas
-        val (above, below) = framing(free, density, northUp)
+        val (above, below) = framing(free, density)
         val whole = if (overview) Overview.of(Overview.with(Overview.box(line), at.lat, at.lon), size.width / density, size.height / density) else null
-        val turn = Math.toRadians(if (northUp) 0.0 else (at.heading ?: 0f).toDouble())
+        val turn = Math.toRadians(if (overview) 0.0 else (at.heading ?: 0f).toDouble())
         val kx = Geo.distance(at.lat, at.lon, at.lat, at.lon + 0.01) / 0.01
         val ky = 110_540.0
         // Pixels to a metre.
@@ -421,8 +483,8 @@ private fun LiveCanvas(line: List<Pair<Double, Double>>, fix: LiveFix?, c: SkinC
             val way = androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
             drawPath(way, Color(c.routeCasing.toColorInt()), style = Stroke(16 * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawPath(way, Color(c.route.toColorInt()), style = Stroke(11 * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            c.stripes?.let { drawPath(way, Color(it.toColorInt()), style = Stroke(11 * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3 * density, 7 * density)))) }
+            drawPath(way, Color(c.stripes.toColorInt()), style = Stroke(11 * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * density, 7 * density))))
         }
-        drawIntoCanvas { drawPuck(it.nativeCanvas, PointF(px.x, px.y), if (northUp) at.heading ?: 0f else 0f, c, true, density, fill, path) }
+        drawIntoCanvas { drawPuck(it.nativeCanvas, PointF(px.x, px.y), if (overview) at.heading ?: 0f else 0f, c, true, density, fill, path) }
     }
 }

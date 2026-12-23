@@ -18,31 +18,42 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class LiveMapTest {
-    @Test fun everySkin_isAValidStyle_withTheRouteAndPlaces() {
+    @Test fun dayAndNight_areValidStyles_withTheDriveOverEverythingButNames() {
         val out = File("build/screens/live-styles").apply { mkdirs() }
-        for (skin in MapSkin.entries) for (dark in listOf(false, true)) for (threeD in listOf(false, true)) {
-            val json = LiveMapStyle.json(skin.colors(dark), threeD)
+        for (dark in listOf(false, true)) for (threeD in listOf(false, true)) {
+            val json = LiveMapStyle.json(LiveColors.of(dark), threeD)
             val style = JSONObject(json)
             val layers = (0 until style.getJSONArray("layers").length()).map { style.getJSONArray("layers").getJSONObject(it) }
             val ids = layers.map { it.getString("id") }
-            assertEquals("${skin.key}: ids unique", ids.size, ids.toSet().size)
-            for (id in listOf("route", "route-casing", "tip", "tip-casing", "place-dot", LiveMapStyle.PLACE_NAME, LiveMapStyle.ROAD_QUERY, LiveMapStyle.AREA_QUERY, "road-name")) {
-                assertTrue("${skin.key} has $id", id in ids)
-            }
-            // The drive and the places draw over the roads; places last, so their names are never hidden.
-            assertTrue(ids.indexOf("route") > ids.indexOf("motorway"))
+            assertEquals("ids unique", ids.size, ids.toSet().size)
+            val drive = listOf("route-casing", "tip-casing", "route", "tip", "old-stripes", "stripes")
+            for (id in drive + listOf("place-dot", LiveMapStyle.PLACE_NAME, LiveMapStyle.ROAD_QUERY, LiveMapStyle.AREA_QUERY, LiveMapStyle.ROAD_NAME)) assertTrue(id, id in ids)
+            // In this order, over the roads and the buildings; places last, so their names are never hidden.
+            assertEquals(drive, ids.filter { it in drive })
+            assertTrue(ids.indexOf("route-casing") > maxOf(ids.indexOf("motorway"), ids.indexOf("building")))
+            assertTrue(ids.indexOf(LiveMapStyle.ROAD_NAME) > ids.indexOf("stripes"))
             assertEquals(LiveMapStyle.PLACE_NAME, ids.last())
             assertEquals(threeD, layers.single { it.getString("id") == "building" }.getString("type") == "fill-extrusion")
             val sources = style.getJSONObject("sources")
-            assertTrue(sources.has(LiveMapStyle.ROUTE) && sources.has(LiveMapStyle.PLACES) && sources.has("ofm"))
-            assertEquals(skin == MapSkin.TERRAIN, sources.has("dem"))
-            // Only the tiger has stripes, over both parts of the line.
-            assertEquals(skin == MapSkin.TIGER, "stripes" in ids)
-            if (skin == MapSkin.TIGER) assertTrue(ids.indexOf("stripes") > ids.indexOf("route") && ids.indexOf("tip-stripes") > ids.indexOf("tip"))
-            assertEquals(dark, skin.colors(dark).dark)
-            if (threeD) File(out, "${skin.key}${if (dark) "-dark" else ""}.json").writeText(json)
+            for (l in layers) if (l.has("source")) assertTrue(l.getString("source"), sources.has(l.getString("source")))
+            if (threeD) File(out, "tiger${if (dark) "-dark" else ""}.json").writeText(json)
         }
-        assertEquals(MapSkin.HEJJE, MapSkin.of("gone"))
+    }
+
+    @Test fun theNameOfTheRoadBeingDriven_isLeftOut() {
+        assertEquals("in", org.json.JSONArray(LiveMapStyle.namesBut(null)).getString(0))
+        val but = org.json.JSONArray(LiveMapStyle.namesBut("80\" Road"))
+        assertEquals("all", but.getString(0))
+        assertEquals("!=", but.getJSONArray(2).getString(0))
+        assertEquals("80\" Road", but.getJSONArray(2).getString(2))
+    }
+
+    @Test fun theMap_isDarkFromSunsetToSunrise_whereTheVehicleIs() {
+        fun at(time: String) = java.time.ZonedDateTime.parse("2026-12-23T$time:00+05:30[Asia/Kolkata]").toInstant().toEpochMilli()
+        // Bengaluru that day: the sun rises at about 6:37 and sets at about 17:59.
+        assertEquals(listOf(true, false, false, true, true), listOf("06:20", "06:50", "17:45", "18:15", "23:00").map { LiveColors.night(12.97, 77.59, at(it)) })
+        // The same moment is night in Bengaluru and day in Madrid.
+        assertFalse(LiveColors.night(40.4, -3.7, at("18:15")))
     }
 
     @Test fun nearestArea_prefersTheLocalName_thenTownThenCity() {
@@ -72,19 +83,12 @@ class LiveMapTest {
         assertTrue(LiveViewModel.believable(guess.copy(t = good.t + 200_000), good))
     }
 
-    @Test fun viewButton_goesRoundTiltedFlatNorth() {
-        assertEquals(LiveView.TILTED, LiveView.of(false, 50f))
-        assertEquals(LiveView.FLAT, LiveView.of(false, 0f))
-        assertEquals(LiveView.NORTH, LiveView.of(true, 50f))
-        assertEquals(listOf(LiveView.FLAT, LiveView.NORTH, LiveView.TILTED), LiveView.entries.map { it.next() })
-    }
-
     @Test fun theVehicle_staysInTheFreePart() {
-        for (free in listOf(Rect(0, 200, 1000, 900), Rect(0, 200, 1000, 1700), Rect(0, 100, 1000, 180))) for (north in listOf(false, true)) {
-            val (above, below) = framing(free, 2.5f, north)
+        for (free in listOf(Rect(0, 200, 1000, 900), Rect(0, 200, 1000, 1700), Rect(0, 100, 1000, 180))) {
+            val (above, below) = framing(free, 2.5f)
             val y = (free.top + above + free.bottom - below) / 2
             assertTrue("$free: $y", y > free.top && y <= free.bottom)
-            if (!north) assertTrue("more of the road ahead", y >= free.exactCenterY())
+            assertTrue("more of the road ahead", y >= free.exactCenterY())
         }
     }
 
@@ -95,14 +99,51 @@ class LiveMapTest {
         var was = -1
         for (n in 20..all.size) {
             val pts = all.subList(0, n)
-            val at = tailStart(pts)
+            val at = tailStart(along(pts))
             if (at != was) { changes++; was = at }
             val tail = Geo.distance(pts[at].first, pts[at].second, pts.last().first, pts.last().second)
-            assertTrue("$tail m", tail in 60.0..200.0)
+            assertTrue("$tail m", tail in 80.0..300.0)
         }
         assertTrue("$changes changes over 3 km", changes <= 31)
-        assertEquals(0, tailStart(emptyList()))
-        assertEquals(0, tailStart(all.take(3)))
+        assertEquals(0, tailStart(DoubleArray(0)))
+        assertEquals(0, tailStart(along(all.take(3))))
+    }
+
+    @Test fun theLine_endsBehindTheTiger_howeverFarOutTheMapIs() {
+        val all = (0..300).map { 12.0 + it * 10 / 110_540.0 to 76.0 }
+        for (behind in listOf(8.0, 90.0, 640.0)) {
+            val step = tailStep(behind)
+            assertTrue(step >= behind)
+            val cut = cutEnd(all, behind)
+            assertEquals(along(all).last() - behind, along(cut).last(), .5)
+            // What is left out lies in the last stretch: the long line before it is never too long.
+            assertTrue(along(all)[tailStart(along(all), step)] <= along(cut).last())
+        }
+        assertEquals(emptyList<Any>(), cutEnd(all.take(3), 90.0))
+    }
+
+    @Test fun stripes_stayWhereTheyAre_asTheDriveGoesOn() {
+        // A bend halfway, and a point every 7 m.
+        val all = (0..100).map { if (it <= 50) 12.0 + it * 7 / 110_540.0 to 76.0 else 12.0 + 350 / 110_540.0 to 76.0 + (it - 50) * 7 / 108_900.0 }
+        val at = along(all)
+        val gap = LiveMap.stripeGap(16.8)
+        val whole = stripes(all, 0.0, gap)
+        val before = stripes(all.subList(0, 60), 0.0, gap)
+        fun same(a: List<Pair<Double, Double>>, b: List<Pair<Double, Double>>) = assertTrue(Geo.distance(a[0].first, a[0].second, b[0].first, b[0].second) < .05)
+        before.forEachIndexed { i, s -> same(s, whole[i]) }
+        // Also when only the last part of the line is drawn anew.
+        val from = 40
+        val first = kotlin.math.ceil(at[from] / gap).toInt()
+        stripes(all.subList(from, all.size), at[from], gap).forEachIndexed { i, s -> same(s, whole[first + i]) }
+        for (s in whole) assertEquals(gap * LiveMapStyle.STRIPE, along(s).last(), .2)
+        // Farther out they are farther apart, so there are never too many.
+        assertTrue(LiveMap.stripeGap(12.0) > 10 * gap)
+    }
+
+    @Test fun theTilt_belongsToTheZoom() {
+        assertEquals(LiveMap.MAX_TILT, LiveMap.tiltAt(LiveMap.DEFAULT_ZOOM), 0.0)
+        assertEquals(0.0, LiveMap.tiltAt(12.0), 0.0)
+        assertTrue(LiveMap.tiltAt(14.0) in 5.0..45.0)
     }
 
     @Test fun theSmallPicture_holdsTheWholeDrive() {

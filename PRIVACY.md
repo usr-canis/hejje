@@ -100,9 +100,10 @@ code.
 ## Live map
 
 While a drive is recorded you can open its live map. It uses the positions the recording already has. Map
-tiles come from OpenFreeMap (and, for the Terrain style, elevation tiles from Amazon Web Services' public
-terrain tiles), the same services the other maps use. Road and area names are read from those map tiles on
-the phone; no address lookup is made for them.
+tiles come from OpenFreeMap, the same service the other maps use. Road and area names are read from those
+map tiles on the phone; no address lookup is made for them. While the car is parked, the Trips page shows
+a small map of that place, so opening the app asks OpenFreeMap for the tiles around it (kept on the phone
+once loaded). "Forget this location" on the parked page removes that map until the next drive.
 
 **Follow roads.** To fit trip lines to the roads, the app downloads OpenFreeMap map tiles of the
 area each trip covers (after the trip, on any network, and once for older trips). Only tile numbers

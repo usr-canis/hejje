@@ -67,6 +67,10 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
     /** The tiger reserve the vehicle is in. */
     private val _reserve = MutableStateFlow<String?>(null)
     val reserve = _reserve.asStateFlow()
+    /** The road it is on, for the recording card: its small map is too far out to read one. */
+    private val _road = MutableStateFlow<String?>(null)
+    val road = _road.asStateFlow()
+    private var roadBefore: String? = null
     private val _soFar = MutableStateFlow<SoFar?>(null)
     val soFar = _soFar.asStateFlow()
     private val newRoads = MutableStateFlow(0)
@@ -86,7 +90,7 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
             drive = n.drive
             last = null
             roadLine.reset()
-            _line.value = emptyList(); _fix.value = null; _reserve.value = null
+            _line.value = emptyList(); _fix.value = null; _reserve.value = null; _road.value = null; roadBefore = null
         }
         val p = n.at ?: return
         if (believable(p, last)) last = p
@@ -102,6 +106,10 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
         }
         _line.value = line.points
         _reserve.value = reserve
+        // Crossing a road is not driving on it: a name counts once it comes twice.
+        val road = (line.onRoad ?: here).let { (la, lo) -> roadLine.nameAt(la, lo) }
+        if (road == roadBefore || _road.value == null) _road.value = road
+        roadBefore = road
         // GPS not to be believed: the vehicle drives on along the road meanwhile.
         if (!line.held) _fix.value = fixOf(at, t.heading, line)
     }

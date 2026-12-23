@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -124,8 +125,7 @@ class ObdNoAdapterTest {
         // The drive brought its live map up; the adapter's state is on the trips page's card.
         await("Stop drive")
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        await("OBD adapter not found")
-        rule.onAllNodesWithText("is the adapter switched on", substring = true, useUnmergedTree = true).onFirst().assertExists()
+        rule.waitUntil(15_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("OBD signal 0 of 4").fetchSemanticsNodes().isNotEmpty() }
         shot("1-drive-start")
         driveUntil(60)
         shot("3-drive-later")

@@ -93,16 +93,11 @@ class HejjeWidget : GlanceAppWidget() {
             } else null
             val live = container.controller.live.value?.let { l ->
                 val obd = container.obd.live.value
-                val car = obd.status == com.canis.hejje.obd.ObdStatus.LIVE && obd.sample != null
                 WidgetLive(
                     f.distanceValue(l.distanceM), f.distanceUnit,
                     f.duration(now - l.startedAt) + " · " + f.time(l.startedAt, zone),
                     context.getString(if (l.hasFix) R.string.drive_recording else R.string.notif_waiting_gps),
-                    when {
-                        car -> context.getString(R.string.drive_signal_car)
-                        l.hasFix -> context.getString(R.string.drive_signal_gps)
-                        else -> null
-                    },
+                    com.canis.hejje.ui.trips.Signal.text(context, l, obd.takeIf { settings.obdEnabled }, now),
                 )
             }
             val short = if (week.isEmpty()) "" else context.getString(

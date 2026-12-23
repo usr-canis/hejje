@@ -34,7 +34,7 @@ class WidgetPictureTest {
     }
 
     private val parked = WidgetData("46.4", "km", "4 trips · 2 h 36 min on the road", "4 trips · 2 h 36 min", "Parked at Home HSR · 10 h ago", null)
-    private val driving = parked.copy(live = WidgetLive("12.8", "km", "24 min · 07:42", "Recording", "GPS"))
+    private val driving = parked.copy(live = WidgetLive("12.8", "km", "24 min · 07:42", "Recording", "GPS ●●●○  OBD ●●●●"))
 
     private fun draw(name: String, d: WidgetData, w: Int, h: Int, night: Boolean) {
         RuntimeEnvironment.setQualifiers(if (night) "+night" else "+notnight")

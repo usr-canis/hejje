@@ -34,7 +34,7 @@
 - Ends on Bluetooth disconnect or after standing still; each vehicle sets which.
 - Started by hand with no vehicle's Bluetooth connected? The trip stays "Vehicle not set" and you're asked which it was. Nothing is guessed.
 - If Android blocks a start in the background, a notification lets you start with one tap, and missed connections are caught up when the app next runs.
-- A calm drive card while you drive: the route so far on a small map, the speed, distance and time, and one line for what matters now (the next stop, or an engine warning only when something is wrong).
+- A calm drive card while you drive: the route so far on a map, the speed, distance and time, the road and the place, and how good the GPS and OBD signals are.
 - Speed comes from GPS plus the phone's motion sensors, so it reacts quickly and reads zero when you stop.
 
 ### Vehicles
@@ -73,7 +73,7 @@
 - **Replay video:** a short vertical video of any trip or part of one, made on the phone: a 3D view over real terrain with the real sky and weather of that hour, road and town names along the way.
 - **Stop reminders:** name a stop after you park; later drives tell you when it's coming up.
 - **Parked car:** where you left each vehicle and how long ago.
-- **Live map:** it opens when a drive starts, or when you tap the recording card, and the drive draws itself on it as you go, along the roads. It turns with you (or keeps north up) and names the road, the area and any tiger reserve you're in. Pull the sheet up for the timeline, speed and elevation so far. In a tunnel the arrow drives on along the road. Seven styles, Hejje, Neon dusk, Atlas, Sunset, Arctic, Terrain and Tiger, each with a light and a dark look, with your places and optional 3D buildings.
+- **Live map:** it opens when a drive starts, or when you tap the recording card, and the drive draws itself on it in tiger stripes as you go, along the roads. A tiger is your vehicle: it walks, trots and runs with your real speed, sits and grooms when you stop, and sleeps where you park. The map turns with you, goes dark at sunset, and names the road, the area and any tiger reserve you're in. Pull the sheet up for the timeline, speed and elevation so far. In a tunnel the tiger runs on along the road. Your places and optional 3D buildings show on it.
 - **Follow roads:** trip lines are fitted to the roads they were driven on, round their turns, roundabouts and ramps, and distance is measured along them; under flyovers and metro lines, where GPS is weak, they stay on the road being driven, and tunnels are drawn along their road; where no road fits (car parks, tracks, new roads) the GPS path is kept. The original GPS is always kept, and Settings › Maps › Follow roads switches it all back.
 - **Home-screen widget:** this week's distance, where you parked and **Start drive**; while recording, the drive's distance and time and **Stop drive**.
 

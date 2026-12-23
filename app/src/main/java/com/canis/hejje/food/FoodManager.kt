@@ -41,19 +41,6 @@ fun ZoneEntity.stopPurpose(): String? = purpose ?: when (icon) {
 fun ZoneEntity.meal(): Meal? = Meal.of(stopPurpose())
 
 /**
- * The nearest saved stop ahead: [aheadM] along the road when the drive had covered [atDriveM],
- * at [lat], [lon] (to navigate there).
- */
-data class NextStop(
-    val name: String,
-    val purpose: String,
-    val aheadM: Double,
-    val atDriveM: Double,
-    val lat: Double = Double.NaN,
-    val lon: Double = Double.NaN,
-)
-
-/**
  * Food and coffee stops, kept quiet and simple:
  *  - 8 minutes after parking (not at your own places), one question: food or coffee, and the name.
  *  - 30 minutes later, "How was it?" (never while driving; once more that evening at most).
@@ -201,19 +188,6 @@ class FoodManager(
     private val approach = HashMap<Long, Double>()
     private var lastCheck = 0L
     private var lastSaid = 0L
-    private var lastNext = 0L
-    private val _next = MutableStateFlow<NextStop?>(null)
-    private val shownForTest = MutableStateFlow<NextStop?>(null)
-
-    /** The nearest saved stop ahead on your road while driving (any time of day), for the live card. */
-    val next: StateFlow<NextStop?> = combine(_next, shownForTest) { found, test -> test ?: found }
-        .stateIn(scope, SharingStarted.Eagerly, null)
-
-    @VisibleForTesting
-    internal fun showNext(stop: NextStop?) {
-        shownForTest.value = stop
-    }
-
     /** Follows the recording: cancels a pending question when a drive starts, and gives heads-ups. */
     fun watch() = scope.launch {
         var driving = false
@@ -226,7 +200,6 @@ class FoodManager(
             }
             runCatching {
                 if (driveStart == null) driveStart = l.last
-                nextStop(l)
                 headsUp(l)
             }
         }
@@ -235,8 +208,7 @@ class FoodManager(
     private fun endDrive() {
         drive++
         tracks = null; loading = false; driveStart = null
-        announced.clear(); approach.clear(); lastCheck = 0; lastNext = 0
-        _next.value = null
+        announced.clear(); approach.clear(); lastCheck = 0
         speaker.release()
     }
 
@@ -287,27 +259,6 @@ class FoodManager(
         null
     }
 
-    /** Same detection as the spoken heads-up (on your own road, this direction), up to 20 km ahead, any time. */
-    private suspend fun nextStop(l: LiveState) {
-        val p = l.last ?: return
-        val now = clock()
-        if (now - lastNext < NEXT_EVERY_MS) return
-        lastNext = now
-        val start = driveStart ?: return
-        val places = db.zones().all().mapNotNull { z ->
-            val purpose = z.stopPurpose() ?: return@mapNotNull null
-            if (z.rating < 0 || Geo.distance(z.lat, z.lon, start.lat, start.lon) < LEFT_FROM_M) return@mapNotNull null
-            FoodPlace(z.id, z.name, purpose, z.lat, z.lon)
-        }
-        if (places.isEmpty()) {
-            _next.value = null
-            return
-        }
-        val known = tracksOrLoad() ?: run { lastNext = 0; return }
-        val hit = FoodStops.ahead(p.lat, p.lon, DEFAULT_SPEED, places, known, reach = NEXT_REACH_M, minM = NEXT_MIN_M)
-        _next.value = hit?.let { (place, along) -> NextStop(place.name, place.purpose, along, l.distanceM, place.lat, place.lon) }
-    }
-
     companion object {
         const val ICON_FOOD = "food"
         const val ICON_COFFEE = "coffee"
@@ -317,8 +268,5 @@ class FoodManager(
         private const val BETWEEN_MS = 15 * 60_000L
         private const val LEFT_FROM_M = 2_000.0
         private const val DEFAULT_SPEED = 12f
-        private const val NEXT_EVERY_MS = 15_000L
-        private const val NEXT_REACH_M = 20_000f
-        private const val NEXT_MIN_M = 150.0
     }
 }

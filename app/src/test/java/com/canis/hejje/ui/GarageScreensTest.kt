@@ -36,7 +36,6 @@ import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Segment
-import com.canis.hejje.food.NextStop
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

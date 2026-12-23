@@ -30,6 +30,9 @@ class Glide {
     private var x = 0.0
     private var y = 0.0
 
+    /** How fast it is really moved on, m/s: nothing once it waits for a position. */
+    var pace = 0.0
+        private set
     val placed: Boolean get() = !lat0.isNaN()
     val lat: Double get() = lat0 + y / KY
     val lon: Double get() = lon0 + x / kx
@@ -79,6 +82,7 @@ class Glide {
         if (!placed || dt <= 0) return false
         val (ax, ay) = at(ahead)
         val driving = speed > 0 && sinceFix < coast && ahead < reach
+        pace = if (driving) speed else 0.0
         sinceFix += dt
         if (driving) ahead += speed * dt
         val (bx, by) = at(ahead)

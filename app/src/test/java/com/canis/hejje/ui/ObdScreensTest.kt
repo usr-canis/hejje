@@ -2,6 +2,7 @@ package com.canis.hejje.ui
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -356,7 +357,7 @@ class ObdScreensTest {
 
     private fun back() = rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
-    @Test fun liveCluster_withEngineTiles_andLostBanner() = live("obd-live")
+    @Test fun liveCluster_withTheAdapter_andWithoutIt() = live("obd-live")
 
     @Test @Config(qualifiers = "+night") fun liveCluster_dark() = live("obd-live-dark")
 
@@ -376,9 +377,11 @@ class ObdScreensTest {
         app.container.obd.showForTest(ObdLive(ObdStatus.LIVE, sample, 0, 6.2f, 15.8f, "L"))
         rule.mainClock.advanceTimeBy(1_000)
         shot(name)
-        rule.onAllNodesWithText("2,140 rpm", substring = true, useUnmergedTree = true).onFirst().assertExists()
+        // Only that the adapter answers: its readings are for the trip's page.
+        rule.onNodeWithContentDescription("OBD signal 4 of 4").assertExists()
+        rule.onAllNodesWithText("rpm", substring = true, useUnmergedTree = true).assertCountEquals(0)
         app.container.obd.showForTest(ObdLive(ObdStatus.LOST, sample, 2, fuelUnit = "L", connected = true))
-        await("OBD adapter lost")
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("OBD signal 0 of 4").fetchSemanticsNodes().isNotEmpty() }
         shot("$name-lost")
         assertTrue(app.container.obd.live.value.status == ObdStatus.LOST)
         rule.runOnUiThread { controller.manualStop() }

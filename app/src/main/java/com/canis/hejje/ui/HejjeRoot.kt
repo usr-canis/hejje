@@ -504,7 +504,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                     composable(Routes.PARKED) { ScreenBackground { ParkedScreen(onBack = { nav.popBackStack() }) } }
                     composable(Routes.HEALTH) { ScreenBackground { HealthScreen(onBack = { nav.popBackStack() }, onCar = { nav.navigate(Routes.GARAGE) }, onTrip = { nav.navigate(Routes.trip(it)) }) } }
                     composable(Routes.ZONES) { ScreenBackground { ZonesScreen(onBack = { nav.popBackStack() }) } }
-                    composable(Routes.LIVE) { ScreenBackground { com.canis.hejje.ui.live.LiveScreen(onBack = { nav.popBackStack(Routes.LIVE, inclusive = true) }, onStyle = { nav.navigate(Routes.LIVE_MAP) }) } }
+                    composable(Routes.LIVE) { ScreenBackground { com.canis.hejje.ui.live.LiveScreen(onBack = { nav.popBackStack(Routes.LIVE, inclusive = true) }) } }
                     composable(Routes.LIVE_MAP) { ScreenBackground { com.canis.hejje.ui.settings.LiveMapSettingsScreen(onBack = { nav.popBackStack() }) } }
                     composable(Routes.GITHUB) { ScreenBackground { com.canis.hejje.ui.settings.GithubBackupScreen(onBack = { nav.popBackStack() }) } }
                     composable(Routes.GARAGE) {
@@ -530,10 +530,6 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                         }
                     }
                     composable(Routes.ABOUT) { ScreenBackground { AboutScreen(onBack = { nav.popBackStack() }) } }
-                }
-                // Thin accent bar across the top while a drive is being recorded.
-                AnimatedVisibility(recording && route != Routes.LIVE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.statusBarsPadding()) {
-                    Box(Modifier.fillMaxWidth().height(3.dp).background(LocalPalette.current.accent))
                 }
             }
         }

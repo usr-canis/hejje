@@ -43,7 +43,6 @@ import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Segment
-import com.canis.hejje.food.NextStop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -175,12 +174,17 @@ class ScreensTest {
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun smallPhone_largeText_staysTidy() {
         awaitTrips()
         shot("small-trips")
+        // Below the week's card, which fills most of a phone this small.
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput { swipeUp() }
         rule.onAllNodesWithText("Home", substring = true).onFirst().performClick()
         await("Distance")
         shot("small-detail")
         scrollTo("Timeline")
         shot("small-timeline")
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        // The list is where it was left.
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput { swipeDown() }
         awaitTrips()
         rule.onNodeWithText("Insights").performClick()
         await("Per trip")
@@ -196,7 +200,7 @@ class ScreensTest {
         fromLiveToTrips()
         val sim = DriveSim(t = System.currentTimeMillis(), lat = 13.05, lon = 77.7).apply { heading = 30.0 }.drive(60, 14f)
         rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }
-        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("This trip, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("GPS signal 4 of 4").fetchSemanticsNodes().isNotEmpty() }
         shot("small-live")
         rule.runOnUiThread { controller.manualStop() }
     }
@@ -714,9 +718,8 @@ class ScreensTest {
 
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun livePage_onASmallPhone() = livePage("live-small")
 
-    /** Recording inside Nagarahole with the tiger skin: the page's three heights, and Stop with a way back. */
+    /** Recording inside Nagarahole : the page's three heights, and Stop with a way back. */
     private fun livePage(name: String) {
-        runBlocking { app.container.settings.update { it.copy(mapSkin = "tiger") } }
         awaitTrips()
         val controller = app.container.controller
         rule.runOnUiThread { controller.manualStart() }
@@ -727,12 +730,12 @@ class ScreensTest {
         rule.mainClock.advanceTimeBy(2_000)
         rule.onNodeWithContentDescription("Live map").performClick()
         await("Tiger Reserve · drive gently")
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Elevation").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("GPS signal", substring = true).assertIsDisplayed()
         shot(name)
         rule.onNodeWithContentDescription("Show more of the drive").performClick()
         await("Now")
         shot("$name-up")
-        scrollTo("Map style")
+        scrollTo("Elevation")
         shot("$name-end")
         if (name == "live") {
             rule.onNodeWithContentDescription("Full screen map").performClick()
@@ -743,16 +746,10 @@ class ScreensTest {
             rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithContentDescription("Live map").performClick()
             await("Tiger Reserve · drive gently")
-            // The view button goes round, and the choice is kept.
-            rule.onNodeWithContentDescription("Flat map, turning with the vehicle").performClick()
-            rule.waitUntil(5_000) { app.container.settings.current.liveTilt == 0f }
-            rule.onNodeWithContentDescription("North up").performClick()
-            rule.waitUntil(5_000) { app.container.settings.current.liveNorthUp }
         }
         // The drive ends: the page closes by itself.
         rule.runOnUiThread { controller.manualStop() }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("This week", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-        runBlocking { app.container.settings.update { it.copy(mapSkin = "auto", liveTilt = 50f, liveNorthUp = false) } }
     }
 
     /** A drive that starts brings up its live map; back goes to the trips, with the recording card on top. */
@@ -841,22 +838,19 @@ class ScreensTest {
     private fun liveCluster(name: String) {
         awaitTrips()
         val controller = app.container.controller
-        app.container.food.showNext(NextStop("Café Coffee Day, Hosur Road Highway Outlet", "coffee", 4_200.0, 0.0))
         rule.runOnUiThread { controller.manualStart() }
         fromLiveToTrips()
         val sim = DriveSim(t = System.currentTimeMillis(), lat = 13.05, lon = 77.7).apply { heading = 10.0 }.drive(60, 15f)
             .apply { heading = 40.0 }.drive(60, 24f, turnPerSec = 0.4)
         rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }
-        fun trip() = rule.onAllNodesWithContentDescription("This trip, ", substring = true).fetchSemanticsNodes()
-        rule.waitUntil(5_000) { trip().isNotEmpty() && !trip().first().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first().contains(" 0 ") }
-        val shown = trip().first().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
-        val km = shown.substringAfter("This trip, ").substringBefore(" ").toDouble()
+        fun trip() = rule.onAllNodesWithText("Distance").fetchSemanticsNodes().firstOrNull()?.config?.get(androidx.compose.ui.semantics.SemanticsProperties.Text)?.last()?.text.orEmpty()
+        rule.waitUntil(5_000) { trip().endsWith(" km") && !trip().startsWith("0") }
+        val km = trip().substringBefore(" ").toDouble()
         assertEquals(controller.live.value!!.distanceM / 1000, km, 0.1)
-        rule.onNodeWithText("Café Coffee Day", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("GPS signal", substring = true).assertExists()
         rule.waitForIdle()
         shot(name)
         rule.runOnUiThread { controller.manualStop() }
-        app.container.food.showNext(null)
     }
 
     @Test fun insights_findsSegmentsInTheDrives_andStarringOneSavesIt() {

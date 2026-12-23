@@ -56,12 +56,24 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 
 ## Live map
 - It comes up by itself when a drive starts, and when the app is opened during one. Back goes to the trips, and it stays closed until the app is opened anew.
-- The recording card on Trips has a small map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording bar on the page.
-- The page is the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, elevation, Stop. Up: the drive so far.
+- The recording card on Trips has a map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording line, bar or dot anywhere else.
+- While recording, only: speed, distance, time, the road and the place. Never the engine's readings or warnings; they are recorded and shown on the trip's page. The timeline, speed and elevation stay in the sheet, pulled up.
+- How well it records is four circles for GPS and four for OBD (`Signals`), wherever a recording shows: page, card, notification, widget. OBD only with an adapter.
+- The page is the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, Stop. Up: the drive so far.
 - No navigation, and no Android Auto: both are gone for good.
-- Movement is continuous: the arrow, the camera and the end of the drive line move together, never in jumps.
+- One look, the tiger's, by day and by night (`LiveColors`). It turns dark at sunset where the vehicle is, not with the app's theme.
+- Movement is continuous: the tiger, the camera and the end of the drive line move together, never in jumps.
 - It works only while looked at, and only there the screen stays on. It uses the recording's own positions.
-- A skin is chosen, never switched by itself. Inside a tiger reserve the area line says so, quietly: no sound, no pop-up.
+- Inside a tiger reserve the area line says so, quietly: no sound, no pop-up.
+- The usual view is zoom 16.8, tilted 50°; the tilt belongs to the zoom. The recentre button brings all of it back.
+
+## The tiger
+- It is the vehicle on the live map, the recording card and, asleep, the parked card. An arrow only where a phone cannot draw it.
+- Its steps come from the real speed: walk, trot, run, one gait at a time. Standing it sits, grooms, looks round; parked it lies down and sleeps.
+- One rule for its size on every map: `Tiger.size`. Never a size per screen.
+- Its tail is its own. The route is plain tiger stripes, fixed to the road, that end a little behind it.
+- It keeps its own time (`TigerView`): touching the map never changes its steps, and it stops when nobody looks.
+- The body and the shaders are made from one model; `TigerTest` holds the movement to it.
 
 ## Removed features
 - Each gets a headstone in the graveyard at the bottom of About (`Grave`), newest first, with a marigold and a lit diya. Not the engine: he was reincarnated.

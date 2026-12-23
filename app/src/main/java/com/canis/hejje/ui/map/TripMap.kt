@@ -161,7 +161,9 @@ data class MapMarker(val lat: Double, val lon: Double, val kind: Int)
 data class MapCircle(val lat: Double, val lon: Double, val radiusM: Double)
 
 object MapEngine {
-    private var ready = false
+    /** Whether a map can be made without the wait of loading the engine. */
+    var ready by mutableStateOf(false)
+        private set
 
     /** One-time setup: our HTTP client (with the app's User-Agent) and the tile cache size limit. */
     fun init(context: Context, container: AppContainer) {
