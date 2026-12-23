@@ -1,6 +1,5 @@
 package com.canis.hejje.domain
 
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
@@ -12,7 +11,7 @@ import kotlin.random.Random
 /**
  * The wild place a stretch of a drive goes through, as a soft shape: the whole tiger reserve within its
  * borders, else the wild land within [REACH_KM] of the road. It knows nothing of where animals were
- * recorded, so neither do the marks scattered in it nor the stripes drawn on it.
+ * recorded, so neither do the marks scattered in it.
  */
 class Forest private constructor(val box: DriveLight.Box, private val w: Int, private val h: Int, private val cover: FloatArray, private val road: List<DriveLight.At>) {
     private val kmLat = 110.57
@@ -55,35 +54,6 @@ class Forest private constructor(val box: DriveLight.Box, private val w: Int, pr
         return out
     }
 
-    class Picture(val width: Int, val height: Int, val argb: IntArray, val box: DriveLight.Box)
-
-    /** Tiger stripes over it, see-through and with soft edges; [dark] for a phone in dark mode. */
-    fun stripes(dark: Boolean): Picture {
-        val wide = (box.east - box.west) * kmLon
-        val high = (box.north - box.south) * kmLat
-        val scale = min(PICTURE / max(wide, high), 40.0)
-        val pw = ceil(wide * scale).toInt().coerceAtLeast(2)
-        val ph = ceil(high * scale).toInt().coerceAtLeast(2)
-        val out = IntArray(pw * ph)
-        for (j in 0 until ph) for (i in 0 until pw) {
-            val x = (i + 0.5) / pw; val y = (j + 0.5) / ph
-            val c = at(box.north - y * (box.north - box.south), box.west + x * (box.east - box.west))
-            if (c <= 0.02f) continue
-            val kx = x * wide / STRIPE_KM; val ky = y * high / STRIPE_KM
-            // Upright stripes that bend, swell and break off, as on the animal.
-            val u = kx + 1.1 * noise(kx * 0.45, ky * 0.35) + 0.35 * noise(kx * 1.3 + 40, ky * 0.9)
-            val row = floor(u)
-            val thick = 0.05 + 0.36 * noise(row * 7.3 + 11, ky * 0.55)
-            val d = abs(u - row - 0.5)
-            val ink = ((thick - 0.08 - d) / 0.07).coerceIn(0.0, 1.0)
-            val a = (FUR_ALPHA + (INK_ALPHA - FUR_ALPHA) * ink) * c
-            val fur = if (dark) FUR_DARK else FUR
-            fun mix(s: Int) = ((fur shr s and 255) * (1 - ink) + (INK shr s and 255) * ink).toInt()
-            out[j * pw + i] = ((a * 255).toInt() shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
-        }
-        return Picture(pw, ph, out, box)
-    }
-
     companion object {
         /** Wild land this far from the road counts as the place the road goes through. */
         const val REACH_KM = 6.0
@@ -92,13 +62,6 @@ class Forest private constructor(val box: DriveLight.Box, private val w: Int, pr
         private const val TRIES = 60
         private const val DOT_KM = 0.4
         private const val MOST = 180
-        private const val PICTURE = 640.0
-        private const val STRIPE_KM = 2.6
-        private const val FUR = 0xF07A1A
-        private const val FUR_DARK = 0xD9701C
-        private const val INK = 0x17110A
-        private const val FUR_ALPHA = 0.34
-        private const val INK_ALPHA = 0.62
 
         /** Corners around the road of [s], so the land that far is known too. */
         fun reach(s: Wildlife.Stretch): List<Pair<Double, Double>> {
@@ -138,15 +101,6 @@ class Forest private constructor(val box: DriveLight.Box, private val w: Int, pr
                 sum / 5
             }
             return pass(pass(v, 1, 0), 0, 1)
-        }
-
-        /** Smooth chance values from 0 to 1. */
-        private fun noise(x: Double, y: Double): Double {
-            val i = floor(x); val j = floor(y)
-            fun hash(a: Double, b: Double): Double { var n = a.toInt() * 374761393 + b.toInt() * 668265263; n = (n xor (n ushr 13)) * 1274126177; return ((n xor (n ushr 16)) and 0xFFFF) / 65535.0 }
-            fun ease(t: Double) = t * t * (3 - 2 * t)
-            val fx = ease(x - i); val fy = ease(y - j)
-            return (hash(i, j) * (1 - fx) + hash(i + 1, j) * fx) * (1 - fy) + (hash(i, j + 1) * (1 - fx) + hash(i + 1, j + 1) * fx) * fy
         }
     }
 }

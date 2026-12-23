@@ -1177,7 +1177,7 @@
     <string name="settings_map_wildlife">Wildlife on trips</string>
     <string name="settings_map_wildlife_summary">Animals people recorded near the forests you drove through. Asks iNaturalist and GBIF about squares some 22 km wide and that time of year, never private places</string>
     <string name="wild_title">Wildlife</string>
-    <string name="wild_note">Other people recorded these animals here in these months, in any year. It does not mean you saw them.\n\nThe animals on the map stand loosely in their forest, never where they were recorded: the places of rare ones are kept hidden on purpose.\n\nTiger stripes mark a tiger reserve, or the forest around your road where a tiger was recorded.\n\nWhat you saw yourself is only on this phone and in your backups, never in anything you share. It comes back on later trips through the same place.</string>
+    <string name="wild_note">Other people recorded these animals here in these months, in any year. It does not mean you saw them.\n\nThe animals on the map stand loosely in their forest, never where they were recorded: the places of rare ones are kept hidden on purpose.\n\nWhat you saw yourself is only on this phone and in your backups, never in anything you share. It comes back on later trips through the same place.</string>
     <string name="wild_through">%1$s through %2$s</string>
     <string name="wild_reserves">tiger reserves</string>
     <string name="wild_reserve">%1$s Tiger Reserve</string>

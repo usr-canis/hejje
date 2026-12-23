@@ -40,9 +40,6 @@ object Wildlife {
     /** The animals of [f] that get a mark on the map: one for each kind of drawing, the place's own first. */
     fun shown(f: Found): List<Animal> = f.all.map { it.animal }.distinct().take(SHOWN)
 
-    /** Tigers live here: a tiger reserve, or a forest where one was recorded. */
-    fun tigers(f: Found): Boolean = f.stretch.reserve != null || f.all.any { it.animal == Animal.TIGER }
-
     private val WILD = setOf(
         LandCover.Kind.EVERGREEN, LandCover.Kind.DECIDUOUS, LandCover.Kind.MIXED, LandCover.Kind.SHRUB, LandCover.Kind.SAVANNA, LandCover.Kind.GRASS, LandCover.Kind.WETLAND,
     )

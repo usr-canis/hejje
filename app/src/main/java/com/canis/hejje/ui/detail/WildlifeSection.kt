@@ -57,8 +57,8 @@ import java.util.Locale
 /** A wild part of the drive with what was recorded there, and the name of a place in it once known. */
 class WildPlace(
     val found: Wildlife.Found, val near: String?,
-    /** What it covers, once the land is known, and where its animals' marks stand: loosely in it, as in [Wildlife.shown]. */
-    val forest: Forest? = null, val spots: List<Pair<Double, Double>> = emptyList(),
+    /** Where its animals' marks stand, once the land is known: loosely in it, as in [Wildlife.shown]. */
+    val spots: List<Pair<Double, Double>> = emptyList(),
 )
 
 /** The wild parts of the drive, as they are looked up one after another. [month] is the drive's own. */
@@ -92,7 +92,7 @@ class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1) {
                     val forest = forests.getOrPut(f.stretch) { Forest.of(f.stretch, container.reserves, around) }
                     val spots = forest?.places(Wildlife.shown(f).size, taken).orEmpty()
                     taken += spots
-                    WildPlace(f, names[stretches.indexOf(f.stretch)], forest, spots)
+                    WildPlace(f, names[stretches.indexOf(f.stretch)], spots)
                 }, month))
             }
         }.flowOn(Dispatchers.Default)

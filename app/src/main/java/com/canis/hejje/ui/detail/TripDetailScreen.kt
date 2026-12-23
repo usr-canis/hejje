@@ -131,7 +131,6 @@ import com.canis.hejje.ui.map.RecentreButton
 import com.canis.hejje.ui.map.RouteSketch
 import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
-import com.canis.hejje.ui.map.TigerLand
 import com.canis.hejje.ui.map.WildMark
 import com.canis.hejje.ui.map.mapFrame
 import com.canis.hejje.ui.rememberFormatter
@@ -290,7 +289,6 @@ fun TripDetailScreen(
         } +
             mine.filterNot { PrivacyZones.inside(it.entity.lat, it.entity.lon, hiding) }.map { WildMark("m${it.entity.id}", it.entity.lat, it.entity.lon, it.animal, true, it.passed) }
     }
-    val tigerLand = remember(wild) { wild.places.mapNotNull { p -> p.forest?.takeIf { Wildlife.tigers(p.found) }?.let { TigerLand(it, p.found.stretch.time) } } }
     val sky by vm.sky.collectAsStateWithLifecycle()
     val sheet = rememberPullSheet()
     val list = rememberLazyListState()
@@ -345,7 +343,7 @@ fun TripDetailScreen(
                         bySpeed = bySpeed, byFuel = byFuel, markers = state.markers, highlight = highlight, dashed = state.startGapLine,
                         description = stringResource(R.string.detail_map_description, title), focus = focus,
                         light = sky.scene, ground = sky.ground, part = part, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
-                        wild = marks, tigerLand = tigerLand, onWild = { id -> haptics.tick(); id.drop(1).toLong().let { if (id[0] == 'w') wildPlace = it.toInt() else onSighting(it) } },
+                        wild = marks, onWild = { id -> haptics.tick(); id.drop(1).toLong().let { if (id[0] == 'w') wildPlace = it.toInt() else onSighting(it) } },
                     )
                 }
                 // The route itself is there from the first moment; the map comes in behind it.

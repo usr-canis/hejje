@@ -37,7 +37,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 ## Wildlife
 - Only on wild land (`Wildlife.stretches`), only records of the trip's month and the ones beside it, dated and well placed. Say "recorded near here", never that the user saw it.
 - Each kind of animal recorded in a forest has its own mark, up to 5, scattered loosely in it (`Forest.places`). Never where it was recorded, not even the blurred place: the scatter does not know the records.
-- Tiger reserves within their borders, and the wild land around the road where a tiger was recorded, are drawn in tiger stripes (`Forest.stripes`).
+- No tiger stripes on trip maps, not on the land and not on the road: the stripes are the live map's Tiger skin only.
 - The tiger first, then mammals before birds. Line drawings only (`AnimalIcons`): outlined for what others recorded, filled for the user's own.
 - Own sightings are private: in backups, never in anything shared. No alerts about animals nearby, no lists to collect.
 - Only whole squares (`Wildlife.CELL`) are asked for, private places left out, records without a licence dropped.

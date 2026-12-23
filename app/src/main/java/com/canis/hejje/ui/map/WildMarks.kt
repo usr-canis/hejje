@@ -1,13 +1,11 @@
 package com.canis.hejje.ui.map
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
 import android.graphics.PointF
 import android.view.MotionEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import com.canis.hejje.domain.Animal
-import com.canis.hejje.domain.Forest
 import com.canis.hejje.ui.components.AnimalIcons
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -16,17 +14,14 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngQuad
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.android.style.sources.ImageSource
 import kotlin.math.hypot
 
 /**
@@ -35,29 +30,7 @@ import kotlin.math.hypot
  */
 data class WildMark(val id: String, val lat: Double, val lon: Double, val animal: Animal, val mine: Boolean, val time: Long, val rank: Int = 0, val beside: Boolean = false)
 
-/** A place where tigers live, drawn in tiger stripes. [time] is when the drive went through. */
-class TigerLand(val forest: Forest, val time: Long)
-
 internal object WildLayers {
-    fun bitmap(p: Forest.Picture): Bitmap = Bitmap.createBitmap(p.argb, p.width, p.height, Bitmap.Config.ARGB_8888)
-
-    /** Tiger stripes on the land, over its light and under roads' names and the drive. They fade close in, where a single stripe would be a street wide. */
-    fun stripes(style: Style, all: List<Pair<Forest.Picture, Bitmap>>) {
-        var i = 0
-        while (style.getSource("tiger-$i") != null) { style.removeLayer("tiger-$i"); style.removeSource("tiger-$i"); i++ }
-        all.forEachIndexed { n, (p, bitmap) ->
-            val b = p.box
-            style.addSource(ImageSource("tiger-$n", LatLngQuad(LatLng(b.north, b.west), LatLng(b.north, b.east), LatLng(b.south, b.east), LatLng(b.south, b.west)), bitmap))
-            style.addLayerBelow(
-                RasterLayer("tiger-$n", "tiger-$n").withProperties(
-                    PropertyFactory.rasterFadeDuration(0f),
-                    PropertyFactory.rasterOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(11.5, 1f), Expression.stop(14, 0f))),
-                ),
-                MapStyle.LIGHT_TOP,
-            )
-        }
-    }
-
     fun sync(style: Style, marks: List<WildMark>, pin: WildMark?, dark: Boolean, density: Float) {
         draw(style, "wild", marks.filterNot { it.mine }, dark, density, 30f)
         draw(style, "wild-mine", marks.filter { it.mine }, dark, density, 30f)
