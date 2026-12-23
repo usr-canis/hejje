@@ -940,6 +940,12 @@ class ScreensTest {
         shot("part-across-stop")
     }
 
+    /** Minutes from one clock time to another nearby, also past midnight; negative when [to] is the earlier one. */
+    private fun minutes(from: String, to: String): Int {
+        fun of(clock: String) = clock.trim().split(":").let { it[0].toInt() * 60 + it[1].take(2).toInt() }
+        return Math.floorMod(of(to) - of(from) + 720, 1440) - 720
+    }
+
     @Test fun tripMenu_statsForAPartPickedOnTheMap() {
         awaitTrips()
         rule.onAllNodesWithText("Home → Indiranagar").onFirst().performClick()
@@ -975,14 +981,14 @@ class ScreensTest {
         map.performTouchInput { up() }
         rule.mainClock.advanceTimeBy(1_000)
         assertEquals(picked.substringBefore(" –"), span().substringBefore(" –"))
-        assertTrue("end moved earlier: $picked → ${span()}", span().substringAfter("– ") < picked.substringAfter("– "))
+        assertTrue("end moved earlier: $picked → ${span()}", minutes(span().substringAfter("– "), picked.substringAfter("– ")) > 0)
         // Fine-tune: drag the start back as far as the slider goes (the part as long again before it, or 5 min, within the trip).
         rule.onNodeWithText("Drag either end", substring = true).assertExists()
         val before = rule.onAllNodesWithText(" – ", substring = true).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
         rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).onFirst().performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
         rule.mainClock.advanceTimeBy(1_000)
         val after = rule.onAllNodesWithText(" – ", substring = true).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
-        assertTrue("start moved earlier: $before → $after", after.substringBefore(" –") < before.substringBefore(" –") || after.substringBefore(" –") == app.formatter().time(segments.first().start))
+        assertTrue("start moved earlier: $before → $after", minutes(after.substringBefore(" –"), before.substringBefore(" –")) > 0 || after.substringBefore(" –") == app.formatter().time(segments.first().start))
         shot("part-fine-tuned")
         // The same two points on every drive.
         rule.onNodeWithText("All drives", substring = true).performClick()
