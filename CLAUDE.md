@@ -73,7 +73,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - One rule for its size on every map: `Tiger.size`. Never a size per screen.
 - Its tail is its own. The route is plain tiger stripes, fixed to the road, that end a little behind it.
 - It keeps its own time (`TigerView`): touching the map never changes its steps, and it stops when nobody looks.
-- The body and the shaders are made from one model; `TigerTest` holds the movement to it.
+- The body and the shaders are made from one model; `TigerTest` holds the movement to it. How, and what was learnt: `docs/tiger/README.md`.
 
 ## Removed features
 - Each gets a headstone in the graveyard at the bottom of About (`Grave`), newest first, with a marigold and a lit diya. Not the engine: he was reincarnated.
