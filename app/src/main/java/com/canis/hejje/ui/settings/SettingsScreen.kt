@@ -76,20 +76,26 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
     }
     // Fuel colours set by hand: green and red as whole numbers in the reader's units ("25 km/L", "59 mpg").
 
+    // Reading, writing and deleting go on when you leave this page: half a restore helps nobody.
+    fun work(block: suspend () -> Unit) { container.scope.launch(kotlinx.coroutines.Dispatchers.Main) { block() } }
+
     val msgExported = stringResource(R.string.settings_exported)
     val msgFailed = stringResource(R.string.settings_file_failed)
     val msgCacheCleared = stringResource(R.string.settings_cache_cleared)
     val msgDeleted = stringResource(R.string.settings_all_deleted)
+    val msgBusy = stringResource(R.string.settings_delete_busy)
     val importResult = stringResource(R.string.settings_import_result)
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) scope.launch { undo.show(if (runCatching { container.backup.export(uri) }.isSuccess) msgExported else msgFailed) }
+        if (uri != null) work { undo.show(if (runCatching { container.backup.export(uri) }.isSuccess) msgExported else msgFailed) }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) work {
             val r = runCatching { container.backup.import(uri) }.getOrNull()
             if (r != null) {
                 com.canis.hejje.work.PlaceWorker.enqueue(context)
+                com.canis.hejje.work.RoadWorker.enqueue(context)
+                com.canis.hejje.work.Work.scheduleBackup(context, container.settings.current.backupEvery)
                 HejjeWidget.refresh(context)
             }
             undo.show(if (r == null) msgFailed else String.format(importResult, r.added, r.duplicates, r.failed))
@@ -100,9 +106,9 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             }
-            scope.launch {
+            work {
                 container.settings.update { it.copy(backupUri = uri.toString()) }
-                runCatching { container.backup.autoBackup() }
+                container.backup.autoBackup()
             }
         }
     }
@@ -183,6 +189,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                     stringResource(R.string.settings_auto_backup),
                     when {
                         s.backupUri == null -> stringResource(R.string.settings_auto_backup_off)
+                        s.backupFailed -> stringResource(R.string.settings_auto_backup_failed, folderName ?: "")
                         s.lastBackup == 0L -> stringResource(R.string.settings_auto_backup_on, folderName ?: "")
                         else -> stringResource(R.string.settings_auto_backup_last, folderName ?: "", f.relative(s.lastBackup, System.currentTimeMillis()))
                     },
@@ -204,8 +211,8 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                     val done = stringResource(R.string.settings_backup_done)
                     val failed = stringResource(R.string.settings_backup_failed)
                     SettingRow(stringResource(R.string.settings_backup_now)) {
-                        scope.launch {
-                            val ok = runCatching { container.backup.autoBackup() }.getOrDefault(false)
+                        work {
+                            val ok = container.backup.autoBackup() == com.canis.hejje.data.FolderBackup.DONE
                             android.widget.Toast.makeText(context, if (ok) done else failed, android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -274,17 +281,18 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(stringResource(R.string.settings_delete_all), style = MaterialTheme.typography.titleMedium) },
-            text = { Text(stringResource(R.string.settings_delete_all_confirm)) },
+            text = {
+                val github by container.github.config.collectAsStateWithLifecycle()
+                Text(stringResource(R.string.settings_delete_all_confirm) + if (github.on) "\n\n" + stringResource(R.string.settings_delete_all_github) else "")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     haptics.confirm()
-                    scope.launch {
-                        container.trips.deleteEverything()
-                        container.wildlife.clear()
-                        container.settings.update { it.copy(parkedLat = null, parkedLon = null, parkedAt = 0) }
-                        HejjeWidget.refresh(context)
-                        undo.show(msgDeleted)
+                    work {
+                        val done = container.deleteAllData()
+                        if (done) MapEngine.clearCache(context)
+                        undo.show(if (done) msgDeleted else msgBusy)
                     }
                 }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },

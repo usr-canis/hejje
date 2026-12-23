@@ -51,7 +51,7 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val trip = c.trips.trip(inputData.getLong(KEY_TRIP, -1)) ?: return Result.success()
         // Still asking which vehicle it was: that question already shows the trip.
         if (trip.vehicleId == com.canis.hejje.domain.Vehicle.UNSET_ID && !trip.passenger) return Result.success()
-        c.notifier.summary(trip)
+        c.notifier.summary(trip, fluidity = c.trips.vehicleOf(trip.vehicleId).hasFluidity(trip.passenger))
         return Result.success()
     }
 
@@ -92,10 +92,20 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 /** The regular backup into the folder chosen in Settings (daily or weekly). */
 class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        runCatching { applicationContext.container.backup.autoBackup() }
+        val c = applicationContext.container
+        val result = c.backup.autoBackup()
+        // Writing failed: twice more, some minutes apart. A folder that is gone needs you.
+        if (result == com.canis.hejje.data.FolderBackup.FAILED && runAttemptCount < RETRIES) return Result.retry()
+        when (result) {
+            com.canis.hejje.data.FolderBackup.DONE -> c.notifier.cancel(com.canis.hejje.notify.Notifier.ID_FOLDER)
+            com.canis.hejje.data.FolderBackup.OFF -> {}
+            else -> c.notifier.folderBackupFailed()
+        }
         return Result.success()
     }
 }
+
+private const val RETRIES = 2
 
 /**
  * Every 15 minutes: a vehicle's device connected without Android telling us (the app was asleep or

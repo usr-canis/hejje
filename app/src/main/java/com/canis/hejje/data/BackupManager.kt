@@ -27,6 +27,10 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import java.io.BufferedInputStream
+import com.canis.hejje.domain.SyncMeta
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDate
@@ -35,6 +39,9 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.math.max
 import kotlin.math.min
+
+/** How a backup into the chosen folder went. [NO_FOLDER]: it is gone, or no longer open to Hejje. */
+enum class FolderBackup { DONE, OFF, NO_FOLDER, FAILED }
 
 data class ImportResult(val added: Int = 0, val duplicates: Int = 0, val failed: Int = 0)
 
@@ -150,6 +157,37 @@ class BackupManager(
             .forEach { db.zones().upsert(ZoneEntity(0, it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose)) }
     }
 
+    fun exportSettings(): Map<String, String> = settings.export(settings.current)
+
+    /**
+     * Takes over what another device edited ([merged], made from [mine]): places, saved segments and
+     * sightings both have, and the garage. The other settings (theme, units…) stay each device's own.
+     */
+    suspend fun applyEdits(mine: BackupFile, merged: BackupFile): Boolean {
+        var changed = false
+        val zones = db.zones().all().associateBy { zoneKey(it.lat, it.lon, it.radiusM) }
+        (merged.zones - mine.zones.toSet()).forEach { z ->
+            zones[zoneKey(z.lat, z.lon, z.radiusM)]?.let {
+                db.zones().upsert(it.copy(name = z.name, icon = z.icon, hide = z.hide, tag = z.tag, rating = z.rating, purpose = z.purpose))
+                changed = true
+            }
+        }
+        val roads = db.roadSegments().all().associateBy { roadKey(it.aLat, it.aLon, it.bLat, it.bLon) }
+        (merged.roadSegments - mine.roadSegments.toSet()).forEach { r ->
+            roads[roadKey(r.aLat, r.aLon, r.bLat, r.bLon)]?.let { db.roadSegments().upsert(it.copy(name = r.name)); changed = true }
+        }
+        val seen = db.sightings().all().associateBy { it.createdAt }
+        (merged.sightings - mine.sightings.toSet()).forEach { s ->
+            seen[s.createdAt]?.let { db.sightings().upsert(it.copy(kind = s.kind, name = s.name, count = s.count, lat = s.lat, lon = s.lon, time = s.time)); changed = true }
+        }
+        val garage = merged.settings[SyncMeta.VEHICLES]
+        if (garage != null && garage != mine.settings[SyncMeta.VEHICLES]) {
+            settings.import(listOfNotNull(SyncMeta.VEHICLES to garage, merged.settings["obdAdapters"]?.let { "obdAdapters" to it }).toMap())
+            changed = true
+        }
+        return changed
+    }
+
     /** Deletes places, saved segments and sightings by their keys ([zoneKey], [roadKey], when they were added). */
     suspend fun deleteMeta(zoneKeys: Set<String>, roadKeys: Set<String>, sightingKeys: Set<String> = emptySet()) {
         db.sightings().all().filter { it.createdAt.toString() in sightingKeys }.forEach { db.sightings().delete(it.id) }
@@ -261,24 +299,60 @@ class BackupManager(
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: error("Cannot open file")
     }
 
-    /** Writes a dated backup into the chosen folder and keeps only the newest few. */
-    suspend fun autoBackup(): Boolean = withContext(Dispatchers.IO) {
-        val s = settings.current
-        val tree = s.backupUri?.let { DocumentFile.fromTreeUri(context, it.toUri()) } ?: return@withContext false
-        if (!tree.canWrite()) return@withContext false
-        val name = "$PREFIX${LocalDate.now()}$EXTENSION"
-        tree.findFile(name)?.delete()
-        val file = tree.createFile("application/octet-stream", name) ?: return@withContext false
-        context.contentResolver.openOutputStream(file.uri)?.use { writeBackup(it) } ?: return@withContext false
-        tree.listFiles().filter { it.name?.startsWith(PREFIX) == true }
-            .sortedByDescending { it.name }.drop(s.backupKeep.coerceAtLeast(1)).forEach { it.delete() }
-        settings.update { it.copy(lastBackup = System.currentTimeMillis()) }
-        true
+    private val folderLock = Mutex()
+
+    /** Writes a dated backup into the chosen folder and keeps only the newest few. How it went is kept for Settings. */
+    suspend fun autoBackup(): FolderBackup = folderLock.withLock {
+        withContext(Dispatchers.IO) {
+            val s = settings.current
+            val uri = s.backupUri ?: return@withContext FolderBackup.OFF
+            val result = try {
+                val tree = DocumentFile.fromTreeUri(context, uri.toUri())
+                if (tree == null || !tree.canWrite()) FolderBackup.NO_FOLDER
+                else if (writeInto(tree, backupName(), s.backupKeep, { context.contentResolver.openOutputStream(it) }) { writeBackup(it) }) FolderBackup.DONE
+                else FolderBackup.NO_FOLDER
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FolderBackup.FAILED
+            }
+            settings.update { if (result == FolderBackup.DONE) it.copy(lastBackup = System.currentTimeMillis(), backupFailed = false) else it.copy(backupFailed = true) }
+            result
+        }
     }
 
     companion object {
         const val PREFIX = "hejje-backup-"
         const val EXTENSION = ".hejje"
+        /** A backup still being written: never counted as one. */
+        const val UNFINISHED = "hejje-unfinished-"
+
+        /**
+         * Writes the file [name] into [tree]: under another name first, so an earlier one of the same day is
+         * only replaced by a whole backup, and older ones only go once the new one is there.
+         * False when the folder takes no files; throws when writing failed.
+         */
+        suspend fun writeInto(tree: DocumentFile, name: String, keep: Int, open: (Uri) -> OutputStream?, write: suspend (OutputStream) -> Unit): Boolean {
+            tree.listFiles().filter { it.name?.startsWith(UNFINISHED) == true }.forEach { it.delete() }
+            val tmp = tree.createFile("application/octet-stream", UNFINISHED + name) ?: return false
+            try {
+                (open(tmp.uri) ?: return false.also { tmp.delete() }).use { write(it) }
+            } catch (e: Throwable) {
+                runCatching { tmp.delete() }
+                throw e
+            }
+            tree.findFile(name)?.delete()
+            if (!runCatching { tmp.renameTo(name) }.getOrDefault(false)) {
+                // A folder that cannot rename: written again under its own name, and the first copy goes last.
+                val file = tree.createFile("application/octet-stream", name) ?: return false
+                (open(file.uri) ?: return false).use { write(it) }
+                tmp.delete()
+            }
+            tree.listFiles().filter { it.name?.startsWith(PREFIX) == true }
+                .sortedByDescending { it.name }.drop(keep.coerceAtLeast(1)).forEach { it.delete() }
+            return true
+        }
+
         private const val DEFAULT_GPX_NAME = "Drive"
         /** A pause longer than this splits an imported track into trips when trips never continue. */
         private const val GPX_TRIP_GAP_MS = 90 * 60_000L

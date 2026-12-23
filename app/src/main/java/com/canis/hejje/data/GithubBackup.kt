@@ -17,6 +17,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.domain.BackupFile
+import com.canis.hejje.domain.Garage
+import com.canis.hejje.domain.SyncMeta
 import com.canis.hejje.data.db.TripWithTags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,6 +134,10 @@ data class SyncBase(
     val zones: Set<String> = emptySet(),
     val roads: Set<String> = emptySet(),
     val sightings: Set<String> = emptySet(),
+    /** This device's garage and settings then (null: never synced, or by a version that did not keep them). */
+    val settings: Map<String, String>? = null,
+    /** This device's places, saved segments and sightings then, to see which side edited one. */
+    val items: Map<String, String> = emptyMap(),
 )
 
 /** The few GitHub REST calls the backup needs. */
@@ -369,7 +375,7 @@ class GithubBackup(
 
     private fun sightingKeys(m: BackupFile) = m.sightings.associate { it.createdAt.toString() to (it.name ?: it.kind.lowercase().replace('_', ' ')) }
 
-    private suspend fun runNow(push: Boolean, pull: Boolean): Synced {
+    private suspend fun runNow(push: Boolean, pullAsked: Boolean): Synced {
         val repo = _config.value.repo
         val api = api() ?: throw GithubError(401, "No token")
         // Checked each time: a repository made public later gets nothing more.
@@ -377,11 +383,16 @@ class GithubBackup(
         var head = headOf(api, repo, branch)
         var tree = api.call("GET", "/repos/$repo/git/commits/$head")!!.jsonObject["tree"]!!.jsonObject["sha"]!!.jsonPrimitive.content
         val remote = treeOf(api, repo, tree)
-        val base = readBase()
+        var base = readBase()
         val tripsDir = DIR + BackupManager.TRIPS_DIR
         val metaPath = DIR + BackupManager.META_FILE
         var local = backup.files().mapKeys { DIR + it.key }
         var localSha = local.mapValues { blobSha(it.value) }
+        // A device that was never in step with this repository gets what is there, whatever was asked:
+        // connecting a new phone or a tablet shows the trips. One without trips takes the garage too.
+        val first = base.files.isEmpty() && base.settings == null
+        val joining = first && local.keys.none { it.startsWith(tripsDir) }
+        val pull = pullAsked || first && remote.keys.any { it.startsWith(tripsDir) }
         // The other side's places and saved segments, read once when its file differs from ours.
         var remoteMeta: BackupFile? = null
         fun remoteMeta(): BackupFile? {
@@ -393,6 +404,16 @@ class GithubBackup(
         var pending = _pending.value
         if (pull) {
             var changedHere = false
+            val rm = if (remote[metaPath] != null && remote[metaPath] != localSha[metaPath]) remoteMeta() else null
+            val localMeta = local[metaPath]?.let { backup.decodeMeta(it) }
+            // The garage before the trips, so each trip finds its vehicle.
+            if (rm != null && localMeta != null) {
+                if (backup.applyEdits(localMeta, SyncMeta.edits(localMeta, rm, base.items, base.settings, joining))) changedHere = true
+                if (joining) {
+                    base = base.copy(settings = backup.exportSettings())
+                    writeBase(base)
+                }
+            }
             for ((path, rsha) in remote) {
                 if (!path.startsWith(tripsDir)) continue
                 val lsha = localSha[path]
@@ -408,8 +429,6 @@ class GithubBackup(
                 }
             }
             val goneTrips = base.files.keys.filter { it.startsWith(tripsDir) && it in localSha && it !in remote }
-            val rm = if (remote[metaPath] != null && remote[metaPath] != localSha[metaPath]) remoteMeta() else null
-            val localMeta = local[metaPath]?.let { backup.decodeMeta(it) }
             var goneZones = emptyMap<String, String>()
             var goneRoads = emptyMap<String, String>()
             var goneSightings = emptyMap<String, String>()
@@ -472,6 +491,7 @@ class GithubBackup(
                 var meta = backup.decodeMeta(mine)
                 val rm = if (remote[metaPath] != null && remote[metaPath] != localSha[metaPath]) remoteMeta() else null
                 if (rm != null) {
+                    meta = SyncMeta.edits(meta, rm, base.items, base.settings, joining && !pull)
                     val lz = zoneKeys(meta)
                     val lr = roadKeys(meta)
                     meta = meta.copy(
@@ -565,7 +585,22 @@ class GithubBackup(
         val zones = merge(base.zones, mineMeta?.let { zoneKeys(it).keys } ?: emptySet(), theirs?.let { zoneKeys(it).keys })
         val roads = merge(base.roads, mineMeta?.let { roadKeys(it).keys } ?: emptySet(), theirs?.let { roadKeys(it).keys })
         val sightings = merge(base.sightings, mineMeta?.let { sightingKeys(it).keys } ?: emptySet(), theirs?.let { sightingKeys(it).keys })
-        writeBase(SyncBase(files, zones, roads, sightings))
+        val mineItems = mineMeta?.let(SyncMeta::items).orEmpty()
+        val mineSettings = mineMeta?.settings.orEmpty()
+        val oldSettings = base.settings
+        val settings = when {
+            push -> mineSettings
+            oldSettings == null -> null
+            else -> SyncMeta.remember(mineSettings, theirs?.settings, oldSettings, sent = false).let { kept ->
+                val garage = SyncMeta.rememberVehicles(
+                    Garage.decode(mineSettings[SyncMeta.VEHICLES]).orEmpty(), Garage.decode(theirs?.settings?.get(SyncMeta.VEHICLES)), Garage.decode(oldSettings[SyncMeta.VEHICLES]).orEmpty(),
+                )
+                if (garage.isEmpty()) kept else kept + (SyncMeta.VEHICLES to Garage.encode(garage))
+            }
+        }
+        writeBase(SyncBase(files, zones, roads, sightings, settings, SyncMeta.remember(mineItems, theirs?.let(SyncMeta::items), base.items, sent = push)))
+        // Trips of another device came in: keep them coming, unless you chose how often.
+        if (first && pulled > 0 && !prefs.contains(PULL)) setPull(PullFrequency.DAILY)
         if (pull) {
             val before = _pending.value
             writePending(pending)

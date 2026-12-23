@@ -204,6 +204,7 @@ fun TripDetailScreen(
     val labelShareAvg = stringResource(R.string.share_avg_speed)
     val labelTop = stringResource(R.string.stat_max_speed)
     val labelFluidity = stringResource(R.string.stat_smoothness)
+    val labelMoving = stringResource(R.string.stat_moving)
 
     val gpx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
         if (uri != null) vm.exportGpx(uri) { ok -> undo.show(if (ok) msgGpxSaved else msgFailed) }
@@ -633,6 +634,7 @@ fun TripDetailScreen(
                     haptics.confirm()
                     scope.launch {
                         val zones = vm.zones()
+                        val vehicleOfTrip = (context.applicationContext as com.canis.hejje.HejjeApp).container.trips.vehicleOf(t.vehicleId)
                         val bitmap = withContext(Dispatchers.Default) {
                             ShareCard.render(
                                 context, state.segments.flatMap { PrivacyZones.trim(it.data.route, zones) },
@@ -643,7 +645,9 @@ fun TripDetailScreen(
                                 unit = f.distanceUnit.uppercase(),
                                 stats = listOf(
                                     ShareCard.Stat(labelDuration, f.duration(t.totalMs)), ShareCard.Stat(labelShareAvg, f.speed(t.avgMovingSpeed)),
-                                    ShareCard.Stat(labelTop, f.speed(t.maxSpeed)), ShareCard.Stat(labelFluidity, "${t.smoothness}/100"),
+                                    ShareCard.Stat(labelTop, f.speed(t.maxSpeed)),
+                                    if (vehicleOfTrip.hasFluidity(t.passenger)) ShareCard.Stat(labelFluidity, "${t.smoothness}/100")
+                                    else ShareCard.Stat(labelMoving, f.duration(t.movingMs)),
                                 ),
                             )
                         }

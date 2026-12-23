@@ -16,6 +16,7 @@ import com.canis.hejje.domain.TripTrack
 import com.canis.hejje.obd.FuelScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -68,11 +69,24 @@ class TripRepository(
         return true
     }
 
-    /** Ids of the trips with a segment not yet matched to the roads (newest first). */
-    suspend fun needingRoads(): List<Long> = withContext(Dispatchers.Default) {
-        dao.allSegments().groupBy { it.tripId }
-            .filter { (_, rows) -> rows.any { com.canis.hejje.domain.roads.RoadSnap.needs(Codec.toSegment(it)) } }
-            .keys.sortedDescending()
+    /**
+     * Ids of the trips with a segment not yet matched to the roads (newest first). Segments in [done]
+     * are known to be matched and not read again; [checked] gets the ids to pass next time.
+     */
+    suspend fun needingRoads(done: Set<Long> = emptySet(), checked: (Set<Long>) -> Unit = {}): List<Long> = withContext(Dispatchers.Default) {
+        val now = HashSet<Long>()
+        val need = sortedSetOf<Long>()
+        for (k in dao.segmentKeys()) {
+            if (k.id !in done) {
+                val s = dao.segment(k.id) ?: continue
+                // One that cannot be read is skipped: it must not keep the others waiting.
+                val read = runCatching { Codec.toSegment(s) }.getOrNull() ?: continue
+                if (com.canis.hejje.domain.roads.RoadSnap.needs(read)) { need += k.tripId; continue }
+            }
+            now += k.id
+        }
+        checked(now)
+        need.sortedDescending()
     }
 
     /** Ids of the trips with a segment on the roads. */
@@ -82,11 +96,27 @@ class TripRepository(
             .keys.sortedDescending()
     }
 
-    /** Every trip's recorded pieces, newest trip first (for measuring stretches). */
+    private fun readable(e: SegmentEntity): Segment? = runCatching { Codec.toSegment(e) }.getOrNull()
+
+    private val tracksLock = kotlinx.coroutines.sync.Mutex()
+    /** The segments read last, by id; the phone may take the memory back. */
+    private var tracksRead = java.lang.ref.SoftReference<Map<Long, Segment>>(null)
+
+    /** Every trip's recorded pieces, newest trip first (for measuring stretches). One copy for all who ask; only what changed is read again. */
     suspend fun tracks(): List<TripTrack> = withContext(Dispatchers.Default) {
-        dao.allSegments().groupBy { it.tripId }
-            .map { (id, rows) -> TripTrack(id, rows.map(Codec::toSegment)) }
-            .sortedByDescending { t -> t.segments.firstOrNull()?.start ?: 0L }
+        tracksLock.withLock {
+            val keys = dao.segmentKeys()
+            val have = tracksRead.get().orEmpty()
+            val missing = keys.count { it.id !in have }
+            val read = HashMap<Long, Segment>(keys.size * 2)
+            if (missing > keys.size / 2) dao.allSegments().forEach { e -> readable(e)?.let { read[e.id] = it } }
+            else for (k in keys) (have[k.id] ?: dao.segment(k.id)?.let(::readable))?.let { read[k.id] = it }
+            tracksRead = java.lang.ref.SoftReference(read)
+            keys.groupBy { it.tripId }
+                .map { (id, rows) -> TripTrack(id, rows.mapNotNull { read[it.id] }) }
+                .filter { it.segments.isNotEmpty() }
+                .sortedByDescending { t -> t.segments.first().start }
+        }
     }
 
     /** The last learned fuel scale and the trips (and fuel unit) it came from. */
@@ -341,5 +371,7 @@ class TripRepository(
         db.log().deleteAll()
         db.stopAsks().deleteAll()
         db.sightings().deleteAll()
+        db.roadSegments().deleteAll()
+        db.obd().deleteAll()
     }
 }

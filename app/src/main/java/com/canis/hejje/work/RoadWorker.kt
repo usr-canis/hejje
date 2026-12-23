@@ -1,6 +1,7 @@
 package com.canis.hejje.work
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -37,28 +38,36 @@ class RoadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     if (trips.replaceSegments(id, segs.map(RoadSnap::gps))) changed++
                 }
             } else {
-                for (id in trips.needingRoads()) {
+                val prefs = applicationContext.getSharedPreferences("roads", Context.MODE_PRIVATE)
+                val done = prefs.getString("done${RoadSnap.VER}", "").orEmpty().split(',').mapNotNullTo(HashSet()) { it.toLongOrNull() }
+                val need = trips.needingRoads(done) { now -> if (now != done) prefs.edit { clear().putString("done${RoadSnap.VER}", now.joinToString(",")) } }
+                for (id in need) {
                     if (isStopped) return Result.retry()
                     if (!c.settings.current.followRoads) return Result.success()
-                    val trip = trips.trip(id) ?: continue
-                    val bicycle = trips.vehicleOf(trip.vehicleId).kind == VehicleKind.BICYCLE
-                    val segs = trips.segments(id)
-                    val out = segs.map { s ->
-                        if (!RoadSnap.needs(s)) return@map s
-                        val keys = RoadSnap.tiles(s)
-                        // An extremely long drive (over ~1,000 km of new ground) is left as recorded.
-                        if (keys.size > MAX_TILES) return@map RoadSnap.apply(s, RoadNet(0.0, 0.0, emptyList(), emptyList()))
-                        val tiles = c.roadTiles.get(keys)
-                        withContext(Dispatchers.Default) {
-                            val r = RoadSnap.gps(s).data.route
-                            val net = RoadNet.build(tiles, r.lat.average(), r.lon.average(), bicycle)
-                            RoadSnap.apply(s, net)
+                    // One trip that cannot be worked out is left as recorded; it must not keep the older ones waiting.
+                    try {
+                        val trip = trips.trip(id) ?: continue
+                        val bicycle = trips.vehicleOf(trip.vehicleId).kind == VehicleKind.BICYCLE
+                        val segs = trips.segments(id)
+                        val out = segs.map { s ->
+                            if (!RoadSnap.needs(s)) return@map s
+                            val keys = RoadSnap.tiles(s)
+                            // An extremely long drive (over ~1,000 km of new ground) is left as recorded.
+                            if (keys.size > MAX_TILES) return@map RoadSnap.apply(s, RoadNet(0.0, 0.0, emptyList(), emptyList()))
+                            val tiles = c.roadTiles.get(keys)
+                            withContext(Dispatchers.Default) {
+                                val r = RoadSnap.gps(s).data.route
+                                val net = RoadNet.build(tiles, r.lat.average(), r.lon.average(), bicycle)
+                                RoadSnap.apply(s, net)
+                            }
                         }
-                    }
-                    if (trips.replaceSegments(id, out)) {
-                        changed++
-                        // A trip from before roads were followed changed: Insights says so once.
-                        if (trip.endTime < startedAt - DAY_MS && c.settings.current.roadsNote == 0) c.settings.update { it.copy(roadsNote = 1) }
+                        if (trips.replaceSegments(id, out)) {
+                            changed++
+                            // A trip from before roads were followed changed: Insights says so once.
+                            if (trip.endTime < startedAt - DAY_MS && c.settings.current.roadsNote == 0) c.settings.update { it.copy(roadsNote = 1) }
+                        }
+                    } catch (e: Exception) {
+                        if (e is IOException || e is kotlinx.coroutines.CancellationException) throw e
                     }
                 }
             }

@@ -422,4 +422,72 @@ class GithubBackupTest {
         assertEquals(BackupFrequency.MONTHLY, again.frequency)
         assertEquals(PullFrequency.WEEKLY, again.pull)
     }
+
+    /** This device becomes another one: nothing on it, and never in step with the repository. */
+    private suspend fun becomeAnotherDevice() {
+        app.container.trips.all().forEach { app.container.trips.delete(it.id) }
+        app.container.db.zones().deleteAll()
+        app.container.settings.reset()
+        app.getSharedPreferences("github-backup", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        java.io.File(app.filesDir, "github-sync-base.json").delete()
+    }
+
+    private fun meta(fake: FakeGithub) = backup.decodeMeta(fake.bytes("hejje/meta.json.gz"))
+
+    @Test fun aTabletThatConnects_getsTripsAndGarage_andLeavesThePhonesAsTheyAre() = runBlocking {
+        val fake = FakeGithub()
+        val phone = github(fake)
+        phone.save("me/backup", wifiOnly = true, token = "t")
+        app.container.settings.update { it.withVehicle(Vehicle(2, "Pulsar", VehicleKind.MOTORBIKE)).copy(theme = 2, miles = true) }
+        app.container.db.zones().upsert(com.canis.hejje.data.db.ZoneEntity(0, "Home", 12.97, 77.59, 200.0))
+        trip("bike", 5, vehicleId = 2)
+        phone.sync()
+
+        becomeAnotherDevice()
+        val tablet = github(fake)
+        tablet.save("me/backup", wifiOnly = true, token = "t")
+        // What "Save and test" starts: only sending was asked for, yet the trips come.
+        assertEquals(1, tablet.sync().pulled)
+        assertEquals("Pulsar", app.container.trips.vehicleOf(local("bike")!!.vehicleId).name)
+        assertEquals(listOf("Home"), app.container.db.zones().all().map { it.name })
+        assertEquals("its own look stays", 0, app.container.settings.current.theme)
+        assertEquals("the trips keep coming", PullFrequency.DAILY, tablet.config.value.pull)
+        val there = meta(fake).settings
+        assertEquals(listOf("", "Pulsar"), com.canis.hejje.domain.Garage.decode(there["vehicles"])!!.map { it.name })
+        assertEquals("2", there["theme"])
+        assertEquals("true", there["miles"])
+
+        // Changing the tablet's theme sends only that, and nothing goes back and forth after it.
+        val head = fake.head
+        tablet.syncBoth()
+        assertEquals(head, fake.head)
+    }
+
+    @Test fun edits_toPlacesAndGarage_comeAcross_andMineWaitUntilSent() = runBlocking {
+        val fake = FakeGithub()
+        val gh = github(fake)
+        gh.save("me/backup", wifiOnly = true, token = "t")
+        app.container.db.zones().upsert(com.canis.hejje.data.db.ZoneEntity(0, "Home", 12.97, 77.59, 200.0))
+        app.container.db.zones().upsert(com.canis.hejje.data.db.ZoneEntity(0, "Office", 12.9, 77.5, 200.0))
+        app.container.settings.update { it.withVehicle(Vehicle(2, "Pulsar", VehicleKind.MOTORBIKE)) }
+        trip("a", 6)
+        gh.sync()
+
+        // The other device renames Home and the bike; meanwhile Office is renamed here.
+        val m = meta(fake)
+        val garage = com.canis.hejje.domain.Garage.decode(m.settings["vehicles"])!!.map { if (it.id == 2L) it.copy(name = "Pulsar 220") else it }
+        fake.change(mapOf("hejje/meta.json.gz" to backup.encodeMeta(m.copy(
+            zones = m.zones.map { if (it.name == "Home") it.copy(name = "House") else it },
+            settings = m.settings + ("vehicles" to com.canis.hejje.domain.Garage.encode(garage)),
+        ))))
+        app.container.db.zones().all().first { it.name == "Office" }.let { app.container.db.zones().upsert(it.copy(name = "Work")) }
+        gh.pull()
+        assertEquals(setOf("House", "Work"), app.container.db.zones().all().map { it.name }.toSet())
+        assertEquals("Pulsar 220", app.container.settings.current.vehicle(2).name)
+
+        // Bringing did not forget that Work is still to be sent.
+        gh.sync()
+        assertEquals(setOf("House", "Work"), meta(fake).zones.map { it.name }.toSet())
+        assertEquals("Pulsar 220", com.canis.hejje.domain.Garage.decode(meta(fake).settings["vehicles"])!!.last().name)
+    }
 }

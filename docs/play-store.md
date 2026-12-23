@@ -97,11 +97,11 @@ Data types:
 
 | Type | Collected | Shared | Why it is declared | Optional? | Purpose |
 |---|---|---|---|---|---|
-| **Location → Precise location** | Yes | Yes | Trip start, end and on-the-way coordinates are sent to OpenStreetMap's Nominatim to show place names; a map search sends the typed text and the drives' rough area | Yes: Settings → "Look up place names" | App functionality |
+| **Location → Precise location** | Yes | Yes | Trip start, end and on-the-way coordinates are sent to OpenStreetMap's Nominatim to show place names, never from inside a place marked private; a map search sends the typed text and the drives' rough area | Yes: Settings → "Look up place names" | App functionality |
 | **Location → Approximate location** | Yes | Yes | Map tile requests (OpenFreeMap, and AWS terrain tiles for trip maps and replay videos) reveal the area being viewed; trip maps and replay videos send the trip's date and rough position (about 10 km) to Open-Meteo for its weather; trip maps ask NASA GIBS for land tiles of the wider area (about 150 km or more) and time of year; trips through wild land ask iNaturalist and GBIF for squares of about 22 km and three months of the year | No (replay videos only when the user makes one; weather, real land and wildlife can be switched off) | App functionality |
 
-Optional GitHub backup: when the user sets it up with their own repository and token, trips and
-places are sent to that GitHub repository at the user's request, to an account the user controls.
+Optional GitHub backup: when the user sets it up with their own repository and token, trips,
+places, vehicles and settings are sent to that GitHub repository at the user's request, to an account the user controls.
 If Play counts this as sharing, declare Location (precise) as shared, optional, for backup.
 
 Not collected: personal info, financial info, health, messages, photos, audio, files, calendar,

@@ -260,4 +260,77 @@ class DataTest {
         assertEquals("", PlaceRepository.parse("""{"error":"Unable to geocode"}"""))
         assertEquals("", PlaceRepository.parse("garbage"))
     }
+
+    @Test fun folderBackup_thatFails_keepsTheOneFromToday() = runBlocking {
+        val dir = File(app.cacheDir, "backups").apply { deleteRecursively(); mkdirs() }
+        val tree = androidx.documentfile.provider.DocumentFile.fromFile(dir)
+        val open = { u: android.net.Uri -> File(u.path!!).outputStream() }
+        listOf("hejje-backup-2026-01-01.hejje", "hejje-backup-2026-01-02.hejje").forEach { File(dir, it).writeText("old") }
+        val failed = runCatching {
+            BackupManager.writeInto(tree, "hejje-backup-2026-01-02.hejje", 1, open) { it.write(1); throw java.io.IOException("full") }
+        }
+        assertTrue(failed.isFailure)
+        assertEquals(setOf("hejje-backup-2026-01-01.hejje", "hejje-backup-2026-01-02.hejje"), dir.list()!!.toSet())
+        assertEquals("old", File(dir, "hejje-backup-2026-01-02.hejje").readText())
+
+        assertTrue(BackupManager.writeInto(tree, "hejje-backup-2026-01-02.hejje", 1, open) { it.write("new".toByteArray()) })
+        assertEquals(listOf("hejje-backup-2026-01-02.hejje"), dir.list()!!.toList())
+        assertEquals("new", File(dir, "hejje-backup-2026-01-02.hejje").readText())
+    }
+
+    @Test fun everySettingWorthKeeping_isInTheBackup() = runBlocking {
+        val settings = app.container.settings
+        settings.update { it.copy(followRoads = false, stopReminders = 0, live3d = false, obdEnabled = true, obdAuto = false) }
+        val out = settings.export(settings.current)
+        settings.reset()
+        settings.import(out)
+        val s = settings.current
+        assertEquals(listOf(false, 0, false, true, false), listOf(s.followRoads, s.stopReminders, s.live3d, s.obdEnabled, s.obdAuto))
+    }
+
+    @Test fun deletingEverything_leavesNoSavedSegments() = runBlocking {
+        db.roadSegments().upsert(com.canis.hejje.data.db.RoadSegmentEntity(name = "Ring", aLat = 1.0, aLon = 1.0, bLat = 2.0, bLon = 2.0, createdAt = 1))
+        db.obd().insert(listOf(com.canis.hejje.data.db.ObdPointEntity(session = "x", t = 1)))
+        trips.deleteEverything()
+        assertEquals(0, db.roadSegments().all().size)
+        assertEquals(0, db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM obd_points").use { it.moveToFirst(); it.getInt(0) })
+    }
+
+    @Test fun oneUnreadableTrip_doesNotStopTheOthers_andMatchedOnesAreNotReadAgain() = runBlocking {
+        val old = trips.addRecording(sim().segment(), gap, 0)!!
+        val bad = trips.addRecording(sim(DriveSim.T0 + 5 * 3_600_000L).segment(), gap, 0)!!
+        db.openHelper.writableDatabase.execSQL("UPDATE segments SET data = x'00' WHERE tripId = $bad")
+        assertEquals(listOf(old), trips.needingRoads())
+        assertEquals(listOf(old), trips.tracks().map { it.tripId })
+        // Known to be matched: not asked for again.
+        val ids = db.trips().segmentKeys().map { it.id }.toSet()
+        assertEquals(emptyList<Long>(), trips.needingRoads(ids))
+    }
+
+    @Test fun tracks_followAnEdit() = runBlocking {
+        val id = trips.addRecording(sim().segment(), gap, 0)!!
+        val whole = trips.tracks().single().segments.single()
+        trips.trim(id, whole.start + 60_000, whole.end)
+        assertTrue(trips.tracks().single().segments.single().start > whole.start)
+    }
+
+    @Test fun privatePlaces_areNeverLookedUp_andDoNotKeepOlderTripsWaiting() = runBlocking {
+        val asked = ArrayList<String>()
+        val http = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            asked += chain.request().url.toString()
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("")
+                .body(okhttp3.ResponseBody.create(null, """{"address":{"suburb":"Far","city":"Town"}}""")).build()
+        }.build()
+        val old = trips.addRecording(DriveSim(t = DriveSim.T0, lat = 14.0, lon = 76.0).drive(300, 15f).segment(), gap, 0)!!
+        repeat(2) { trips.addRecording(sim(DriveSim.T0 + (it + 1) * 5 * 3_600_000L).segment(), gap, 0) }
+        val home = trips.all().first { it.id != old }
+        val places = PlaceRepository(db.places(), http, trips, app.container.settings, null) {
+            listOf(com.canis.hejje.domain.Zone(home.startLat, home.startLon, 50_000.0))
+        }
+        assertNull(places.name(home.startLat, home.startLon))
+        assertTrue(asked.isEmpty())
+        places.fillMissing(limit = 1)
+        assertEquals("Far, Town", trips.trip(old)!!.startPlace)
+        assertTrue(asked.all { "lat=14." in it })
+    }
 }

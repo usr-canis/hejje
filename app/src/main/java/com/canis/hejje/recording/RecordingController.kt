@@ -56,7 +56,16 @@ data class LiveState(
 )
 
 /** A drive just ended by standing still while its vehicle's Bluetooth stayed connected: moving on restarts it. */
-data class Watch(val lat: Double, val lon: Double, val until: Long, val vehicleId: Long, val passenger: Boolean)
+data class Watch(
+    /** Where it stood (NaN: no fix yet, the first one says). */
+    val lat: Double,
+    val lon: Double,
+    val until: Long,
+    val vehicleId: Long,
+    val passenger: Boolean,
+    /** After the first hour: looked at less often. */
+    val slow: Boolean = false,
+)
 
 /**
  * The single place that reacts to "car connected", "car disconnected", manual start/stop and
@@ -116,7 +125,7 @@ class RecordingController(
     private val _watch = MutableStateFlow<Watch?>(null)
     /** Set while watching for moving on after a drive ended by standing still. */
     val watching: StateFlow<Watch?> = _watch.asStateFlow()
-    private val watchTimer = Runnable { endWatch() }
+    private val watchTimer = Runnable { watchOn() }
 
     private val _live = MutableStateFlow<LiveState?>(null)
     val live: StateFlow<LiveState?> = _live.asStateFlow()
@@ -548,21 +557,37 @@ class RecordingController(
         apply(machine.onStill(max(a.at, startedAt + 1)))
         discardNext = false
         // Still connected to the vehicle (parked with the engine on, a bike's Bluetooth at home):
-        // moving on within the hour carries on, and joins this drive.
-        if (machine.state.carConnected && rest != null) {
-            _watch.value = Watch(rest.lat, rest.lon, now() + StillWatch.WATCH_MS, vehicleId, passenger)
+        // moving on carries on recording. Watched as long as it stays connected, up to half a day: no
+        // new connection would tell of the next drive.
+        if (machine.state.carConnected) {
+            _watch.value = Watch(rest?.lat ?: Double.NaN, rest?.lon ?: Double.NaN, now() + StillWatch.WATCH_LONG_MS, vehicleId, passenger)
             main.removeCallbacks(watchTimer)
             main.postDelayed(watchTimer, StillWatch.WATCH_MS)
             persist()
         }
     }
 
-    /** A low-power fix while watching for moving on. */
-    fun onWatchFix(lat: Double, lon: Double, speed: Float) = onMain {
+    /** The first hour of watching is over: on, less often; or over altogether. */
+    private fun watchOn() {
+        val w = _watch.value ?: return
+        val left = w.until - now()
+        if (left <= 0) { endWatch(); return }
+        if (!w.slow) _watch.value = w.copy(slow = true)
+        main.removeCallbacks(watchTimer)
+        main.postDelayed(watchTimer, left)
+    }
+
+    /** A low-power fix while watching for moving on; [accuracy] in metres: a rough fix must be further away to count. */
+    fun onWatchFix(lat: Double, lon: Double, speed: Float, accuracy: Float = 0f) = onMain {
         val w = _watch.value ?: return@onMain
         if (machine.state.recording) return@onMain
+        if (now() >= w.until) { endWatch(); return@onMain }
+        if (w.lat.isNaN()) {
+            _watch.value = w.copy(lat = lat, lon = lon)
+            return@onMain
+        }
         val kind = settings.current.vehicle(w.vehicleId).kind
-        val moved = Geo.distance(w.lat, w.lon, lat, lon) >= StillWatch.WATCH_MOVED_M || (!speed.isNaN() && speed * 3.6f >= kind.movingKmh * 2)
+        val moved = Geo.distance(w.lat, w.lon, lat, lon) - accuracy.coerceAtLeast(0f) >= StillWatch.WATCH_MOVED_M || (!speed.isNaN() && speed * 3.6f >= kind.movingKmh * 2)
         if (!moved) return@onMain
         log?.add(LogKind.MOVED_AGAIN)
         pendingVehicle = w.vehicleId

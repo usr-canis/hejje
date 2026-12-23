@@ -29,10 +29,14 @@ class PlaceRepository(
     private val settings: SettingsStore,
     /** Where the names of places each route passed through are kept (made again if lost). */
     private val viaFile: java.io.File? = null,
+    /** The user's private places: nothing inside them is ever looked up. */
+    private val private: suspend () -> List<com.canis.hejje.domain.Zone> = { emptyList() },
 ) {
     private val gate = Mutex()
     private var lastRequest = 0L
     private var lastFailed = false
+    /** Lookups sent so far. */
+    private var asked = 0
 
     fun key(lat: Double, lon: Double): String = keyOf(lat, lon)
 
@@ -47,10 +51,12 @@ class PlaceRepository(
             if (System.currentTimeMillis() - hit.fetchedAt < RETRY_EMPTY_MS) return null
         }
         if (!settings.current.placeLookup) return null
+        if (private().any { com.canis.hejje.domain.Geo.distance(it.lat, it.lon, lat, lon) <= it.radiusM }) return null
         return gate.withLock {
             val wait = lastRequest + MIN_INTERVAL_MS - System.currentTimeMillis()
             if (wait > 0) delay(wait)
             lastRequest = System.currentTimeMillis()
+            asked++
             val name = fetch(lat, lon)
             lastFailed = name == null
             if (name == null) return@withLock null
@@ -130,6 +136,14 @@ class PlaceRepository(
 
     fun loadViaNames() = loadVia()
 
+    /** Forgets every looked-up name (they are deleted with all data). */
+    fun clearVia() {
+        loadVia()
+        _via.value = emptyMap()
+        viaFile?.delete()
+        synchronized(searches) { searches.clear() }
+    }
+
     private fun saveVia() {
         val file = viaFile ?: return
         runCatching {
@@ -206,10 +220,13 @@ class PlaceRepository(
     suspend fun fillMissing(limit: Int = 20) {
         if (!settings.current.placeLookup) return
         lastFailed = false
-        for (t in trips.withoutPlaces(limit)) {
+        // Trips that end in a private place stay without a name there: they must not keep older ones waiting.
+        val before = asked
+        for (t in trips.withoutPlaces(Int.MAX_VALUE)) {
+            if (asked - before >= limit * 2) return
             val start = t.startPlace ?: name(t.startLat, t.startLon)
             val end = t.endPlace ?: name(t.endLat, t.endLon)
-            if (start != null || end != null) trips.setPlaces(t.id, start, end)
+            if (start != t.startPlace || end != t.endPlace) trips.setPlaces(t.id, start, end)
             if (lastFailed) return
         }
     }

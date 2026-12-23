@@ -167,13 +167,13 @@ class Notifier(private val context: Context) {
 
     fun cancelFoodFeedback(askId: Long) = manager.cancel(ID_FOOD_FEEDBACK + askId.toInt())
 
-    fun summary(trip: TripEntity, f: Formatter = context.formatter()) {
+    /** [fluidity]: the drive has a score worth showing (not as a passenger, not on a bicycle). */
+    fun summary(trip: TripEntity, f: Formatter = context.formatter(), fluidity: Boolean = true) {
         if (!canPost()) return
         val title = context.getString(R.string.notif_summary_title, f.distance(trip.distanceM), f.duration(trip.totalMs))
-        val text = context.getString(
-            R.string.notif_summary_text, f.speed(trip.avgMovingSpeed),
-            context.resources.getQuantityString(R.plurals.stop_count, trip.stopCount, trip.stopCount), trip.smoothness,
-        )
+        val stops = context.resources.getQuantityString(R.plurals.stop_count, trip.stopCount, trip.stopCount)
+        val text = if (fluidity) context.getString(R.string.notif_summary_text, f.speed(trip.avgMovingSpeed), stops, trip.smoothness)
+        else context.getString(R.string.notif_summary_text_plain, f.speed(trip.avgMovingSpeed), stops)
         val n = NotificationCompat.Builder(context, CH_SUMMARY)
             .setSmallIcon(R.drawable.ic_stat_hejje)
             .setColor(ContextCompat.getColor(context, R.color.accent))
@@ -331,6 +331,23 @@ class Notifier(private val context: Context) {
         )
     }
 
+    /** The backup into the chosen folder does not work any more: nothing else would say so. */
+    fun folderBackupFailed() {
+        val text = context.getString(R.string.notif_folder_text)
+        notify(
+            ID_FOLDER,
+            NotificationCompat.Builder(context, CH_BACKUP)
+                .setSmallIcon(R.drawable.ic_stat_hejje)
+                .setColor(ContextCompat.getColor(context, R.color.accent))
+                .setContentTitle(context.getString(R.string.notif_folder_title))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(open(requestCode = 12))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     /** Another phone deleted trips or places; they wait here until the person confirms. */
     fun syncDeletes(count: Int) {
         val text = context.resources.getQuantityString(R.plurals.notif_sync_deletes, count, count)
@@ -434,6 +451,7 @@ class Notifier(private val context: Context) {
         const val ID_BACKUP = 9
         const val ID_SYNC = 10
         const val ID_START = 11
+        const val ID_FOLDER = 12
         private const val ID_VEHICLE = 2_000_000
         const val CH_VEHICLE = "vehicle"
         const val CH_START = "start"

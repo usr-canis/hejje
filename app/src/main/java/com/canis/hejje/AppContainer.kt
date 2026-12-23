@@ -60,7 +60,9 @@ class AppContainer(val app: Application) {
     val weatherDir = File(app.cacheDir, "weather")
 
     val similar = com.canis.hejje.data.SimilarDrives(trips)
-    val places = PlaceRepository(db.places(), http, trips, settings, java.io.File(app.filesDir, "via-names.json"))
+    val places = PlaceRepository(db.places(), http, trips, settings, java.io.File(app.filesDir, "via-names.json")) {
+        db.zones().all().filter { it.hide }.map { com.canis.hejje.domain.Zone(it.lat, it.lon, it.radiusM) }
+    }
     val backup = BackupManager(app, db, trips, settings)
     val github by lazy { com.canis.hejje.data.GithubBackup(app, http, backup, notifier = notifier) }
     val replays by lazy { com.canis.hejje.replay.ReplayJobs(app, this) }
@@ -106,6 +108,28 @@ class AppContainer(val app: Application) {
         }
         com.canis.hejje.widget.HejjeWidget.refresh(app)
         return undo
+    }
+
+    /**
+     * Deletes every trip and all that belongs to them, with what was downloaded for the places they
+     * went. The garage and the settings stay. False, and nothing is deleted, while a drive is recorded or saved.
+     */
+    suspend fun deleteAllData(): Boolean {
+        if (controller.isRecording || controller.finishing.value) return false
+        trips.deleteEverything()
+        places.clearVia()
+        settings.update { it.copy(parkedLat = null, parkedLon = null, parkedAt = 0) }
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            wildlife.clear()
+            landTiles.clear()
+            roadTiles.clear()
+            weatherDir.deleteRecursively()
+            File(app.cacheDir, "shared").deleteRecursively()
+            runCatching { http.cache?.evictAll() }
+            app.getSharedPreferences("search", android.content.Context.MODE_PRIVATE).edit { clear() }
+        }
+        com.canis.hejje.widget.HejjeWidget.refresh(app)
+        return true
     }
 
     fun scheduleWork() {

@@ -209,4 +209,48 @@ class VehicleFlowTest {
         c.manualStop()
         eventually("a new trip") { all().size == 2 }
     }
+
+    @Test fun movingOnHoursAfterStanding_withBluetoothStillConnected_startsANewDrive() {
+        val c = controller()
+        c.carConnected(address = "AA:01")
+        idle()
+        val ride = DriveSim(t = now).drive(300, 12f).drive(8, 0f, accel = 3f)
+        c.feed(ride)
+        c.feed(DriveSim(t = now, lat = ride.lat, lon = ride.lon).idle(16 * 60))
+        eventually("drive saved") { all().size == 1 && !c.isRecording }
+        val later = 3 * 3_600_000L
+        now += later
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(later))
+        assertTrue("still watched, less often", c.watching.value!!.slow)
+        // A rough fix from a mast says nothing.
+        c.onWatchFix(ride.lat + 0.004, ride.lon, Float.NaN, 900f)
+        idle()
+        assertFalse(c.isRecording)
+        c.onWatchFix(ride.lat + 0.004, ride.lon, Float.NaN, 30f)
+        idle()
+        assertTrue(c.isRecording)
+        assertEquals(1L, c.live.value!!.vehicleId)
+    }
+
+    @Test fun aDriveThatNeverGotAFix_isStillWatched() {
+        val c = controller()
+        c.carConnected(address = "AA:01")
+        idle()
+        now += 16 * 60_000L
+        c.checkFix()
+        eventually("recording ended") { !c.isRecording }
+        c.onWatchFix(12.0, 77.0, 0f, 20f)
+        idle()
+        assertFalse(c.isRecording)
+        c.onWatchFix(12.01, 77.0, Float.NaN, 20f)
+        idle()
+        assertTrue(c.isRecording)
+    }
+
+    @Test fun fluidity_isOnlyForYourOwnDrivesInAKnownMotorVehicle() {
+        assertTrue(car.hasFluidity(passenger = false))
+        assertFalse(car.hasFluidity(passenger = true))
+        assertFalse(Vehicle.UNSET.hasFluidity(passenger = false))
+        assertFalse(Vehicle(3, "", VehicleKind.BICYCLE).hasFluidity(passenger = false))
+    }
 }

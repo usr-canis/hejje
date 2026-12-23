@@ -1,6 +1,6 @@
 # Hejje Guruthu – Privacy policy
 
-_Last updated: 21 December 2026_
+_Last updated: 23 December 2026_
 
 Hejje Guruthu ("the app") records your drives on your phone. This policy explains what the app
 does with your information. In short: **your trips stay on your phone**. There are no accounts,
@@ -49,7 +49,8 @@ The app uses the internet for these things only:
    [Mapzen terrain tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/), in the same way.
 2. **Place names** from the [Nominatim](https://nominatim.org) service of OpenStreetMap, to name
    where a trip started and ended, and the areas it passed on the way. The app sends the
-   coordinates of those points (on the way: one point every few kilometres). When you press
+   coordinates of those points (on the way: one point every few kilometres), but never of points inside
+   a place you marked private. When you press
    Search on the keyboard in trip search, it also sends the text you typed and the rough area
    your drives cover, to find that place on the map; your trips are not sent. All of this can
    be switched off in Settings ("Look up place names").
@@ -81,7 +82,8 @@ The app uses the internet for these things only:
    token. After each trip (or daily, weekly or monthly, as you choose), the app sends your trips
    (routes, times, notes, tags, vehicle), places, vehicles and settings to that repository on [GitHub](https://github.com), which you own and should keep
    private. If you also turn on bringing changes from GitHub, the app downloads from that same
-   repository the trips, places and saved segments another phone of yours added or changed there;
+   repository the trips, places, saved segments and vehicles another device of yours added or changed there
+   (also once when you first connect a repository that already has trips);
    anything deleted there is only deleted on this phone after you confirm it. The token is stored
    encrypted on your phone and is sent only to GitHub. Turning it off forgets the token; what is
    already in the repository stays there until you delete it on GitHub.
@@ -117,7 +119,9 @@ files go only where you send them. Automatic backups are written to a folder you
 
 ## Deleting your data
 
-- **Settings → Delete all data** removes all trips, places and settings from the app.
+- **Settings → Delete all data** removes all trips, tags, places, saved segments and sightings from
+  the phone, and what was downloaded for them. Your vehicles and settings stay. With the GitHub backup on,
+  the next backup removes them from your repository too (its history keeps them).
 - Uninstalling the app removes everything it stored.
 
 ## Children

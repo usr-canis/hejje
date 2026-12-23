@@ -118,6 +118,7 @@
     <string name="notif_waiting_gps">Waiting for GPS…</string>
     <string name="notif_summary_title">Trip finished: %1$s in %2$s</string>
     <string name="notif_summary_text">Average %1$s · %2$s · fluidity %3$d</string>
+    <string name="notif_summary_text_plain">Average %1$s · %2$s</string>
     <string name="recording_now">Recording</string>
 
     <!-- Problems shown in Recording health -->
@@ -364,7 +365,7 @@
     <string name="github_token_saved">Saved · enter a new one to replace it</string>
     <string name="github_wifi_only">Only on Wi-Fi</string>
     <string name="github_save">Save and test</string>
-    <string name="github_connected">Connected to %1$s. The first backup starts in a moment.</string>
+    <string name="github_connected">Connected to %1$s. The first sync starts in a moment. Trips already there come to this device too.</string>
     <string name="github_up_to_date">Already up to date.</string>
     <string name="github_backed_up">Backed up.</string>
     <string name="github_restored">Trips restored: %1$d · already on this phone: %2$d</string>
@@ -392,7 +393,7 @@
     <string name="backup_monthly">Monthly</string>
     <string name="github_push">Send to GitHub</string>
     <string name="github_pull">Bring changes from GitHub</string>
-    <string name="github_pull_note">For trips recorded or edited on another phone that backs up to the same repository. Deletions from there wait for you to confirm them here.</string>
+    <string name="github_pull_note">For trips, places and vehicles added or edited on another phone or tablet connected to the same repository. Deletions from there wait for you to confirm them here.</string>
     <string name="github_sync_now">Sync now</string>
     <string name="github_synced">Synced.</string>
     <plurals name="github_pulled">
@@ -403,14 +404,14 @@
         <item quantity="one">%d trip was edited on both phones; this phone\'s version was kept.</item>
         <item quantity="other">%d trips were edited on both phones; this phone\'s version was kept.</item>
     </plurals>
-    <string name="github_pending_title">Deleted on another phone</string>
+    <string name="github_pending_title">Deleted on another device</string>
     <plurals name="github_pending_text">
-        <item quantity="one">%d item was deleted on another phone. Delete it here too?</item>
-        <item quantity="other">%d items were deleted on another phone. Delete them here too?</item>
+        <item quantity="one">%d item was deleted on another device. Delete it here too?</item>
+        <item quantity="other">%d items were deleted on another device. Delete them here too?</item>
     </plurals>
     <string name="github_pending_delete">Delete here too</string>
     <string name="github_pending_keep">Keep</string>
-    <string name="notif_sync_title">Deleted on another phone</string>
+    <string name="notif_sync_title">Deleted on another device</string>
     <plurals name="notif_sync_deletes">
         <item quantity="one">%d item waits for you to confirm deleting it here. Open Settings › Backup › GitHub backup.</item>
         <item quantity="other">%d items wait for you to confirm deleting them here. Open Settings › Backup › GitHub backup.</item>
@@ -518,7 +519,7 @@
     <string name="settings_zones_in_app">Hide private places on the in-app map too</string>
     <string name="settings_zones_in_app_summary">Share cards and GPX files always hide them</string>
     <string name="settings_place_lookup">Look up place names</string>
-    <string name="settings_place_lookup_summary">Sends trip start and end coordinates to OpenStreetMap when online</string>
+    <string name="settings_place_lookup_summary">Sends where trips start, end and pass every few km to OpenStreetMap, never from inside a private place</string>
     <string name="settings_maps">Maps</string>
     <string name="settings_cache">Map storage limit</string>
     <string name="settings_cache_value">%1$d MB</string>
@@ -542,12 +543,15 @@
     <string name="settings_auto_backup_off">Off. Tap to choose a folder.</string>
     <string name="settings_auto_backup_on">To %1$s</string>
     <string name="settings_auto_backup_last">To %1$s · last backup %2$s</string>
+    <string name="settings_auto_backup_failed">To %1$s · last backup failed. Tap to choose the folder again.</string>
     <string name="settings_auto_backup_stop">Turn off automatic backup</string>
     <string name="settings_backup_keep">Backups to keep</string>
     <string name="settings_data">Data</string>
     <string name="settings_delete_all">Delete all data</string>
-    <string name="settings_delete_all_summary">Trips, tags, privacy zones and cached place names</string>
-    <string name="settings_delete_all_confirm">This removes every trip from this phone and cannot be undone. Export a backup first if you might want them again.</string>
+    <string name="settings_delete_all_summary">Trips, tags, places, saved segments, sightings and what was downloaded for them</string>
+    <string name="settings_delete_all_confirm">This removes every trip, place, saved segment and sighting from this phone and cannot be undone. Your vehicles and settings stay. Export a backup first if you might want them again.</string>
+    <string name="settings_delete_all_github">GitHub backup is on: the next backup removes them from your repository too. Its history on GitHub keeps them. To leave the repository as it is, turn the GitHub backup off first.</string>
+    <string name="settings_delete_busy">A drive is being recorded or saved. Nothing was deleted.</string>
     <string name="settings_all_deleted">All data deleted</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s</string>
@@ -653,7 +657,7 @@
     <!-- About -->
     <string name="about_meaning">“Hejje” is Kannada for footprint.</string>
     <string name="about_privacy_title">Your data</string>
-    <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, place names (if switched on), and the weather, land and wildlife of your trips, each with its own switch in Settings. Those get only a rough area, never your route.</string>
+    <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, and for place names, weather, land and wildlife, each with its own switch in Settings. Weather, land and wildlife get only a rough area. Place names need exact points: where a trip starts, ends and passes every few km, never inside your private places. A backup goes only where you send it.</string>
     <string name="about_credits_title">Maps and place names</string>
     <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Trip maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Wildlife records by iNaturalist contributors and the publishers in GBIF.org, under CC0, CC BY and CC BY-NC. Trip maps and replay videos use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0), MapLibre GL JS and mp4-muxer.</string>
     <string name="about_link_osm">OpenStreetMap copyright</string>
@@ -714,6 +718,8 @@
     <string name="replay_notif_done">Your replay is ready</string>
     <string name="channel_replay">Replay videos</string>
     <string name="channel_backup">Backup problems</string>
+    <string name="notif_folder_title">Folder backup failed</string>
+    <string name="notif_folder_text">Hejje couldn\'t write to your backup folder. Choose it again in Settings › Backup.</string>
     <string name="notif_backup_title">GitHub backup stopped</string>
     <string name="notif_backup_token">The access token was refused, perhaps it expired. Paste a new one in Settings › Backup › GitHub backup.</string>
     <string name="notif_backup_repo">The backup repository can no longer be reached. Check it in Settings › Backup › GitHub backup.</string>
@@ -943,7 +949,7 @@
     </plurals>
     <string name="action_keep_recording">Keep recording</string>
     <string name="notif_watch_title">Drive saved</string>
-    <string name="notif_watch_text">Recording carries on if you move on within the hour.</string>
+    <string name="notif_watch_text">Recording carries on if you move on while Bluetooth stays connected.</string>
     <string name="action_done">Done</string>
     <string name="log_still_ended">Ended after standing still</string>
     <string name="log_never_moved">Never moved: nothing kept</string>

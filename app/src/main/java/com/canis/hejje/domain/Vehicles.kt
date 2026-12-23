@@ -79,6 +79,9 @@ data class Vehicle(
     /** A drive whose vehicle nobody knows yet (started by hand or by motion, no device answered). */
     val unset: Boolean get() = id == UNSET_ID
 
+    /** Whether a drive in it has a Fluidity score: not when someone else drove, the vehicle is not known, or it is a bicycle. */
+    fun hasFluidity(passenger: Boolean): Boolean = !passenger && !unset && kind != VehicleKind.BICYCLE
+
     fun hasDevice(address: String?): Boolean = address != null && devices.any { it.address.equals(address, ignoreCase = true) }
 
     companion object {

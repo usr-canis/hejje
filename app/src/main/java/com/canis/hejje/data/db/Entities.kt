@@ -77,6 +77,8 @@ class SegmentEntity(
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val data: ByteArray,
 )
 
+data class SegmentKey(val id: Long, val tripId: Long)
+
 @Entity(tableName = "tags", indices = [Index(value = ["name"], unique = true)])
 data class TagEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

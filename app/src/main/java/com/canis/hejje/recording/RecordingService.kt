@@ -70,10 +70,10 @@ class RecordingService : Service() {
     }
 
     /** Low-power fixes while watching for moving on after a drive ended by standing still. */
-    private var watchingUpdates = false
+    private var watchInterval = 0L
     private val watchCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
-            for (l in result.locations) controller.onWatchFix(l.latitude, l.longitude, if (l.hasSpeed()) l.speed else Float.NaN)
+            for (l in result.locations) controller.onWatchFix(l.latitude, l.longitude, if (l.hasSpeed()) l.speed else Float.NaN, if (l.hasAccuracy()) l.accuracy else 0f)
         }
     }
 
@@ -204,24 +204,25 @@ class RecordingService : Service() {
         notifier.updateRecording(notifier.watching())
     }
 
-    /** A rough fix every half minute: enough to see the vehicle move on, cheap on the battery. */
+    /** A rough fix every half minute, after an hour every two: enough to see the vehicle move on, cheap on the battery. */
     @SuppressLint("MissingPermission")
     private fun startWatching() {
-        if (watchingUpdates || !hasLocationPermission()) return
-        watchingUpdates = true
-        val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, WATCH_INTERVAL_MS)
-            .setMinUpdateIntervalMillis(WATCH_INTERVAL_MS / 2)
+        val every = if (controller.watching.value?.slow == true) WATCH_SLOW_MS else WATCH_INTERVAL_MS
+        if (watchInterval == every || !hasLocationPermission()) return
+        watchInterval = every
+        val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, every)
+            .setMinUpdateIntervalMillis(every / 2)
             .build()
         try {
             fused.requestLocationUpdates(request, watchCallback, Looper.getMainLooper())
         } catch (_: SecurityException) {
-            watchingUpdates = false
+            watchInterval = 0
         }
     }
 
     private fun stopWatching() {
-        if (!watchingUpdates) return
-        watchingUpdates = false
+        if (watchInterval == 0L) return
+        watchInterval = 0
         fused.removeLocationUpdates(watchCallback)
     }
 
@@ -323,6 +324,7 @@ class RecordingService : Service() {
     companion object {
         private const val MAX_DRIVE_MS = 24 * 3_600_000L
         private const val WATCH_INTERVAL_MS = 30_000L
+        private const val WATCH_SLOW_MS = 120_000L
         private const val SIGNAL_EVERY_MS = 15_000L
         private const val WATCHING = "watching"
     }

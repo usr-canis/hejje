@@ -123,10 +123,10 @@ class GarageScreensTest {
         rule.waitForIdle()
     }
 
-    private fun await(text: String) {
+    private fun await(text: String, limit: Long = 20_000) {
         rule.mainClock.advanceTimeBy(1_500)
         // Generous for slower build machines; a failure names the text that never showed.
-        rule.waitUntil("\"$text\" to show", 20_000) { rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil("\"$text\" to show", limit) { rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(1_500)
     }
 
@@ -188,7 +188,8 @@ class GarageScreensTest {
     }
 
     @Test fun passengerTrip_hidesDrivingStyle_andInsightsLeavesItOut() {
-        await("Hebbal")
+        // The first test here also waits for the app itself to start, which takes long on a busy machine.
+        await("Hebbal", 60_000)
         rule.onAllNodesWithText("Hebbal", substring = true).onFirst().performClick()
         await("Passenger")
         scrollTo("You were a passenger")

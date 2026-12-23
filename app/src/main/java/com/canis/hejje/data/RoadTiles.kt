@@ -79,6 +79,8 @@ class RoadTiles(private val http: OkHttpClient, private val dir: File, private v
         }
     }
 
+    fun clear() { dir.listFiles()?.forEach { it.delete() } }
+
     /** Space the tiles take, bytes. */
     fun size(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0L
 

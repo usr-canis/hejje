@@ -224,19 +224,22 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch(Dispatchers.Default) {
             // Each trip's RPM readings are checked against its own car's highest RPM; when one changes, all are worked out again.
             var limits: Map<Long, Pair<Float, Float>>? = null
+            // Trips read already, also those the adapter saw too little of to say anything.
+            val read = HashSet<Pair<Long, Long>>()
             combine(container.trips.trips, container.settings.data) { trips, settings -> trips to settings }.collect { (trips, settings) ->
                 val now = settings.vehicles.associate { it.id to settings.car(it.id).let { c -> c.rpmLimit to c.rpmTop } }
                 if (now != limits) {
                     limits = now
                     rpm.value = emptyMap()
                     engine.value = emptyMap()
+                    read.clear()
                 }
                 val done = rpm.value
                 val doneEngine = engine.value
                 val add = HashMap<Long, TripRpm>()
                 val addEngine = HashMap<Long, com.canis.hejje.engine.EngineTrip>()
                 for (t in trips) {
-                    if ((t.trip.id in done && t.trip.id in doneEngine) || (t.trip.obdShare ?: 0.0) <= 0.0) continue
+                    if ((t.trip.obdShare ?: 0.0) <= 0.0 || !read.add(t.trip.id to t.trip.endTime)) continue
                     val car = settings.car(t.trip.vehicleId)
                     val edges = ObdStats.rpmEdges(car.rpmTop)
                     val segs = container.trips.segments(t.trip.id)

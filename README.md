@@ -88,11 +88,11 @@
 
 - No account, no ads, no analytics. Trips are stored only on your phone.
 - **Private places:** add Home, Work and more. Routes near them are always hidden on shared pictures, videos, PDFs and GPX files, and can be hidden in the app too.
-- What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), areas about 22 km wide sent to iNaturalist and GBIF for the wildlife of a trip, and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names, and the text of a map search.
+- What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), areas about 22 km wide sent to iNaturalist and GBIF for the wildlife of a trip, and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names (never from inside a private place), and the text of a map search.
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand)
-  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone of yours changed there (two-way sync; deletions from there are only applied after you confirm). The access token is stored encrypted on the phone.
+  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). The access token is stored encrypted on the phone.
 
 Full details: [Privacy policy](PRIVACY.md).
 

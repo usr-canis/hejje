@@ -43,6 +43,8 @@ data class SettingsData(
     val theme: Int = 0,
     val backupUri: String? = null,
     val lastBackup: Long = 0,
+    /** The last backup into the folder did not work. */
+    val backupFailed: Boolean = false,
     val backupKeep: Int = 4,
     /** The folder backup: [BackupEvery.DAILY], [BackupEvery.WEEKLY], [BackupEvery.MONTHLY] or [BackupEvery.MANUAL]. */
     val backupEvery: Int = BackupEvery.WEEKLY,
@@ -218,6 +220,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val theme = intPreferencesKey("theme")
         val backupUri = stringPreferencesKey("backupUri")
         val lastBackup = longPreferencesKey("lastBackup")
+        val backupFailed = booleanPreferencesKey("backupFailed")
         val backupKeep = intPreferencesKey("backupKeep")
         val backupEvery = intPreferencesKey("backupEvery")
         val zonesInApp = booleanPreferencesKey("zonesInApp")
@@ -280,7 +283,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             widgetLastTrip = p[K.widgetLastTrip] ?: d.widgetLastTrip,
             locationPrompts = p[K.locationPrompts] ?: d.locationPrompts,
             theme = p[K.theme] ?: d.theme,
-            backupUri = p[K.backupUri], lastBackup = p[K.lastBackup] ?: 0,
+            backupUri = p[K.backupUri], lastBackup = p[K.lastBackup] ?: 0, backupFailed = p[K.backupFailed] ?: false,
             backupKeep = p[K.backupKeep] ?: d.backupKeep, backupEvery = p[K.backupEvery] ?: d.backupEvery,
             zonesInApp = p[K.zonesInApp] ?: d.zonesInApp,
             showEngine = p[K.showEngine] ?: d.showEngine,
@@ -316,7 +319,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.gpsMode, s.gpsMode); set(K.brakeSensitivity, s.brakeSensitivity); set(K.placeLookup, s.placeLookup)
         set(K.tileCacheMb, s.tileCacheMb); set(K.summaryTiming, s.summaryTiming); set(K.widgetLastTrip, s.widgetLastTrip)
         set(K.locationPrompts, s.locationPrompts)
-        set(K.theme, s.theme); set(K.backupUri, s.backupUri); set(K.lastBackup, s.lastBackup); set(K.backupKeep, s.backupKeep); set(K.backupEvery, s.backupEvery)
+        set(K.theme, s.theme); set(K.backupUri, s.backupUri); set(K.lastBackup, s.lastBackup); set(K.backupFailed, s.backupFailed); set(K.backupKeep, s.backupKeep); set(K.backupEvery, s.backupEvery)
         set(K.zonesInApp, s.zonesInApp)
         set(K.showEngine, s.showEngine)
         set(K.mapWeather, s.mapWeather)
@@ -368,6 +371,8 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         "routeBySpeed" to s.routeBySpeed.toString(), "routeByFuel" to s.routeByFuel.toString(), "fuelLearned" to s.fuelLearned.toString(),
         "fuelGreen" to s.fuelGreen.toString(), "fuelRed" to s.fuelRed.toString(), "backupKeep" to s.backupKeep.toString(),
         "backupEvery" to s.backupEvery.toString(),
+        "followRoads" to s.followRoads.toString(), "stopReminders" to s.stopReminders.toString(), "live3d" to s.live3d.toString(),
+        "obdEnabled" to s.obdEnabled.toString(), "obdAuto" to s.obdAuto.toString(),
         "vehicles" to com.canis.hejje.domain.Garage.encode(s.vehicles),
         "obdAdapters" to com.canis.hejje.obd.ObdAdapters.encode(s.adapters),
     )
@@ -390,6 +395,8 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             routeBySpeed = b("routeBySpeed", s.routeBySpeed), routeByFuel = b("routeByFuel", s.routeByFuel), fuelLearned = b("fuelLearned", s.fuelLearned),
             fuelGreen = i("fuelGreen", s.fuelGreen), fuelRed = i("fuelRed", s.fuelRed), backupKeep = i("backupKeep", s.backupKeep),
             backupEvery = i("backupEvery", s.backupEvery),
+            followRoads = b("followRoads", s.followRoads), stopReminders = i("stopReminders", s.stopReminders), live3d = b("live3d", s.live3d),
+            obdEnabled = b("obdEnabled", s.obdEnabled), obdAuto = b("obdAuto", s.obdAuto),
             vehiclesJson = m["vehicles"]?.takeIf { com.canis.hejje.domain.Garage.decode(it) != null } ?: s.vehiclesJson,
             // The adapters the restored cars point to (kept when this phone already has some).
             obdAdaptersJson = m["obdAdapters"]?.takeIf { s.adapters.isEmpty() && com.canis.hejje.obd.ObdAdapters.decode(it) != null } ?: s.obdAdaptersJson,

@@ -75,8 +75,10 @@ class StillWatch(private val movingKmh: Float, private val stillMs: Long, starte
         const val MOVING_FIXES = 3
         const val WARN_BEFORE_MS = 3 * 60_000L
         const val HOLD_MS = 30 * 60_000L
-        /** After a drive ends by standing still with its Bluetooth still connected: how long to watch for moving on. */
+        /** After a drive ends by standing still with its Bluetooth still connected: how long to watch closely for moving on. */
         const val WATCH_MS = 60 * 60_000L
+        /** After that hour it is looked at less often, up to this long: a device that never disconnects tells of no new drive. */
+        const val WATCH_LONG_MS = 12 * 60 * 60_000L
         /** Moving on: this far from where it stopped. */
         const val WATCH_MOVED_M = 200.0
     }

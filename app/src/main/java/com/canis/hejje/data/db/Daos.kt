@@ -63,6 +63,13 @@ interface TripDao {
     @Query("SELECT * FROM segments WHERE tripId = :tripId ORDER BY startTime")
     suspend fun segments(tripId: Long): List<SegmentEntity>
 
+    /** Which segments there are, without their data. A changed trip gets new segment ids. */
+    @Query("SELECT id, tripId FROM segments ORDER BY tripId, startTime")
+    suspend fun segmentKeys(): List<SegmentKey>
+
+    @Query("SELECT * FROM segments WHERE id = :id")
+    suspend fun segment(id: Long): SegmentEntity?
+
     @Query("SELECT * FROM segments ORDER BY tripId, startTime")
     suspend fun allSegments(): List<SegmentEntity>
 
@@ -230,6 +237,9 @@ interface RoadSegmentDao {
 
     @Query("DELETE FROM road_segments WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM road_segments")
+    suspend fun deleteAll()
 }
 
 @Dao
