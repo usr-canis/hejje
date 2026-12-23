@@ -64,8 +64,9 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - One look, the tiger's, by day and by night (`LiveColors`). It turns dark at sunset where the vehicle is, not with the app's theme.
 - Movement is continuous: the tiger, the camera and the end of the drive line move together, never in jumps.
 - It works only while looked at, and only there the screen stays on. It uses the recording's own positions.
+- No road name lies on the drive's line: not the road driven, nor one that runs with it. The recording card's map has none.
 - Inside a tiger reserve the area line says so, quietly: no sound, no pop-up.
-- The usual view is zoom 16.8, tilted 50°; the tilt belongs to the zoom. The recentre button brings all of it back.
+- The usual view is zoom 17.5, tilted 50°; the tilt belongs to the zoom. The recentre button brings all of it back.
 
 ## The tiger
 - It is the vehicle on the live map, the recording card and, asleep, the parked card. An arrow only where a phone cannot draw it.

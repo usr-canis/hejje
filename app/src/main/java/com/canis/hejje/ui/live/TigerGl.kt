@@ -28,7 +28,7 @@ internal class TigerFrame(
  * Draws the tiger into a see-through surface with OpenGL ES 2, all on one thread of its own: the page
  * never waits for it. Whatever fails throws, and the caller shows an arrow instead.
  */
-internal class TigerGl(private val body: TigerBody, surface: SurfaceTexture) {
+internal class TigerGl(val body: TigerBody, surface: SurfaceTexture) {
     private val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT
     private var window: EGLSurface = EGL14.EGL_NO_SURFACE

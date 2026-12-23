@@ -51,8 +51,11 @@ internal class LiveRoadLine {
         keys = from
     }
 
-    /** The road at this place, by its name or number. */
-    fun nameAt(lat: Double, lon: Double): String? = net?.let { it.nameAt(it.x(lon), it.y(lat), null) }
+    /** The road at this place, by its name or number; [keep], the one so far, unless another is clearly nearer. */
+    fun nameAt(lat: Double, lon: Double, keep: String? = null): String? = net?.let { it.nameAt(it.x(lon), it.y(lat), null, keep) }
+
+    /** Whether there are road shapes to tell a name from. */
+    val known: Boolean get() = net != null
 
     @Synchronized fun reset() {
         frozen.clear(); frozenCount = 0; frozenKind = null; firstLat = Double.NaN; firstLon = Double.NaN; lastSize = 0

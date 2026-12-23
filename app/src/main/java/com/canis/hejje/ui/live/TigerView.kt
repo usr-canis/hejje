@@ -41,6 +41,9 @@ internal class TigerView(context: Context, sizeDp: Int, private val calm: Boolea
     var failed = false
         private set
     var onFailed: (() -> Unit)? = null
+    /** Asleep: where the top of its head is in its parent, px, for the z's over it. */
+    var onHead: ((PointF) -> Unit)? = null
+    private var head: PointF? = null
     /** The vehicle's speed, m/s. */
     var speed = 0f
     /** The drive is over: it lies down and sleeps, or already does ([asleep]). */
@@ -62,8 +65,7 @@ internal class TigerView(context: Context, sizeDp: Int, private val calm: Boolea
     var unit = 0.0
         private set
 
-    /** Whether it is deep asleep, for the z's over it. */
-    val sleeping get() = mind.act == Tiger.Act.SLEEP || calm && parked
+    private val sleeping get() = mind.act == Tiger.Act.SLEEP || calm && parked
 
     init {
         isOpaque = false
@@ -130,7 +132,20 @@ internal class TigerView(context: Context, sizeDp: Int, private val calm: Boolea
     private fun paint() {
         val f = next.getAndSet(null) ?: return
         val g = gl ?: return
-        try { g.draw(f, side, side) } catch (e: Throwable) { fail(e) }
+        try { g.draw(f, side, side); if (f.shut) tellHead(f, g.body) } catch (e: Throwable) { fail(e) }
+    }
+
+    /** Its head's place, told when it has moved. */
+    private fun tellHead(f: TigerFrame, body: TigerBody) {
+        if (onHead == null) return
+        val (right, up) = Tiger.crown(Tiger.bones(f.pose, body), f.yaw, f.pitch)
+        main.post {
+            val p = at ?: return@post
+            val now = PointF((p.x + right * f.scale).toFloat(), (p.y - up * f.scale).toFloat())
+            if (head?.let { abs(it.x - now.x) + abs(it.y - now.y) < 1.5f } == true) return@post
+            head = now
+            onHead?.invoke(now)
+        }
     }
 
     private fun fail(e: Throwable) {
@@ -166,7 +181,7 @@ internal class TigerView(context: Context, sizeDp: Int, private val calm: Boolea
     /** For good: the page is gone. */
     fun close() {
         awake = false
-        onFailed = null
+        onFailed = null; onHead = null
         // After the surface is let go, which may still come.
         main.post { painter.post { gl?.release(); gl = null; thread.quitSafely() } }
     }

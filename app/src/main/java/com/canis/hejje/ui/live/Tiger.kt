@@ -335,6 +335,12 @@ internal object Tiger {
         return m
     }
 
+    /** The top of its head on screen, from where it stands: right and up, in its units, seen as [yaw] and [pitch] say. */
+    fun crown(m: Array<DoubleArray>, yaw: Double, pitch: Double): Pair<Double, Double> {
+        val p = apply(m[4], .92, .0, 1.12)
+        return p[0] * sin(yaw) - p[1] * cos(yaw) to (p[0] * cos(yaw) + p[1] * sin(yaw)) * cos(pitch) + p[2] * sin(pitch)
+    }
+
     private val NONE = DoubleArray(12)
 
     // ---- Tail ----

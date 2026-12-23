@@ -103,7 +103,12 @@ class LiveRoadLineTest {
             val r = at(all.take(n), l)
             assertTrue("after $n: drew the drift", r.points.all { kotlin.math.abs(roads.y(it.first)) < 1 })
             // Close to the road the first drifting ones still count as on it.
-            if (n in road.size + 12..road.size + drift.size) assertTrue("after $n: not held", r.held)
+            if (n in road.size + 12..road.size + drift.size) {
+                assertTrue("after $n: not held", r.held)
+                // The map opened just now still has a vehicle to show, and it is on the road.
+                val shown = LiveViewModel.whereHeld(r, null, 0)!!
+                assertEquals(r.points.last(), shown.lat to shown.lon)
+            }
         }
         val end = at(all, l)
         assertFalse(end.held)

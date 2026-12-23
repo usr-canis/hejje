@@ -21,6 +21,9 @@ movement is `Tiger.kt`. Change both together: `TigerTest` compares them at 11 mo
 | Shape and proportions | Too round, head too large | Longer and leaner, deep chest, tucked belly, smaller head |
 | Runs fast when touched | The map's touches drove its clock | Its own clock (`TigerView`) |
 | "A lollipop" behind it | Stiff tail, rump wider than the waist, route joined to the tail | Hanging, swinging tail, fuller waist, a gap before the route |
+| The z's far from its head | A fixed place on the card | They start at the head itself (`Tiger.crown`) |
+| The stripes jump to its tail once a second | The line had the new position, the way ahead still the old one, so the line doubled back | Only what lies beyond the line's end is added (`onward`) |
+| Too far out | Usual zoom 16.8 | 17.5, measured from the user's own pictures |
 | Hind legs too far apart | They pushed off spread | Close under the body at push-off, open only as they swing forward |
 
 ## Where the movement comes from

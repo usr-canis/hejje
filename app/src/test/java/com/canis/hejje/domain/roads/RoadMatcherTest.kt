@@ -122,6 +122,16 @@ class RoadMatcherTest {
         assertTrue(net.nameAt(path[path.size / 2].first, path[path.size / 2].second, road.cls) != null)
     }
 
+    @Test
+    fun aFlyoverOverARoad_keepsTheNameSoFar() {
+        fun named(name: String, y: Double) = RoadNet.NameLine(name, "primary", doubleArrayOf(0.0, 500.0), doubleArrayOf(y, y))
+        val net = RoadNet(12.0, 77.0, emptyList(), listOf(named("Ring Road", 0.0), named("Flyover", 5.0), named("Side Street", 30.0)))
+        // GPS wanders between the two while the vehicle stands.
+        for (y in listOf(0.0, 2.0, 4.0, 6.0)) for (n in listOf("Ring Road", "Flyover")) assertEquals("$y", n, net.nameAt(200.0, y, null, keep = n))
+        assertEquals("Flyover", net.nameAt(200.0, 5.0, null))
+        assertEquals("clearly another", "Side Street", net.nameAt(200.0, 29.0, null, keep = "Ring Road"))
+    }
+
     /** Every metre of the line is on one of the roads: nothing cuts across a corner. */
     private fun assertOnRoads(net: RoadNet, m: Matched, what: String = "") {
         for (i in 1 until m.size) {

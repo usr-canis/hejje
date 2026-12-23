@@ -50,6 +50,9 @@ internal object LiveMapStyle {
     /** How strongly roads show through raised buildings. */
     private const val XRAY = 0.35
     const val ROAD_NAME = "road-name"
+    const val STREET_NAME = "road-name-minor"
+    /** The map itself, as a source. */
+    const val MAP = "ofm"
     const val PLACES = "places"
     const val ROAD_QUERY = "road-query"
     const val AREA_QUERY = "area-query"
@@ -57,10 +60,10 @@ internal object LiveMapStyle {
     private const val EMPTY = """{"type":"FeatureCollection","features":[]}"""
     private const val NAME = """["coalesce",["get","name:latin"],["get","name"]]"""
 
-    /** The names of main roads, but not of [road]: it lies under the drive's line, and the page says it. */
-    fun namesBut(road: String?): String {
-        val main = """["in",["get","class"],["literal",["primary","secondary","trunk","motorway"]]]"""
-        return if (road == null) main else """["all",$main,["!=",$NAME,${org.json.JSONObject.quote(road)}]]"""
+    /** The names of main roads, or of the smaller ones ([street]), but not of [roads]: they lie under the drive's line, and the page says the one driven. */
+    fun namesBut(roads: List<String>, street: Boolean = false): String {
+        val kind = """["in",["get","class"],["literal",[${if (street) "\"tertiary\",\"minor\"" else "\"primary\",\"secondary\",\"trunk\",\"motorway\""}]]]"""
+        return if (roads.isEmpty()) kind else """["all",$kind,["!",["in",$NAME,["literal",${org.json.JSONArray(roads)}]]]]"""
     }
 
     fun json(c: LiveColors, buildings3d: Boolean): String {
@@ -131,8 +134,8 @@ internal object LiveMapStyle {
         drive("stripes", STRIPES, c.stripes, routeW, "butt")
 
         // Few names, large: main roads from zoom 14, side streets only when close in.
-        label("road-name-minor", "transportation_name", """["in",["get","class"],["literal",["tertiary","minor"]]]""", "14", c.labelMinor, minzoom = 16.5, line = true)
-        label(ROAD_NAME, "transportation_name", """["in",["get","class"],["literal",["primary","secondary","trunk","motorway"]]]""",
+        label(STREET_NAME, "transportation_name", namesBut(emptyList(), street = true), "14", c.labelMinor, minzoom = 16.5, line = true)
+        label(ROAD_NAME, "transportation_name", namesBut(emptyList()),
             w(14 to 14.0, 18 to 18.0), c.label, minzoom = 14, line = true, bold = true)
         label("area-name", "place", """["in",["get","class"],["literal",["suburb","quarter","village"]]]""", "15", c.labelMinor, minzoom = 12, maxzoom = 16.5)
         label("town-name", "place", """["==",["get","class"],"town"]""", "16", c.label, minzoom = 9, maxzoom = 15, bold = true)

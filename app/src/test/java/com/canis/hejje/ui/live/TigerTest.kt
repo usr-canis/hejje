@@ -77,8 +77,15 @@ class TigerTest {
         assertTrue("$worst", worst < .1)
     }
 
+    @Test fun theZs_startAtItsHead() {
+        // As on the parked card: it faces left, seen from above at a slant.
+        val (right, up) = Tiger.crown(Tiger.bones(Tiger.sleep(), body), Math.toRadians(-92.0), Math.toRadians(50.0) + .17)
+        assertTrue("$right to the right", right in -1.1..-.4)
+        assertTrue("$up up", up in .0..0.9)
+    }
+
     @Test fun oneRuleForItsSize_growsWithTheMap_withinLimits() {
-        // At the usual zoom (16.8) in Bengaluru, 1 m is about 1.5 dp.
+        // At zoom 16.8 in Bengaluru, 1 m is about 1.5 dp.
         assertEquals(26.0, Tiger.size(1.494), .1)
         // In the middle it is the map's own scale: twice as close, twice as big.
         assertEquals(2.0, Tiger.size(2.4) / Tiger.size(1.2), .01)

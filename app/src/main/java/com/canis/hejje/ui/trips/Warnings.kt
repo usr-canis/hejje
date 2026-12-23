@@ -26,8 +26,8 @@ import com.canis.hejje.obd.ObdStatus
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.HejjeIcons
 
-/** Battery below this while the engine runs: the alternator is not charging it. */
-private const val LOW_VOLTS = 12.5f
+/** So long the battery has to stay low: it is read only every few seconds, and dips when the engine starts. */
+private const val LOW_FOR_MS = 60_000L
 
 /** What the driver should know now, the most serious first; readings that are fine are never shown while recording. */
 internal enum class DriveWarning { CHECK_ENGINE, HOT, BATTERY, ADAPTER_LOST, ADAPTER_MISSING }
@@ -38,7 +38,7 @@ internal fun driveWarning(obd: ObdLive?): DriveWarning? = when (obd?.status) {
         when {
             obd.mil -> DriveWarning.CHECK_ENGINE
             !s.coolant.isNaN() && s.coolant >= EngineLimits.HOT_C -> DriveWarning.HOT
-            !s.volts.isNaN() && !s.rpm.isNaN() && s.rpm > EngineLimits.CAUGHT_RPM && s.volts < LOW_VOLTS -> DriveWarning.BATTERY
+            obd.lowSince?.let { s.t - it >= LOW_FOR_MS } == true -> DriveWarning.BATTERY
             else -> null
         }
     }

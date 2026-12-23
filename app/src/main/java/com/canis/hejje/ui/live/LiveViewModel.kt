@@ -67,7 +67,9 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
     /** The tiger reserve the vehicle is in. */
     private val _reserve = MutableStateFlow<String?>(null)
     val reserve = _reserve.asStateFlow()
-    /** The road it is on, for the recording card: its small map is too far out to read one. */
+    /** The road it is on, by the road shapes, and whether there are any to tell it from. */
+    private val _roadKnown = MutableStateFlow(false)
+    val roadKnown = _roadKnown.asStateFlow()
     private val _road = MutableStateFlow<String?>(null)
     val road = _road.asStateFlow()
     private var roadBefore: String? = null
@@ -107,11 +109,14 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
         _line.value = line.points
         _reserve.value = reserve
         // Crossing a road is not driving on it: a name counts once it comes twice.
-        val road = (line.onRoad ?: here).let { (la, lo) -> roadLine.nameAt(la, lo) }
+        val road = (line.onRoad ?: here).let { (la, lo) -> roadLine.nameAt(la, lo, _road.value) }
         if (road == roadBefore || _road.value == null) _road.value = road
         roadBefore = road
+        _roadKnown.value = n.roads && roadLine.known
         // GPS not to be believed: the vehicle drives on along the road meanwhile.
         if (!line.held) _fix.value = fixOf(at, t.heading, line)
+        // Opened just then: where the line ends, or the map would have no vehicle at all.
+        else if (_fix.value == null) _fix.value = whereHeld(line, t.heading, at.t)
     }
 
     private fun fixOf(p: RawPoint, heading: Float?, line: LiveRoadLine.Line): LiveFix {
@@ -177,6 +182,10 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
         const val FRESH_MS = 10_000L
         private const val EVERY_MS = 15_000L
         private const val POOR_AFTER_MS = 180_000L
+
+        /** The vehicle at the end of a [line] that ends before positions not to be believed. */
+        fun whereHeld(line: LiveRoadLine.Line, heading: Float?, t: Long): LiveFix? =
+            line.points.lastOrNull()?.let { (la, lo) -> LiveFix(la, lo, heading, 0f, t) }
 
         /**
          * Whether to use the position [p] after [last]. In and around tunnels the phone guesses from

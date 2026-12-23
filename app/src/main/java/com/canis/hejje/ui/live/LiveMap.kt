@@ -17,6 +17,7 @@ import androidx.core.graphics.toColorInt
 import androidx.core.graphics.withRotation
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Glide
+import com.canis.hejje.domain.Simplifier
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
@@ -39,8 +40,11 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.sources.VectorSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.MultiLineString
@@ -137,6 +141,13 @@ internal class LiveMap(
     var area: String? = null
         private set
     private var roadCandidate: String? = null
+    /** The road is [told] by the drive's own line, which knows better than the names on the map. */
+    private var told = false
+    /** Roads beside or above the one driven: their names would lie on the drive's line too. */
+    private val beside = ArrayDeque<String>()
+    private var besideBefore: Set<String> = emptySet()
+    /** Every area seen on this drive: close in, the middle of the one the vehicle is in is mostly out of view. */
+    private val areas = LinkedHashSet<MapArea>()
     private var areaReadAt = 0L
     /** Called on the main thread whenever [road] or [area] change. */
     var onChanged: (() -> Unit)? = null
@@ -218,7 +229,7 @@ internal class LiveMap(
             style = s
             striped = null
             old = null
-            namesBut(road)
+            namesBut()
             pushRoute()
             pushTip()
             pushPlaces()
@@ -285,7 +296,7 @@ internal class LiveMap(
         val behind = behind()
         if (tailStep(behind) != tailStep) split()
         if (!glide.placed || tail.isEmpty()) { pushLine(LiveMapStyle.TIP, tail); return }
-        val tip = cutEnd(Glide.tip(tail + fix?.path.orEmpty(), glide.lat, glide.lon), behind)
+        val tip = cutEnd(Glide.tip(onward(tail, fix?.path.orEmpty()), glide.lat, glide.lon), behind)
         pushLine(LiveMapStyle.TIP, tip)
         pushStripes(tip)
     }
@@ -325,6 +336,15 @@ internal class LiveMap(
         glide.fix(f.path.ifEmpty { listOf(f.lat to f.lon) }, f.heading, f.speed, f.age, f.tunnel)
         wake()
         readPlace()
+    }
+
+    /** The road being driven, where the road shapes are [known]; until then the map's names say it. */
+    fun tellRoad(name: String?, known: Boolean) {
+        told = known
+        if (!known || name == road) return
+        road = name
+        namesBut()
+        onChanged?.invoke()
     }
 
     /** The speed between two positions, m/s. */
@@ -455,36 +475,61 @@ internal class LiveMap(
             // Too far out for roads; the area is the one it can name.
             if (f.t - areaReadAt < AREA_EVERY_MS && area != null) return
             areaReadAt = f.t
-            val seen = runCatching { m.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), LiveMapStyle.AREA_QUERY) }.getOrNull().orEmpty()
-            val a = nearestArea(seen.mapNotNull(::areaOf), f.lat, f.lon) ?: return
+            val a = areaAt(m, f, RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())) ?: return
             if (a != area) { area = a; onChanged?.invoke() }
             return
         }
         val r = 20f * density
         val roads = runCatching { m.queryRenderedFeatures(RectF(pt.x - r, pt.y - r, pt.x + r, pt.y + r), LiveMapStyle.ROAD_QUERY) }.getOrNull().orEmpty()
             .mapNotNull(::roadName).distinct()
+        // Seen twice: a street only crossed keeps its name.
+        val more = roads.filter { it in besideBefore && it !in beside }
+        besideBefore = roads.toSet()
+        if (more.isNotEmpty()) {
+            beside += more
+            while (beside.size > BESIDE) beside.removeFirst()
+            namesBut()
+        }
         val next = when {
+            told -> road
             road != null && road in roads -> road
             roads.isEmpty() -> null
             else -> roads.first()
         }
         var changed = false
         if (next != road) {
-            if (next == roadCandidate || road == null) { road = next; changed = true; namesBut(next) } else roadCandidate = next
+            if (next == roadCandidate || road == null) { road = next; changed = true; namesBut() } else roadCandidate = next
         } else roadCandidate = null
         if (f.t - areaReadAt >= AREA_EVERY_MS || area == null) {
             areaReadAt = f.t
             val v = visible ?: Rect(0, 0, view.width, view.height)
-            val found = runCatching { m.queryRenderedFeatures(RectF(v), LiveMapStyle.AREA_QUERY) }.getOrNull().orEmpty()
-            val a = nearestArea(found.mapNotNull(::areaOf), f.lat, f.lon)
+            val a = areaAt(m, f, RectF(v))
             if (a != area) { area = a; changed = true }
         }
         if (changed) onChanged?.invoke()
     }
 
-    /** The road being driven has its name on the page, not under the drive's line. */
-    private fun namesBut(road: String?) {
-        (style?.getLayer(LiveMapStyle.ROAD_NAME) as? SymbolLayer)?.setFilter(Expression.raw(LiveMapStyle.namesBut(road)))
+    /** The area the vehicle is in, from all that the map has loaded, in view ([box]) or not. */
+    private fun areaAt(m: MapLibreMap, f: LiveFix, box: RectF): String? {
+        val loaded = runCatching { style?.getSourceAs<VectorSource>(LiveMapStyle.MAP)?.querySourceFeatures(arrayOf("place"), null) }.getOrNull().orEmpty()
+        val shown = runCatching { m.queryRenderedFeatures(box, LiveMapStyle.AREA_QUERY) }.getOrNull().orEmpty()
+        (loaded + shown).mapNotNullTo(areas, ::areaOf)
+        if (areas.size > AREAS) areas.removeAll { Geo.distance(it.lat, it.lon, f.lat, f.lon) > 40_000 }
+        return nearestArea(areas, f.lat, f.lon)
+    }
+
+    /**
+     * The road being driven has its name on the page, not on the drive's line; nor have those that run with it.
+     * The small picture has no road names at all: its line covers most of them.
+     */
+    private fun namesBut() {
+        val s = style ?: return
+        val without = (beside + listOfNotNull(road)).distinct()
+        for (id in listOf(LiveMapStyle.ROAD_NAME, LiveMapStyle.STREET_NAME)) {
+            val names = s.getLayer(id) as? SymbolLayer ?: continue
+            if (kind == LiveKind.DRIVE) names.setProperties(PropertyFactory.visibility(Property.NONE))
+            else names.setFilter(Expression.raw(LiveMapStyle.namesBut(without, street = id == LiveMapStyle.STREET_NAME)))
+        }
     }
 
     private fun roadName(f: Feature): String? =
@@ -498,7 +543,7 @@ internal class LiveMap(
 
     companion object {
         /** The usual view: streets close enough to read, and the road ahead. */
-        const val DEFAULT_ZOOM = 16.8
+        const val DEFAULT_ZOOM = 17.5
         const val MAX_TILT = 50.0
 
         /** The tilt belongs to the zoom: close in it looks ahead, far out it lies flat. */
@@ -507,7 +552,7 @@ internal class LiveMap(
         /** From one stripe to the next, metres: about the same on screen at every zoom. */
         fun stripeGap(zoom: Double) = 11 * 2.0.pow(maxOf(-1.0, Math.round(2 * (16.5 - zoom)) / 2.0))
 
-        private const val PARKED_ZOOM = 16.6
+        private const val PARKED_ZOOM = 17.2
         /** Seen from the side, so that its face shows. */
         private const val PARKED_TURN = 92.0
         /** From the vehicle to the end of the line, in the tiger's own measure. */
@@ -527,6 +572,8 @@ internal class LiveMap(
         /** The stretch of the drive line redrawn as the vehicle moves, metres, and how often. */
         private const val TIP_NS = 100_000_000L
         private const val AREA_EVERY_MS = 5_000L
+        private const val BESIDE = 4
+        private const val AREAS = 400
         /** Around a stop looked at, degrees. */
         private const val NEAR = 0.002
     }
@@ -540,6 +587,24 @@ internal fun framing(v: Rect, d: Float): Pair<Double, Double> {
     val y = minOf(v.top + v.height() * .70f, maxOf(v.bottom - 52f * d, v.exactCenterY()))
     val shift = 2.0 * y - v.top - v.bottom
     return if (shift >= 0) shift to 0.0 else 0.0 to -shift
+}
+
+/**
+ * The end of the drive line and the way ahead of it, as one line. The way ahead may be the one of the position
+ * before, which begins behind the line's end: only what lies beyond it is added, so the line never doubles back.
+ */
+internal fun onward(line: List<Pair<Double, Double>>, path: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
+    val (la, lo) = line.lastOrNull() ?: return line
+    val k = 111_320 * cos(Math.toRadians(la))
+    var best = 30.0
+    var from = -1
+    for (i in 0 until path.size - 1) {
+        val d = Simplifier.segmentDistance(0.0, 0.0, (path[i].second - lo) * k, (path[i].first - la) * 110_540, (path[i + 1].second - lo) * k, (path[i + 1].first - la) * 110_540)
+        if (d < best) { best = d; from = i + 1 }
+    }
+    // The line has come past the end of it: nothing lies beyond.
+    val past = path.lastOrNull()?.let { (a, o) -> hypot((o - lo) * k, (a - la) * 110_540) <= best + .01 } == true
+    return if (from < 0 || past) line else line + path.subList(from, path.size)
 }
 
 /** How far along the line each of its points is, metres. */
@@ -687,7 +752,7 @@ internal data class MapArea(val name: String, val kind: String, val lat: Double,
  * The area to name for a vehicle at [lat], [lon]: the nearest suburb or village within 3 km, else
  * the nearest town within 12 km, else the nearest city within 40 km; null when none is that close.
  */
-internal fun nearestArea(areas: List<MapArea>, lat: Double, lon: Double): String? {
+internal fun nearestArea(areas: Collection<MapArea>, lat: Double, lon: Double): String? {
     fun near(kinds: Set<String>, withinM: Double) = areas.filter { it.kind in kinds }
         .map { it to Geo.distance(lat, lon, it.lat, it.lon) }
         .filter { it.second <= withinM }.minByOrNull { it.second }?.first?.name

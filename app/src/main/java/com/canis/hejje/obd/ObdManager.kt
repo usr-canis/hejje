@@ -55,6 +55,8 @@ data class ObdLive(
     val mil: Boolean = false,
     /** What the car reports (everything while not known). */
     val reports: ObdReports = ObdReports.ALL,
+    /** Since when the engine runs without charging the battery; null while all is well. */
+    val lowSince: Long? = null,
 )
 
 /**
@@ -260,7 +262,7 @@ class ObdManager(
             prev.economy.isNaN() -> instant
             else -> prev.economy + (instant - prev.economy) * 0.05f
         }
-        _live.value = ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true, mil = mil, reports = reports)
+        _live.value = ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true, mil = mil, reports = reports, lowSince = EngineLimits.lowSince(prev.lowSince, sample))
         val session = controller.currentSession ?: return
         if (sample.t - lastStored >= STORE_EVERY_MS) {
             lastStored = sample.t

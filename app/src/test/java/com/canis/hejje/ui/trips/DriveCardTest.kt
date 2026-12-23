@@ -3,6 +3,7 @@ package com.canis.hejje.ui.trips
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.domain.DriveSim
+import com.canis.hejje.obd.EngineLimits
 import com.canis.hejje.obd.ObdLive
 import com.canis.hejje.obd.ObdSample
 import com.canis.hejje.obd.ObdStatus
@@ -34,16 +35,22 @@ class DriveCardTest {
         assertEquals(0, Signal.obd(ObdLive(ObdStatus.LOST), now))
     }
 
-    private fun engine(coolant: Float = 88f, volts: Float = 14.1f, rpm: Float = 2140f, mil: Boolean = false) =
-        ObdLive(ObdStatus.LIVE, ObdSample(0, 0, speed = 86f, rpm = rpm, coolant = coolant, volts = volts), mil = mil)
+    private fun engine(coolant: Float = 88f, volts: Float = 14.1f, rpm: Float = 2140f, mil: Boolean = false, low: Long? = null) =
+        ObdLive(ObdStatus.LIVE, ObdSample(0, 0, speed = 86f, rpm = rpm, coolant = coolant, volts = volts), mil = mil, lowSince = low)
 
     @Test fun warnings_onlyWhenSomethingIsWrong_mostSeriousFirst() {
         assertNull(driveWarning(null))
         assertNull(driveWarning(engine()))
         assertEquals(DriveWarning.HOT, driveWarning(engine(coolant = 106f)))
-        assertEquals(DriveWarning.BATTERY, driveWarning(engine(volts = 12.1f)))
+        assertEquals(DriveWarning.BATTERY, driveWarning(engine(volts = 12.1f, low = -60_000)))
+        assertNull("only just", driveWarning(engine(volts = 12.1f, low = -20_000)))
         assertEquals(DriveWarning.CHECK_ENGINE, driveWarning(engine(coolant = 110f, mil = true)))
-        assertNull("engine off", driveWarning(engine(volts = 12.1f, rpm = 0f)))
+        fun since(before: Long?, volts: Float, rpm: Float) = EngineLimits.lowSince(before, ObdSample(9, 0, rpm = rpm, volts = volts))
+        assertEquals(9L, since(null, 12.1f, 900f))
+        assertEquals(5L, since(5, 12.1f, 900f))
+        assertEquals("one reading missing", 5L, since(5, 12.1f, Float.NaN))
+        assertNull("engine off", since(5, 12.1f, 0f))
+        assertNull("charging", since(5, 13.9f, 900f))
         assertEquals(DriveWarning.ADAPTER_LOST, driveWarning(ObdLive(ObdStatus.LOST, connected = true)))
         assertEquals(DriveWarning.ADAPTER_MISSING, driveWarning(ObdLive(ObdStatus.LOST)))
     }

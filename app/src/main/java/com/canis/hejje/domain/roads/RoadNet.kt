@@ -278,8 +278,11 @@ class RoadNet(val lat0: Double, val lon0: Double, val pieces: List<Piece>, priva
         return (if (to >= from) inside else inside.reversed()).map { p.x[it] to p.y[it] }
     }
 
-    /** The name of the road at this point (nearest named line of [cls] within 15 m, else any class); null when unnamed. */
-    fun nameAt(px: Double, py: Double, cls: String?): String? {
+    /**
+     * The name of the road at this point (nearest named line of [cls] within 15 m, else any class); null when unnamed.
+     * [keep] stays unless another is clearly nearer: a flyover and the road under it lie on each other.
+     */
+    fun nameAt(px: Double, py: Double, cls: String?, keep: String? = null): String? {
         var best: String? = null
         var bestD = Double.MAX_VALUE
         val cx = floor(px / CELL).toInt(); val cy = floor(py / CELL).toInt()
@@ -288,8 +291,8 @@ class RoadNet(val lat0: Double, val lon0: Double, val pieces: List<Piece>, priva
             for (ref in list) {
                 val l = names[(ref ushr 32).toInt()]
                 val i = (ref and 0xFFFFFFFFL).toInt()
-                val d = com.canis.hejje.domain.Simplifier.segmentDistance(px, py, l.x[i], l.y[i], l.x[i + 1], l.y[i + 1]) + if (cls != null && l.cls != cls) 6.0 else 0.0
-                if (d < bestD && d < 15.0 + 6.0) { bestD = d; best = l.name }
+                val d = com.canis.hejje.domain.Simplifier.segmentDistance(px, py, l.x[i], l.y[i], l.x[i + 1], l.y[i + 1]) + (if (cls != null && l.cls != cls) 6.0 else 0.0) + (if (keep != null && l.name != keep) KEEP else 0.0)
+                if (d < bestD && d < 15.0 + 6.0 + (if (keep != null && l.name != keep) KEEP else 0.0)) { bestD = d; best = l.name }
             }
         }
         return best
@@ -299,6 +302,8 @@ class RoadNet(val lat0: Double, val lon0: Double, val pieces: List<Piece>, priva
         const val CELL = 40.0
         /** Roads this close at an end meet there, metres (tiles are drawn to about 0.6 m). */
         private const val TOUCH = 1.6
+        /** Another road must be this much nearer before the name changes, metres. */
+        private const val KEEP = 8.0
         /** Two links closer than this are the same one. */
         private const val SAME = 3.0
         /** Changing road counts as this many metres more, going against a one-way road this many times its length. */

@@ -41,11 +41,15 @@ class LiveMapTest {
     }
 
     @Test fun theNameOfTheRoadBeingDriven_isLeftOut() {
-        assertEquals("in", org.json.JSONArray(LiveMapStyle.namesBut(null)).getString(0))
-        val but = org.json.JSONArray(LiveMapStyle.namesBut("80\" Road"))
-        assertEquals("all", but.getString(0))
-        assertEquals("!=", but.getJSONArray(2).getString(0))
-        assertEquals("80\" Road", but.getJSONArray(2).getString(2))
+        for (street in listOf(false, true)) {
+            assertEquals("in", org.json.JSONArray(LiveMapStyle.namesBut(emptyList(), street)).getString(0))
+            // Nor the flyover above it.
+            val but = org.json.JSONArray(LiveMapStyle.namesBut(listOf("80\" Road", "The Flyover"), street))
+            assertEquals("all", but.getString(0))
+            assertEquals("!", but.getJSONArray(2).getString(0))
+            val names = but.getJSONArray(2).getJSONArray(1).getJSONArray(2).getJSONArray(1)
+            assertEquals(listOf("80\" Road", "The Flyover"), listOf(names.getString(0), names.getString(1)))
+        }
     }
 
     @Test fun theMap_isDarkFromSunsetToSunrise_whereTheVehicleIs() {
@@ -122,11 +126,25 @@ class LiveMapTest {
         assertEquals(emptyList<Any>(), cutEnd(all.take(3), 90.0))
     }
 
+    @Test fun theLine_neverReachesTheTiger_whenItIsNewerThanThePosition() {
+        fun at(m: Double) = 12.0 + m / 110_540.0 to 76.0
+        // The line already has the new position at 212 m; the way ahead is still that of the one before, at 200 m.
+        val line = (0..20).map { at(it * 10.0) } + at(212.0)
+        val old = listOf(at(200.0), at(260.0), at(350.0))
+        for (vehicle in listOf(203.0, 211.0, 218.0)) {
+            val tip = cutEnd(com.canis.hejje.domain.Glide.tip(onward(line, old), at(vehicle).first, 76.0), 26.0)
+            assertEquals("$vehicle", vehicle - 26, (tip.last().first - 12.0) * 110_540, .5)
+        }
+        assertEquals(line, onward(line, emptyList()))
+        assertEquals("past its end", line, onward(line, listOf(at(150.0), at(205.0))))
+        assertEquals("another road", line, onward(line, listOf(12.0 to 76.01, 12.001 to 76.01)))
+    }
+
     @Test fun stripes_stayWhereTheyAre_asTheDriveGoesOn() {
         // A bend halfway, and a point every 7 m.
         val all = (0..100).map { if (it <= 50) 12.0 + it * 7 / 110_540.0 to 76.0 else 12.0 + 350 / 110_540.0 to 76.0 + (it - 50) * 7 / 108_900.0 }
         val at = along(all)
-        val gap = LiveMap.stripeGap(16.8)
+        val gap = LiveMap.stripeGap(LiveMap.DEFAULT_ZOOM)
         val whole = stripes(all, 0.0, gap)
         val before = stripes(all.subList(0, 60), 0.0, gap)
         fun same(a: List<Pair<Double, Double>>, b: List<Pair<Double, Double>>) = assertTrue(Geo.distance(a[0].first, a[0].second, b[0].first, b[0].second) < .05)

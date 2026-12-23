@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -109,6 +110,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
@@ -297,25 +299,27 @@ internal fun ParkedPreview(justNow: Boolean, modifier: Modifier = Modifier) {
     // Only once the map engine is there: the app opens without waiting for it.
     var ready by remember { mutableStateOf(MapEngine.ready) }
     var dark by remember { mutableStateOf(false) }
+    var head by remember { mutableStateOf<PointF?>(null) }
     LaunchedEffect(Unit) {
         if (!ready) { withTimeoutOrNull(4_000) { snapshotFlow { MapEngine.ready }.first { it } }; ready = true }
     }
     Box(modifier) {
         if (ready) {
-            LiveMapView(vm, Modifier.fillMaxSize(), LiveKind.PARKED, asleep = !justNow, onDark = { dark = it })
-            Snores(if (justNow) 7_000L else 1_500L, Color(LiveColors.of(dark).label.toColorInt()), Modifier.align(Alignment.Center).offset((-28).dp, (-20).dp))
+            LiveMapView(vm, Modifier.fillMaxSize(), LiveKind.PARKED, asleep = !justNow, onDark = { dark = it }, onHead = { head = it })
+            // From just over its head, wherever that is; not before it sleeps.
+            head?.let { h -> Snores(Color(LiveColors.of(dark).label.toColorInt()), Modifier.offset { IntOffset((h.x - 8.dp.toPx()).roundToInt(), (h.y - 17.dp.toPx()).roundToInt()) }) }
         }
     }
 }
 
 /** Three small z's rising from the sleeper, a few pictures a second: hardly any work. */
 @Composable
-private fun Snores(after: Long, color: Color, modifier: Modifier) {
+private fun Snores(color: Color, modifier: Modifier) {
     val calm = LocalReduceMotion.current
     var at by remember { mutableFloatStateOf(-1f) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) {
-        delay(after)
+        delay(800)
         if (calm) { at = .5f; return@LaunchedEffect }
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { at = (System.currentTimeMillis() % 4_800) / 4_800f; delay(90) } }
     }
@@ -339,7 +343,7 @@ private fun Snores(after: Long, color: Color, modifier: Modifier) {
 private fun LiveMapView(
     vm: LiveViewModel, modifier: Modifier, kind: LiveKind = LiveKind.PAGE, frame: MapFrame = MapFrame(false, 0.dp, 0.dp), sheet: PullSheet? = null,
     centre: MapCentre = remember { MapCentre() }, place: LivePlaceNames = remember { LivePlaceNames() }, look: List<Pair<Double, Double>>? = null,
-    asleep: Boolean = false, onDark: (Boolean) -> Unit = {},
+    asleep: Boolean = false, onDark: (Boolean) -> Unit = {}, onHead: (PointF) -> Unit = {},
 ) {
     val overview = kind != LiveKind.PAGE
     val context = LocalContext.current
@@ -388,7 +392,7 @@ private fun LiveMapView(
             return@BoxWithConstraints
         }
         val puck = remember { PuckView(context) }
-        val tiger = remember { TigerView(context, if (overview) 150 else 390, calm).also { it.overview = kind == LiveKind.DRIVE; it.parked = kind == LiveKind.PARKED; it.asleep = asleep } }
+        val tiger = remember { TigerView(context, if (overview) 150 else 390, calm).also { it.overview = kind == LiveKind.DRIVE; it.parked = kind == LiveKind.PARKED; it.asleep = asleep; it.onHead = onHead } }
         val map = remember { LiveMap(mapView, tiger, puck, density.density, kind) }
         // A card scrolled away is kept, so that it need not be made again, but nothing in it moves.
         var seen by remember { mutableStateOf(true) }
@@ -443,6 +447,7 @@ private fun LiveMapView(
             LaunchedEffect(map, places) { map.setPlaces(places) }
             LaunchedEffect(map, line) { map.setRoute(line) }
             LaunchedEffect(map, fix) { fix?.let(map::setFix) }
+            if (kind == LiveKind.PAGE) LaunchedEffect(map) { combine(vm.road, vm.roadKnown) { r, k -> r to k }.collect { (r, k) -> map.tellRoad(r, k) } }
             LaunchedEffect(map, centre.asked) { if (centre.asked > 0) map.recenter() }
             LaunchedEffect(map, look) { look?.let(map::look) }
             // The speed comes more often than the position.
