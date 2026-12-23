@@ -27,7 +27,11 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import java.io.BufferedInputStream
+import androidx.room.withTransaction
+import com.canis.hejje.data.db.ChangeEntity
+import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.domain.SyncMeta
+import com.canis.hejje.domain.TripsOneByOne
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,7 +47,9 @@ import kotlin.math.min
 /** How a backup into the chosen folder went. [NO_FOLDER]: it is gone, or no longer open to Hejje. */
 enum class FolderBackup { DONE, OFF, NO_FOLDER, FAILED }
 
-data class ImportResult(val added: Int = 0, val duplicates: Int = 0, val failed: Int = 0)
+data class ImportResult(val added: Int = 0, val duplicates: Int = 0, val failed: Int = 0) {
+    operator fun plus(o: ImportResult) = ImportResult(added + o.added, duplicates + o.duplicates, failed + o.failed)
+}
 
 class BackupManager(
     private val context: Context,
@@ -60,52 +66,80 @@ class BackupManager(
         list.filter { it.createdAt !in have }.forEach { db.sightings().upsert(SightingEntity(0, it.kind, it.name, it.count, it.lat, it.lon, it.time, it.createdAt)) }
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
-    suspend fun writeBackup(out: OutputStream) = withContext(Dispatchers.IO) {
-        val file = BackupFile(
-            exportedAt = System.currentTimeMillis(),
-            appVersion = BuildConfig.VERSION_NAME,
-            settings = settings.export(settings.current),
-            tags = trips.allTags().map { it.name },
-            zones = db.zones().all().map { BackupZone(it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose) },
-            roadSegments = db.roadSegments().all().sortedBy { it.createdAt }.map { BackupRoadSegment(it.name, it.aLat, it.aLon, it.bLat, it.bLon) },
-            sightings = sightings(),
-            trips = trips.all().map { t ->
-                BackupTrip(
-                    t.uuid, t.note, t.startPlace, t.endPlace, trips.tagNames(t.id),
-                    trips.segments(t.id).map { BackupSegment(it.start, it.end, it.data) }, t.vehicleId, t.passenger,
-                )
-            },
-        )
-        GZIPOutputStream(out).use { HejjeJson.encodeToStream(BackupFile.serializer(), file, it) }
+    /** Everything but the trips: settings, tags, places, saved segments and sightings. */
+    suspend fun meta(): BackupFile = BackupFile(
+        settings = settings.export(settings.current),
+        tags = trips.allTags().map { it.name },
+        zones = db.zones().all().map { BackupZone(it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose) },
+        roadSegments = db.roadSegments().all().sortedBy { it.createdAt }.map { BackupRoadSegment(it.name, it.aLat, it.aLon, it.bLat, it.bLon) },
+        sightings = sightings(),
+    )
+
+    private suspend fun packed(t: TripEntity) = BackupTrip(
+        t.uuid, t.note, t.startPlace, t.endPlace, trips.tagNames(t.id),
+        trips.segments(t.id).map { BackupSegment(it.start, it.end, it.data) }, t.vehicleId, t.passenger, t.editedAt, trips.raw(t.id),
+    )
+
+    /** One trip with all that belongs to it; null when it is gone, or cannot be read. */
+    suspend fun trip(uuid: String): BackupTrip? = trips.byUuid(uuid)?.let {
+        try { packed(it) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
-    /**
-     * The backup as separate files, for a backup that only sends what changed (GitHub): one per trip
-     * ("trips/<uuid>.json.gz") and one with the settings, tags and places ("meta.json.gz"). The same
-     * data always gives the same bytes, so unchanged files can be recognised and skipped.
-     */
-    @OptIn(ExperimentalSerializationApi::class)
-    suspend fun files(): Map<String, ByteArray> = withContext(Dispatchers.IO) {
-        fun gz(write: (OutputStream) -> Unit): ByteArray = java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use(write) }.toByteArray()
-        val meta = BackupFile(
-            settings = settings.export(settings.current),
-            tags = trips.allTags().map { it.name },
-            zones = db.zones().all().map { BackupZone(it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose) },
-            roadSegments = db.roadSegments().all().sortedBy { it.createdAt }.map { BackupRoadSegment(it.name, it.aLat, it.aLon, it.bLat, it.bLon) },
-            sightings = sightings(),
-        )
-        val out = LinkedHashMap<String, ByteArray>()
-        out[META_FILE] = gz { HejjeJson.encodeToStream(BackupFile.serializer(), meta, it) }
-        for (t in trips.all()) {
-            val trip = BackupTrip(
-                t.uuid, t.note, t.startPlace, t.endPlace, trips.tagNames(t.id),
-                trips.segments(t.id).map { BackupSegment(it.start, it.end, it.data) }, t.vehicleId, t.passenger,
-            )
-            out[TRIPS_DIR + t.uuid + ".json.gz"] = gz { HejjeJson.encodeToStream(BackupTrip.serializer(), trip, it) }
+    /** Writes everything into one file, a trip at a time. How many trips are in it. */
+    suspend fun writeBackup(out: OutputStream): Int = withContext(Dispatchers.IO) {
+        val head = HejjeJson.encodeToString(BackupFile.serializer(), meta().copy(exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME))
+        val at = head.indexOf(NO_TRIPS) + NO_TRIPS.length - 1
+        var count = 0
+        GZIPOutputStream(out).writer().buffered().use { w ->
+            w.write(head, 0, at)
+            for (uuid in db.trips().uuids().asReversed()) {
+                val t = trip(uuid) ?: continue
+                if (count++ > 0) w.write(",")
+                w.write(HejjeJson.encodeToString(BackupTrip.serializer(), t))
+            }
+            w.write(head, at, head.length - at)
         }
-        out
+        count
     }
+
+    /** Writes everything to [file] and reads it back; false when it does not hold what was written. */
+    suspend fun safetyCopy(file: java.io.File): Boolean = withContext(Dispatchers.IO) {
+        val tmp = java.io.File(file.path + ".tmp")
+        val wrote = tmp.outputStream().use { writeBackup(it) }
+        var found = 0
+        eachTrip(tmp) { found++ }
+        found == wrote && (!file.exists() || file.delete()) && tmp.renameTo(file)
+    }
+
+    /** Hands over the trips in [file] one at a time, and returns the rest of it. */
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun eachTrip(file: java.io.File, take: (BackupTrip) -> Unit): BackupFile {
+        TripsOneByOne.each.set(take)
+        try {
+            return BufferedInputStream(file.inputStream()).use { s ->
+                s.mark(1)
+                val zipped = s.read() == 0x1f
+                s.reset()
+                HejjeJson.decodeFromStream(BackupFile.serializer(), if (zipped) GZIPInputStream(s) else s)
+            }
+        } finally {
+            TripsOneByOne.each.remove()
+        }
+    }
+
+    // ---- What GitHub does not have yet ----
+
+    suspend fun uuids(): List<String> = db.trips().uuids()
+    suspend fun changes(): List<ChangeEntity> = db.changes().all()
+    suspend fun change(uuid: String): ChangeEntity? = db.changes().of(uuid)
+    suspend fun crossOff(c: ChangeEntity) = db.changes().done(c.uuid, c.id)
+    suspend fun forgetChange(uuid: String) = db.changes().forget(uuid)
+    suspend fun markChanged(uuid: String) = db.changes().add(uuid)
+    suspend fun markDeleted(uuid: String) = db.changes().addDeleted(uuid)
+    /** A repository never seen before: every trip is new to it, and nothing was deleted from it. */
+    suspend fun startOver() { db.changes().forgetDeletes(); db.changes().addAll() }
+    /** How many trips were changed or deleted here and are not on GitHub yet. */
+    val waiting: kotlinx.coroutines.flow.Flow<Int> = db.changes().count()
 
     // ---- Two-way GitHub sync: the parts of the backup files, item by item ----
 
@@ -123,17 +157,30 @@ class BackupManager(
     fun encodeTrip(t: BackupTrip): ByteArray =
         java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { HejjeJson.encodeToStream(BackupTrip.serializer(), t, it) } }.toByteArray()
 
-    /** A trip from another phone: added, or replacing the one with its uuid. False if it has no drive in it. */
-    suspend fun applyTrip(t: BackupTrip): Boolean {
+    enum class Applied { DONE, DUPLICATE, EMPTY, BUSY }
+
+    /**
+     * A trip from another device: added, or replacing the one with its uuid. It then is no change of this
+     * device's. BUSY: it was edited here since [change] was read, so nothing is replaced.
+     */
+    suspend fun applyTrip(t: BackupTrip, change: ChangeEntity? = null): Applied {
         val segs = t.segments.map { Segment(it.start, it.end, it.data) }.filter { it.end > it.start }
-        if (segs.isEmpty()) return false
-        if (trips.byUuid(t.uuid) == null) {
+        if (segs.isEmpty()) return Applied.EMPTY
+        return db.withTransaction {
+            if (db.changes().of(t.uuid)?.id != change?.id) return@withTransaction Applied.BUSY
             // The same drive already here under another id (an earlier import) is not added twice.
-            val known = trips.all().map { Known(it.uuid, it.startTime, it.endTime) }
-            if (isDuplicate(known, t.uuid, segs.minOf { it.start }, segs.maxOf { it.end })) return false
+            if (trips.byUuid(t.uuid) == null && known(t.uuid, segs)) return@withTransaction Applied.DUPLICATE
+            trips.applyFromBackup(t.uuid, segs, t.note, t.startPlace, t.endPlace, t.tags, t.vehicleId, t.passenger, t.editedAt, t.raw)
+            db.changes().forget(t.uuid)
+            Applied.DONE
         }
-        trips.applyFromBackup(t.uuid, segs, t.note, t.startPlace, t.endPlace, t.tags, t.vehicleId, t.passenger)
-        return true
+    }
+
+    private suspend fun known(uuid: String?, segs: List<Segment>): Boolean {
+        val start = segs.minOf { it.start }
+        val end = segs.maxOf { it.end }
+        if (uuid != null && trips.byUuid(uuid) != null) return true
+        return isDuplicate(db.trips().during(start, end).map { Known(it.uuid, it.startTime, it.endTime) }, uuid, start, end)
     }
 
     /** "Indiranagar → MG Road", to name a trip in a question. */
@@ -195,15 +242,6 @@ class BackupManager(
         db.roadSegments().all().filter { roadKey(it.aLat, it.aLon, it.bLat, it.bLon) in roadKeys }.forEach { db.roadSegments().delete(it.id) }
     }
 
-    /** Restores from files made by [files]: adds the trips not already here, the places and tags. */
-    @OptIn(ExperimentalSerializationApi::class)
-    suspend fun restoreFiles(files: Map<String, ByteArray>): ImportResult = withContext(Dispatchers.IO) {
-        val meta = files[META_FILE]?.let { HejjeJson.decodeFromStream(BackupFile.serializer(), GZIPInputStream(it.inputStream())) } ?: BackupFile()
-        val list = files.filterKeys { it.startsWith(TRIPS_DIR) }.values.map { HejjeJson.decodeFromStream(BackupTrip.serializer(), GZIPInputStream(it.inputStream())) }
-        val known = trips.all().map { Known(it.uuid, it.startTime, it.endTime) }.toMutableList()
-        importBackup(meta.copy(trips = list), known)
-    }
-
     suspend fun export(uri: Uri) = withContext(Dispatchers.IO) {
         context.contentResolver.openOutputStream(uri, "wt")?.use { writeBackup(it) } ?: error("Cannot open file")
     }
@@ -213,18 +251,22 @@ class BackupManager(
         context.contentResolver.openInputStream(uri)?.use { read(it) } ?: ImportResult(failed = 1)
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun read(input: InputStream): ImportResult = withContext(Dispatchers.IO) {
-        val stream = BufferedInputStream(input)
-        stream.mark(4)
-        val b0 = stream.read()
-        val b1 = stream.read()
-        stream.reset()
-        val known = trips.all().map { Known(it.uuid, it.startTime, it.endTime) }.toMutableList()
-        when {
-            b0 == 0x1f && b1 == 0x8b -> importBackup(HejjeJson.decodeFromStream(BackupFile.serializer(), GZIPInputStream(stream)), known)
-            b0 == '{'.code -> importBackup(HejjeJson.decodeFromStream(BackupFile.serializer(), stream), known)
-            else -> importGpx(stream.readBytes().toString(Charsets.UTF_8), known)
+        val file = java.io.File.createTempFile("import", null, context.cacheDir)
+        try {
+            file.outputStream().use { input.copyTo(it) }
+            val b0 = file.inputStream().use { it.read() }
+            if (b0 != 0x1f && b0 != '{'.code) {
+                val known = trips.all().map { Known(it.uuid, it.startTime, it.endTime) }.toMutableList()
+                return@withContext importGpx(file.readText(), known)
+            }
+            // Read once to the end first: a damaged file changes nothing. The vehicles come before the trips.
+            restoreMeta(eachTrip(file) {})
+            var sum = ImportResult()
+            eachTrip(file) { t -> kotlinx.coroutines.runBlocking { sum += restoreTrip(t) } }
+            sum
+        } finally {
+            file.delete()
         }
     }
 
@@ -233,12 +275,10 @@ class BackupManager(
         k.uuid == uuid || overlap > 0.5 * min(k.end - k.start, end - start).coerceAtLeast(1)
     }
 
-    private suspend fun importBackup(file: BackupFile, known: MutableList<Known>): ImportResult {
+    /** The places, tags, saved segments, sightings and settings of a backup. */
+    suspend fun restoreMeta(file: BackupFile) {
         require(file.format == BackupFile.FORMAT) { "Not a Hejje backup" }
         require(file.version <= BackupFile.VERSION) { "Backup was made by a newer version of the app" }
-        var added = 0
-        var duplicates = 0
-        var failed = 0
         file.tags.forEach { trips.createTag(it) }
         val roads = db.roadSegments().all()
         file.roadSegments.filter { r -> roads.none { it.aLat == r.aLat && it.aLon == r.aLon && it.bLat == r.bLat && it.bLon == r.bLon } }
@@ -249,17 +289,21 @@ class BackupManager(
             .forEach { db.zones().upsert(ZoneEntity(0, it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose)) }
         // The vehicles first, so restored trips find theirs (and are worked out for the right kind).
         if (file.settings.isNotEmpty()) settings.import(file.settings)
-        for (t in file.trips) {
-            val segs = t.segments.map { Segment(it.start, it.end, it.data) }.filter { it.end > it.start }
-            if (segs.isEmpty()) { failed++; continue }
-            val start = segs.minOf { it.start }
-            val end = segs.maxOf { it.end }
-            if (isDuplicate(known, t.uuid, start, end)) { duplicates++; continue }
-            runCatching { trips.insertTrip(t.uuid, segs, t.note, t.startPlace, t.endPlace, t.tags, t.vehicleId, t.passenger) }
-                .onSuccess { added++; known += Known(t.uuid, start, end) }
-                .onFailure { failed++ }
+    }
+
+    /** A trip of a backup, unless it is here already. */
+    suspend fun restoreTrip(t: BackupTrip): ImportResult {
+        val segs = t.segments.map { Segment(it.start, it.end, it.data) }.filter { it.end > it.start }
+        if (segs.isEmpty()) return ImportResult(failed = 1)
+        if (known(t.uuid, segs)) return ImportResult(duplicates = 1)
+        return try {
+            trips.insertTrip(t.uuid, segs, t.note, t.startPlace, t.endPlace, t.tags, t.vehicleId, t.passenger, t.editedAt, t.raw)
+            ImportResult(added = 1)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ImportResult(failed = 1)
         }
-        return ImportResult(added, duplicates, failed)
     }
 
     private suspend fun importGpx(text: String, known: MutableList<Known>): ImportResult {
@@ -359,11 +403,12 @@ class BackupManager(
 
         fun backupName(): String = "$PREFIX${LocalDate.now()}$EXTENSION"
 
-        /** Paths of the separate-files backup ([files]). */
+        /** Paths of the separate-files backup on GitHub: one per trip (trips/<uuid>.json.gz) and one with the rest. */
         const val META_FILE = "meta.json.gz"
         /** What tells two places, or two saved segments, apart when syncing. */
         fun zoneKey(lat: Double, lon: Double, radiusM: Double) = "$lat,$lon,$radiusM"
         fun roadKey(aLat: Double, aLon: Double, bLat: Double, bLon: Double) = "$aLat,$aLon,$bLat,$bLon"
         const val TRIPS_DIR = "trips/"
+        private const val NO_TRIPS = "\"trips\":[]"
     }
 }

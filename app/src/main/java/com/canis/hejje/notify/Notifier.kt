@@ -317,12 +317,17 @@ class Notifier(private val context: Context) {
             com.canis.hejje.data.GithubBackup.Reason.PUBLIC -> R.string.notif_backup_public
             else -> R.string.notif_backup_repo
         }
+        val title = when (reason) {
+            com.canis.hejje.data.GithubBackup.Reason.BAD_TOKEN -> R.string.github_fail_token
+            com.canis.hejje.data.GithubBackup.Reason.PUBLIC -> R.string.github_fail_public
+            else -> R.string.github_fail_repo
+        }
         notify(
             ID_BACKUP,
             NotificationCompat.Builder(context, CH_BACKUP)
                 .setSmallIcon(R.drawable.ic_stat_hejje)
                 .setColor(ContextCompat.getColor(context, R.color.accent))
-                .setContentTitle(context.getString(R.string.notif_backup_title))
+                .setContentTitle(context.getString(R.string.github_push_failed, context.getString(title)))
                 .setContentText(context.getString(text))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(text)))
                 .setContentIntent(open(requestCode = 9))
@@ -348,22 +353,27 @@ class Notifier(private val context: Context) {
         )
     }
 
-    /** Another phone deleted trips or places; they wait here until the person confirms. */
-    fun syncDeletes(count: Int) {
-        val text = context.resources.getQuantityString(R.plurals.notif_sync_deletes, count, count)
-        notify(
-            ID_SYNC,
-            NotificationCompat.Builder(context, CH_BACKUP)
-                .setSmallIcon(R.drawable.ic_stat_hejje)
-                .setColor(ContextCompat.getColor(context, R.color.accent))
-                .setContentTitle(context.getString(R.string.notif_sync_title))
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(open(requestCode = 10))
-                .setAutoCancel(true)
-                .build(),
-        )
-    }
+    /** Another device deleted trips or places; they wait here until the person confirms. */
+    fun syncDeletes(count: Int) = sync(ID_SYNC, 10, R.string.notif_sync_title, context.resources.getQuantityString(R.plurals.notif_sync_deletes, count, count))
+
+    /** Many trips were deleted here at once: they stay on GitHub until the person confirms. */
+    fun syncDeletesHere(count: Int) = sync(ID_SYNC_OUT, 13, R.string.github_out_title, context.resources.getQuantityString(R.plurals.github_out_text, count, count))
+
+    /** Something was edited on two devices, and the newer one was kept. */
+    fun syncMerged(count: Int) = sync(ID_MERGED, 14, R.string.github_merged, context.resources.getQuantityString(R.plurals.notif_sync_kept, count, count))
+
+    private fun sync(id: Int, code: Int, title: Int, text: String) = notify(
+        id,
+        NotificationCompat.Builder(context, CH_BACKUP)
+            .setSmallIcon(R.drawable.ic_stat_hejje)
+            .setColor(ContextCompat.getColor(context, R.color.accent))
+            .setContentTitle(context.getString(title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open(requestCode = code))
+            .setAutoCancel(true)
+            .build(),
+    )
 
     /** The drive was saved after standing still; recording carries on if the vehicle moves on. */
     fun watching(): Notification {
@@ -452,6 +462,8 @@ class Notifier(private val context: Context) {
         const val ID_SYNC = 10
         const val ID_START = 11
         const val ID_FOLDER = 12
+        const val ID_SYNC_OUT = 13
+        const val ID_MERGED = 14
         private const val ID_VEHICLE = 2_000_000
         const val CH_VEHICLE = "vehicle"
         const val CH_START = "start"

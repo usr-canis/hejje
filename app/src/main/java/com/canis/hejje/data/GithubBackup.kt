@@ -17,6 +17,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.domain.BackupFile
+import com.canis.hejje.domain.BackupTrip
+import com.canis.hejje.domain.TripJoin
 import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.SyncMeta
 import com.canis.hejje.data.db.TripWithTags
@@ -101,6 +103,12 @@ class KeystoreVault : TokenVault {
  */
 class GithubError(val code: Int, message: String, val rateLimited: Boolean = false) : IOException(message)
 
+/** Another device sent something at the same moment: read again, joined, and tried again. */
+private class Raced : IOException("Another device was faster")
+
+/** Something does not look right, so nothing is changed. */
+class UnsafeError(val reason: GithubBackup.Reason) : IOException(reason.name)
+
 /** The repository became public: nothing more is sent to it. */
 class PublicRepoError : IOException("Repository is public")
 
@@ -120,6 +128,8 @@ data class PendingDeletes(
     val zones: Map<String, String> = emptyMap(),
     val roads: Map<String, String> = emptyMap(),
     val sightings: Map<String, String> = emptyMap(),
+    /** Many trips deleted here at once: how many wait for a yes before they leave GitHub. */
+    val out: Int = 0,
 ) {
     val count: Int get() = trips.size + zones.size + roads.size + sightings.size
 }
@@ -138,7 +148,23 @@ data class SyncBase(
     val settings: Map<String, String>? = null,
     /** This device's places, saved segments and sightings then, to see which side edited one. */
     val items: Map<String, String> = emptyMap(),
+    /** 1: a trip deleted here is on the list of changes. 0: from before that list. */
+    val v: Int = 0,
+    /** Trips on GitHub (uuid to sha) that are the same drive as one here, or cannot be read. */
+    val skipped: Map<String, String> = emptyMap(),
 )
+
+/** Something both devices edited: which one's was kept. [part]: null for a place, saved segment, sighting or vehicle. */
+@kotlinx.serialization.Serializable
+data class Kept(val name: String, val part: TripJoin.Part? = null, val mine: Boolean)
+
+/** One backup in the repository's history. [here]: made by this device. */
+@kotlinx.serialization.Serializable
+data class Commit(val message: String, val at: Long, val here: Boolean, val device: String = "")
+
+/** This device's places, vehicles and settings as last seen, and when each was changed. */
+@kotlinx.serialization.Serializable
+private data class Stamps(val seen: Map<String, String> = emptyMap(), val at: Map<String, Long> = emptyMap())
 
 /** The few GitHub REST calls the backup needs. */
 class GithubApi(private val http: OkHttpClient, private val token: String, private val base: String = "https://api.github.com") {
@@ -169,10 +195,11 @@ class GithubApi(private val http: OkHttpClient, private val token: String, priva
 }
 
 /**
- * Backs up the trips to a private GitHub repository the person owns, after each change: one file
- * per trip under hejje/trips/ and one with the settings, tags and places (hejje/meta.json.gz). Only
- * files that changed are sent, together in one commit; a trip deleted here is removed from the
- * backup too (GitHub keeps every earlier version in the repository's history).
+ * Backs up the trips to a private GitHub repository the person owns, where their devices meet: one
+ * file per trip under hejje/trips/ and one with the settings, tags and places (hejje/meta.json.gz).
+ * The device is the real copy. The database lists what changed; only that is packed and sent, and
+ * crossed off once GitHub has it, so a run cut short goes on from there. GitHub keeps every earlier
+ * version in the repository's history: nothing is ever forced over it.
  */
 class GithubBackup(
     private val context: Context,
@@ -196,14 +223,22 @@ class GithubBackup(
     }
 
     /** How the last backup (or test) went. */
-    data class Status(val at: Long = 0, val ok: Boolean = true, val message: String = "", val trips: Int = 0)
+    data class Status(
+        val at: Long = 0, val ok: Boolean = true, val message: String = "", val trips: Int = 0,
+        val pushed: Long = 0, val pulled: Long = 0,
+        /** Trips new or changed on GitHub and not brought here yet, as last seen. */
+        val toPull: Int = 0,
+        val damaged: Int = 0,
+        val kept: List<Kept> = emptyList(),
+        val history: List<Commit> = emptyList(),
+    )
 
     sealed interface Check {
         data class Ok(val repo: String, val private: Boolean) : Check
         data class Failed(val reason: Reason) : Check
     }
 
-    enum class Reason { BAD_TOKEN, NOT_FOUND, NO_WRITE, PUBLIC, BAD_REPO, NETWORK, NO_VAULT, RATE_LIMIT, PARTIAL }
+    enum class Reason { BAD_TOKEN, NOT_FOUND, NO_WRITE, PUBLIC, BAD_REPO, NETWORK, NO_VAULT, RATE_LIMIT, PARTIAL, NO_COPY, LIST, NEWER }
 
     private val prefs = context.getSharedPreferences("github-backup", Context.MODE_PRIVATE)
     // GitHub's answers must be fresh: the app's web cache would serve an old commit for a minute.
@@ -217,7 +252,11 @@ class GithubBackup(
     private val _pending = MutableStateFlow(readPending())
     /** Deletions from another phone that wait to be confirmed here. */
     val pending: StateFlow<PendingDeletes> = _pending
+    /** Trips changed or deleted here that GitHub does not have yet. */
+    val toPush: Flow<Int> get() = backup.waiting
     private val baseFile = java.io.File(context.filesDir, "github-sync-base.json")
+    private val stampFile = java.io.File(context.filesDir, "github-edits.json")
+    private val stampLock = Mutex()
 
     private fun readPending(): PendingDeletes =
         prefs.getString(PENDING, null)?.let { runCatching { Json.decodeFromString(PendingDeletes.serializer(), it) }.getOrNull() } ?: PendingDeletes()
@@ -230,10 +269,32 @@ class GithubBackup(
     private fun readBase(): SyncBase =
         runCatching { Json.decodeFromString(SyncBase.serializer(), baseFile.readText()) }.getOrNull() ?: SyncBase()
 
-    private fun writeBase(b: SyncBase) {
-        val tmp = java.io.File(baseFile.path + ".tmp")
-        tmp.writeText(Json.encodeToString(SyncBase.serializer(), b))
-        tmp.renameTo(baseFile)
+    private fun writeBase(b: SyncBase) = writeWhole(baseFile, Json.encodeToString(SyncBase.serializer(), b))
+
+    private fun writeWhole(file: java.io.File, text: String) {
+        val tmp = java.io.File(file.path + ".tmp")
+        tmp.writeText(text)
+        tmp.renameTo(file)
+    }
+
+    /** The places, vehicles and settings here, with when each was last changed: noted when they change, so also offline. */
+    private suspend fun stamped(fresh: Boolean = false): BackupFile = stampLock.withLock {
+        val meta = backup.meta()
+        val now = SyncMeta.all(meta)
+        val old = if (fresh) null else runCatching { Json.decodeFromString(Stamps.serializer(), stampFile.readText()) }.getOrNull()
+        val t = System.currentTimeMillis()
+        val at = if (old == null) emptyMap() else now.mapNotNull { (k, v) -> (if (old.seen[k] != null && old.seen[k] != v) t else old.at[k])?.let { k to it } }.toMap()
+        if (old == null || old.seen != now) writeWhole(stampFile, Json.encodeToString(Stamps.serializer(), Stamps(now, at)))
+        meta.copy(edits = at)
+    }
+
+    /** After taking over another device's edits: they were made when it says. */
+    private suspend fun tookOver(from: BackupFile) = stampLock.withLock {
+        val now = SyncMeta.all(backup.meta())
+        val there = SyncMeta.all(from)
+        val old = runCatching { Json.decodeFromString(Stamps.serializer(), stampFile.readText()) }.getOrNull() ?: Stamps()
+        val at = now.mapNotNull { (k, v) -> (if (there[k] == v) from.edits[k] else old.at[k])?.let { k to it } }.toMap()
+        writeWhole(stampFile, Json.encodeToString(Stamps.serializer(), Stamps(now, at)))
     }
 
     private fun readConfig() = Config(
@@ -241,13 +302,25 @@ class GithubBackup(
         BackupFrequency.entries.getOrElse(prefs.getInt(FREQ, 0)) { BackupFrequency.AFTER_TRIP },
         PullFrequency.entries.getOrElse(prefs.getInt(PULL, 0)) { PullFrequency.OFF },
     )
-    private fun readStatus() = Status(prefs.getLong(AT, 0), prefs.getBoolean(OK, true), prefs.getString(MSG, "").orEmpty(), prefs.getInt(COUNT, 0))
+    private fun readStatus() = Status(prefs.getLong(AT, 0), prefs.getBoolean(OK, true), prefs.getString(MSG, "").orEmpty(), prefs.getInt(COUNT, 0),
+        prefs.getLong(PUSHED, 0), prefs.getLong(PULLED, 0), prefs.getInt(TO_PULL, 0), prefs.getInt(DAMAGED, 0), list(KEPT, Kept.serializer()), list(HISTORY, Commit.serializer()))
+
+    private fun <T> list(key: String, s: kotlinx.serialization.KSerializer<T>): List<T> =
+        prefs.getString(key, null)?.let { runCatching { Json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(s), it) }.getOrNull() }.orEmpty()
+
+    /** The person has read what was kept. */
+    fun seenKept() {
+        prefs.edit { remove(KEPT) }
+        _status.value = readStatus()
+    }
 
     private fun token(): String? = prefs.getString(TOKEN, null)?.let(vault::open)
 
     /** Saves where to back up; a new [token] replaces the old one (null keeps it). */
     fun save(repo: String, wifiOnly: Boolean, token: String?): Reason? {
         val sealed = if (token.isNullOrBlank()) null else runCatching { vault.seal(token.trim()) }.getOrNull() ?: return Reason.NO_VAULT
+        // Another repository: what was in step with the old one says nothing about it.
+        if (_config.value.repo.isNotEmpty() && normalize(repo) != _config.value.repo) forget()
         prefs.edit {
             putString(REPO, normalize(repo)).putBoolean(WIFI, wifiOnly)
             if (sealed != null) putString(TOKEN, sealed)
@@ -278,10 +351,17 @@ class GithubBackup(
         schedulePeriodic()
     }
 
+    private fun forget() {
+        prefs.edit { listOf(AT, OK, MSG, COUNT, PENDING, PUSHED, PULLED, TO_PULL, DAMAGED, KEPT, HISTORY, DELETE_OK).forEach { remove(it) } }
+        baseFile.delete()
+        _status.value = readStatus()
+        _pending.value = readPending()
+    }
+
     /** Turns the GitHub backup off and forgets the token (and what was in sync). */
     fun turnOff() {
-        prefs.edit { remove(TOKEN).remove(REPO).remove(AT).remove(OK).remove(MSG).remove(COUNT).remove(PENDING) }
-        baseFile.delete()
+        prefs.edit { remove(TOKEN).remove(REPO) }
+        forget()
         _config.value = readConfig()
         _status.value = readStatus()
         _pending.value = PendingDeletes()
@@ -321,10 +401,10 @@ class GithubBackup(
 
     /**
      * The outcome of one run: files added, changed and removed on GitHub (0, 0, 0: up to date).
-     * [left]: files still to send (a big first backup goes in parts, to stay within GitHub's limits).
-     * [pulled]: trips brought here from GitHub (new or edited on another phone). [pending]:
-     * deletions from another phone waiting to be confirmed. [conflicts]: trips edited on both
-     * sides, where this phone's version was kept.
+     * [left]: files still to send or bring (a big first backup goes in parts, to stay within GitHub's
+     * limits), of which [leftToPull] to bring. [pulled]: trips brought here from GitHub. [merged]:
+     * trips edited on both sides and joined; [conflicts]: of those, with the same part edited on both.
+     * [pending]: deletions from another device waiting to be confirmed. [damaged]: files that cannot be read.
      */
     data class Synced(
         val added: Int,
@@ -335,25 +415,71 @@ class GithubBackup(
         val pulled: Int = 0,
         val pending: Int = 0,
         val conflicts: Int = 0,
+        val merged: Int = 0,
+        val damaged: Int = 0,
+        val leftToPull: Int = 0,
+        val kept: Int = 0,
+        /** Trips among the files added, changed and removed. */
+        val pushed: Int = 0,
     )
 
     /** Sends what changed here since the last run, in commits of up to [CHUNK] files. */
     suspend fun sync(): Synced = run(push = true, pull = false)
 
-    /** Brings what changed on GitHub (other phones) since the last run. */
+    /** Brings what changed on GitHub (other devices) since the last run. */
     suspend fun pull(): Synced = run(push = false, pull = true)
 
-    /** Both ways: brings changes from GitHub first, then sends this phone's. */
+    /** Both ways: brings changes from GitHub first, then sends this device's. */
     suspend fun syncBoth(): Synced = run(push = true, pull = true)
+
+    /** What a run did so far; kept when another device gets in between and it starts over. */
+    private class Tally {
+        var added = 0
+        var changed = 0
+        var removed = 0
+        var pulled = 0
+        var merged = 0
+        var conflicts = 0
+        var left = 0
+        var leftToPull = 0
+        var toPull = 0
+        var damaged = 0
+        var trips = 0
+        var metaSent = 0
+        var pushed = 0
+        val kept = ArrayList<Kept>()
+    }
 
     private suspend fun run(push: Boolean, pull: Boolean): Synced = lock.withLock {
         withContext(Dispatchers.IO) {
+            val t = Tally()
             try {
-                val result = runNow(push, pull)
-                record(true, if (result.left > 0) "${Reason.PARTIAL.name}:${result.left}" else "", result.trips)
-                result
+                try {
+                    makeSafe()
+                    var tries = 0
+                    while (true) {
+                        try { runNow(push, pull, t); break } catch (e: Raced) { if (++tries == TRIES) throw e }
+                    }
+                } finally {
+                    // Also of a run cut short: what was kept must be told.
+                    if (t.kept.isNotEmpty()) {
+                        val all = (t.kept + list(KEPT, Kept.serializer())).distinct().take(20)
+                        prefs.edit { putString(KEPT, Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Kept.serializer()), all)) }
+                    }
+                }
+                val now = System.currentTimeMillis()
+                prefs.edit {
+                    if (push) putLong(PUSHED, now)
+                    if (pull) putLong(PULLED, now)
+                    putInt(TO_PULL, t.toPull).putInt(DAMAGED, t.damaged)
+                }
+                record(true, if (t.left > 0) "${Reason.PARTIAL.name}:${t.left}" else "", t.trips)
+                Synced(t.added, t.changed, t.removed, t.trips, t.left, t.pulled, _pending.value.count, t.conflicts, t.merged, t.damaged, t.leftToPull, t.kept.size, t.pushed)
             } catch (e: PublicRepoError) {
                 record(false, Reason.PUBLIC.name, _status.value.trips)
+                throw e
+            } catch (e: UnsafeError) {
+                record(false, e.reason.name, _status.value.trips)
                 throw e
             } catch (e: GithubError) {
                 record(false, reasonOf(e).name, _status.value.trips)
@@ -365,261 +491,461 @@ class GithubBackup(
         }
     }
 
-    private fun download(api: GithubApi, repo: String, sha: String): ByteArray {
-        val b = api.call("GET", "/repos/$repo/git/blobs/$sha")!!.jsonObject
-        return Base64.decode(b["content"]!!.jsonPrimitive.content.replace("\n", ""), Base64.DEFAULT)
+    /** Before the first sync of the version that joins edits: everything in one file on the phone, read back to check it. */
+    private suspend fun makeSafe() {
+        if (prefs.getBoolean(SAFE, false)) return
+        if (backup.uuids().isNotEmpty()) {
+            val dir = runCatching { context.getExternalFilesDir(null) }.getOrNull() ?: context.filesDir
+            val ok = try { backup.safetyCopy(java.io.File(dir, SAFETY)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
+            if (!ok) throw UnsafeError(Reason.NO_COPY)
+        }
+        prefs.edit { putBoolean(SAFE, true) }
     }
 
-    private fun zoneKeys(m: BackupFile) = m.zones.associate { BackupManager.zoneKey(it.lat, it.lon, it.radiusM) to it.name }
-    private fun roadKeys(m: BackupFile) = m.roadSegments.associate { BackupManager.roadKey(it.aLat, it.aLon, it.bLat, it.bLon) to it.name }
+    /** The safety copy goes with everything else (Delete all data). */
+    fun deleteCopy() {
+        listOfNotNull(runCatching { context.getExternalFilesDir(null) }.getOrNull(), context.filesDir).forEach { java.io.File(it, SAFETY).delete() }
+    }
 
-    private fun sightingKeys(m: BackupFile) = m.sightings.associate { it.createdAt.toString() to (it.name ?: it.kind.lowercase().replace('_', ' ')) }
+    /** The repository at one commit; [files] follows what this run sends. */
+    private inner class Hub(val api: GithubApi, val repo: String, val branch: String, var head: String, var tree: String, val files: MutableMap<String, String>) {
+        private var next = head
 
-    private suspend fun runNow(push: Boolean, pullAsked: Boolean): Synced {
+        fun blob(bytes: ByteArray): String {
+            val sha = blobSha(bytes)
+            val got = api.call("POST", "/repos/$repo/git/blobs", buildJsonObject { put("content", Base64.encodeToString(bytes, Base64.NO_WRAP)); put("encoding", "base64") })
+            if (got?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull != sha) throw IOException("The file did not arrive whole")
+            return sha
+        }
+
+        /** A commit with [changes] (null: removed) on top of the last one; nobody sees it before [publish]. */
+        fun commit(changes: Map<String, String?>, message: String) {
+            tree = api.call("POST", "/repos/$repo/git/trees", buildJsonObject {
+                put("base_tree", tree)
+                put("tree", JsonArray(changes.map { (path, sha) ->
+                    buildJsonObject { put("path", path); put("mode", "100644"); put("type", "blob"); put("sha", sha?.let(::JsonPrimitive) ?: JsonNull) }
+                }))
+            })!!.jsonObject["sha"]!!.jsonPrimitive.content
+            next = api.call("POST", "/repos/$repo/git/commits", buildJsonObject {
+                put("message", "$message\n\n$DEVICE${device()}")
+                put("tree", tree)
+                put("parents", buildJsonArray { add(JsonPrimitive(next)) })
+            })!!.jsonObject["sha"]!!.jsonPrimitive.content
+            for ((path, sha) in changes) if (sha == null) files.remove(path) else files[path] = sha
+        }
+
+        /** Never forced: when another device sent something meanwhile, GitHub refuses. */
+        fun publish() {
+            try {
+                api.call("PATCH", "/repos/$repo/git/refs/heads/$branch", buildJsonObject { put("sha", next); put("force", false) })
+            } catch (e: GithubError) {
+                if (e.code == 409 || e.code == 422) throw Raced() else throw e
+            }
+            head = next
+        }
+    }
+
+    private fun open(api: GithubApi, needPrivate: Boolean): Hub {
         val repo = _config.value.repo
-        val api = api() ?: throw GithubError(401, "No token")
         // Checked each time: a repository made public later gets nothing more.
-        val branch = branchOf(api, repo, needPrivate = true)
-        var head = headOf(api, repo, branch)
-        var tree = api.call("GET", "/repos/$repo/git/commits/$head")!!.jsonObject["tree"]!!.jsonObject["sha"]!!.jsonPrimitive.content
-        val remote = treeOf(api, repo, tree)
+        val branch = branchOf(api, repo, needPrivate)
+        val head = headOf(api, repo, branch)
+        val tree = api.call("GET", "/repos/$repo/git/commits/$head")!!.jsonObject["tree"]!!.jsonObject["sha"]!!.jsonPrimitive.content
+        return Hub(api, repo, branch, head, tree, LinkedHashMap(treeOf(api, repo, tree)))
+    }
+
+    private fun download(hub: Hub, sha: String): ByteArray {
+        val b = hub.api.call("GET", "/repos/${hub.repo}/git/blobs/$sha")!!.jsonObject
+        val bytes = Base64.decode(b["content"]!!.jsonPrimitive.content.replace("\n", ""), Base64.DEFAULT)
+        if (blobSha(bytes) != sha) throw IOException("The file did not arrive whole")
+        return bytes
+    }
+
+    /** Null: damaged. */
+    private fun readTrip(hub: Hub, uuid: String, sha: String): BackupTrip? =
+        download(hub, sha).let { runCatching { backup.decodeTrip(it) }.getOrNull() }?.takeIf { it.uuid == uuid && it.segments.isNotEmpty() }
+
+    private fun readMeta(hub: Hub, sha: String): BackupFile? {
+        val m = download(hub, sha).let { runCatching { backup.decodeMeta(it) }.getOrNull() } ?: return null
+        if (m.version > BackupFile.VERSION) throw UnsafeError(Reason.NEWER)
+        return m
+    }
+
+    /** The version both had; null when GitHub no longer finds it. */
+    private fun readBefore(hub: Hub, uuid: String, sha: String?): BackupTrip? = try {
+        sha?.let { readTrip(hub, uuid, it) }
+    } catch (e: GithubError) {
+        if (e.code != 404 && e.code != 422) throw e
+        null
+    }
+
+    private fun path(uuid: String) = DIR + BackupManager.TRIPS_DIR + uuid + EXT
+
+    private fun tripsOf(files: Map<String, String>): Map<String, String> {
+        val dir = DIR + BackupManager.TRIPS_DIR
+        return files.filterKeys { it.startsWith(dir) && it.endsWith(EXT) }.mapKeys { it.key.removePrefix(dir).removeSuffix(EXT) }
+    }
+
+    private fun device() = android.os.Build.MODEL.orEmpty().ifBlank { "Android" }
+
+    private fun zoneKeys(m: BackupFile) = m.zones.associate { SyncMeta.zoneKey(it) to it.name }
+    private fun roadKeys(m: BackupFile) = m.roadSegments.associate { SyncMeta.roadKey(it) to it.name }
+    private fun sightingKeys(m: BackupFile) = m.sightings.associate { SyncMeta.sightingKey(it) to (it.name ?: it.kind.lowercase().replace('_', ' ')) }
+
+    private suspend fun runNow(push: Boolean, pullAsked: Boolean, t: Tally) {
+        val api = api() ?: throw GithubError(401, "No token")
+        val hub = open(api, needPrivate = true)
+        val remote = tripsOf(hub.files)
+        t.left = 0
+        t.leftToPull = 0
+        t.toPull = 0
+        t.damaged = 0
         var base = readBase()
-        val tripsDir = DIR + BackupManager.TRIPS_DIR
-        val metaPath = DIR + BackupManager.META_FILE
-        var local = backup.files().mapKeys { DIR + it.key }
-        var localSha = local.mapValues { blobSha(it.value) }
         // A device that was never in step with this repository gets what is there, whatever was asked:
         // connecting a new phone or a tablet shows the trips. One without trips takes the garage too.
         val first = base.files.isEmpty() && base.settings == null
-        val joining = first && local.keys.none { it.startsWith(tripsDir) }
-        val pull = pullAsked || first && remote.keys.any { it.startsWith(tripsDir) }
-        // The other side's places and saved segments, read once when its file differs from ours.
-        var remoteMeta: BackupFile? = null
-        fun remoteMeta(): BackupFile? {
-            val sha = remote[metaPath] ?: return null
-            if (remoteMeta == null) remoteMeta = runCatching { backup.decodeMeta(download(api, repo, sha)) }.getOrNull()
-            return remoteMeta
+        if (first) backup.startOver()
+        val here = backup.uuids()
+        val joining = first && here.isEmpty()
+        val pull = pullAsked || first && remote.isNotEmpty()
+        val known = LinkedHashMap(tripsOf(base.files))
+        val skipped = HashMap(base.skipped)
+        val listed = base.v > 0 || first // deletions are on the list of changes
+        fun save() {
+            val others = base.files.filterKeys { !it.startsWith(DIR + BackupManager.TRIPS_DIR) }
+            base = base.copy(files = others + known.mapKeys { path(it.key) }, skipped = skipped, v = if (listed) 1 else 0)
+            writeBase(base)
         }
-        var pulled = 0
-        var pending = _pending.value
-        if (pull) {
-            var changedHere = false
-            val rm = if (remote[metaPath] != null && remote[metaPath] != localSha[metaPath]) remoteMeta() else null
-            val localMeta = local[metaPath]?.let { backup.decodeMeta(it) }
-            // The garage before the trips, so each trip finds its vehicle.
-            if (rm != null && localMeta != null) {
-                if (backup.applyEdits(localMeta, SyncMeta.edits(localMeta, rm, base.items, base.settings, joining))) changedHere = true
-                if (joining) {
-                    base = base.copy(settings = backup.exportSettings())
-                    writeBase(base)
-                }
+
+        // The garage before the trips, so each trip finds its vehicle.
+        val metaGone = joinMeta(hub, push, pull, joining, first, base, t) { b -> base = b; save() }
+
+        val changes = backup.changes().associateBy { it.uuid }
+        val hereSet = here.toHashSet()
+        val send = ArrayList<String>()
+        val removed = ArrayList<String>()
+        val waiting = LinkedHashMap<String, String>()
+
+        // Trips that are here, newest first.
+        for (uuid in here) {
+            val r = remote[uuid]
+            val b = known[uuid]
+            var ch = changes[uuid]
+            if (ch == null && b != null && b == r) continue
+            if (r == null && b == null) { send += uuid; continue }
+            if (ch == null && b != null && r != null && !pull) { t.toPull++; continue }
+            if (ch != null && !ch.old && b == r && b != null) { send += uuid; continue }
+            // Looked at: perhaps nothing changed after all.
+            val mine = backup.trip(uuid)
+            if (mine == null) { t.damaged++; continue }
+            val l = blobSha(backup.encodeTrip(mine))
+            if (l == r) {
+                known[uuid] = l
+                ch?.let { backup.crossOff(it) }
+                continue
             }
-            for ((path, rsha) in remote) {
-                if (!path.startsWith(tripsDir)) continue
-                val lsha = localSha[path]
-                val bsha = base.files[path]
-                val bring = when {
-                    lsha == rsha -> false
-                    lsha == null -> bsha == null // new on another phone (null base: deleted here, sent on the next push)
-                    else -> lsha == bsha // edited there only; edited here too keeps this phone's version
-                }
-                if (bring) {
-                    val t = runCatching { backup.decodeTrip(download(api, repo, rsha)) }.getOrNull() ?: continue
-                    if (backup.applyTrip(t)) { pulled++; changedHere = true }
-                }
+            if (l == b && ch != null) {
+                backup.crossOff(ch)
+                ch = null
             }
-            val goneTrips = base.files.keys.filter { it.startsWith(tripsDir) && it in localSha && it !in remote }
-            var goneZones = emptyMap<String, String>()
-            var goneRoads = emptyMap<String, String>()
-            var goneSightings = emptyMap<String, String>()
-            if (rm != null && localMeta != null) {
-                val lz = zoneKeys(localMeta)
-                val lr = roadKeys(localMeta)
-                val rz = zoneKeys(rm)
-                val rr = roadKeys(rm)
-                val newZones = rm.zones.filter { BackupManager.zoneKey(it.lat, it.lon, it.radiusM).let { k -> k !in lz && k !in base.zones } }
-                val newRoads = rm.roadSegments.filter { BackupManager.roadKey(it.aLat, it.aLon, it.bLat, it.bLon).let { k -> k !in lr && k !in base.roads } }
-                val newTags = rm.tags - localMeta.tags.toSet()
-                val ls = sightingKeys(localMeta)
-                val rs = sightingKeys(rm)
-                val newSightings = rm.sightings.filter { s -> s.createdAt.toString().let { it !in ls && it !in base.sightings } }
-                goneSightings = ls.filterKeys { it in base.sightings && it !in rs }
-                if (newZones.isNotEmpty() || newRoads.isNotEmpty() || newTags.isNotEmpty() || newSightings.isNotEmpty()) {
-                    backup.addMeta(newZones, newRoads, newTags, newSightings)
-                    changedHere = true
-                }
-                goneZones = lz.filterKeys { it in base.zones && it !in rz }
-                goneRoads = lr.filterKeys { it in base.roads && it !in rr }
+            if (r == null) {
+                // Deleted on another device: an edit made here stays, everything else is asked.
+                val before = if (ch == null) null else readBefore(hub, uuid, b)
+                if (before != null && TripJoin.edited(before, mine)) { known.remove(uuid); send += uuid }
+                else waiting[uuid] = backup.tripTitle(uuid).orEmpty()
+                continue
             }
-            // Deletions from another phone are never applied here without asking.
-            val names = goneTrips.associate { path ->
-                val uuid = path.removePrefix(tripsDir).removeSuffix(".json.gz")
-                uuid to (backup.tripTitle(uuid) ?: "")
+            if (b == r) { send += uuid; continue }
+            if (ch == null && b != null && !pull) { t.toPull++; continue }
+            // Changed there, and perhaps here too.
+            val theirs = readTrip(hub, uuid, r)
+            if (theirs == null) {
+                // Damaged there: the good copy goes over it, never the other way round.
+                t.damaged++
+                send += uuid
+                continue
             }
-            pending = PendingDeletes(names, goneZones, goneRoads, goneSightings)
-            if (changedHere) {
-                local = backup.files().mapKeys { DIR + it.key }
-                localSha = local.mapValues { blobSha(it.value) }
+            val alone = ch == null && b != null
+            val j = TripJoin.join(mine, theirs, if (alone) mine else readBefore(hub, uuid, b))
+            var now = r
+            if (j.mineLost) {
+                // What was edited here goes into GitHub's history before it is replaced.
+                val older = hub.blob(backup.encodeTrip(mine))
+                val newer = hub.blob(backup.encodeTrip(j.trip))
+                hub.commit(mapOf(path(uuid) to older), "Keep the older version of 1 trip")
+                hub.commit(mapOf(path(uuid) to newer), "Merge 1 trip")
+                hub.publish()
+                now = newer
             }
+            if (!j.asMine || j.mineLost) when (backup.applyTrip(j.trip, ch ?: changes[uuid]?.takeIf { backup.change(uuid) != null })) {
+                BackupManager.Applied.DONE -> {}
+                else -> { t.leftToPull++; t.left++; continue } // edited this very moment: next time
+            }
+            known[uuid] = now
+            skipped.clear()
+            if (j.asTheirs || j.mineLost) backup.forgetChange(uuid) else { backup.markChanged(uuid); send += uuid }
+            if (alone) t.pulled++ else t.merged++
+            if (j.lost.isNotEmpty()) {
+                t.conflicts++
+                val name = backup.tripTitle(uuid).orEmpty()
+                j.lost.forEach { t.kept += Kept(name, it, !j.mineLost) }
+            }
+            save()
         }
-        val trips = local.keys.count { it.startsWith(tripsDir) }
-        var added = 0
-        var changed = 0
-        var removed = 0
-        var left = 0
-        var conflicts = 0
-        val finalRemote = HashMap(remote)
-        var uploadedMeta: BackupFile? = null
-        if (push) {
-            val send = LinkedHashMap<String, ByteArray>()
-            for ((path, bytes) in local) {
-                val lsha = localSha.getValue(path)
-                val rsha = remote[path]
-                val bsha = base.files[path]
-                if (path == metaPath) continue
-                when {
-                    rsha == lsha -> {}
-                    rsha == null -> if (bsha == null) send[path] = bytes // new here; a null remote with a base is a deletion waiting to be confirmed
-                    rsha == bsha -> send[path] = bytes // changed here only
-                    lsha == bsha -> {} // changed on another phone: brought by the next pull
-                    else -> { send[path] = bytes; conflicts++ } // changed on both: this phone's is kept
-                }
-            }
-            // The places and segments file: this phone's, plus what other phones added since the last
-            // run, less what was deleted here.
-            local[metaPath]?.let { mine ->
-                var meta = backup.decodeMeta(mine)
-                val rm = if (remote[metaPath] != null && remote[metaPath] != localSha[metaPath]) remoteMeta() else null
-                if (rm != null) {
-                    meta = SyncMeta.edits(meta, rm, base.items, base.settings, joining && !pull)
-                    val lz = zoneKeys(meta)
-                    val lr = roadKeys(meta)
-                    meta = meta.copy(
-                        zones = meta.zones + rm.zones.filter { BackupManager.zoneKey(it.lat, it.lon, it.radiusM).let { k -> k !in lz && k !in base.zones } },
-                        roadSegments = meta.roadSegments + rm.roadSegments.filter { BackupManager.roadKey(it.aLat, it.aLon, it.bLat, it.bLon).let { k -> k !in lr && k !in base.roads } },
-                        sightings = sightingKeys(meta).let { ls -> meta.sightings + rm.sightings.filter { s -> s.createdAt.toString().let { it !in ls && it !in base.sightings } } },
-                        tags = (meta.tags + rm.tags).distinct(),
-                    )
-                }
-                val bytes = if (rm == null) mine else backup.encodeMeta(meta)
-                if (remote[metaPath] != blobSha(bytes)) {
-                    // First, so a backup sent in parts has the places from the start.
-                    val rest = LinkedHashMap(send)
-                    send.clear()
-                    send[metaPath] = bytes
-                    send.putAll(rest)
-                }
-                uploadedMeta = meta
-            }
-            // Trips deleted here leave GitHub too (their history stays in the repository); trips that
-            // only GitHub has came from another phone and stay.
-            val gone = remote.keys.filter { it.startsWith(tripsDir) && it !in local && base.files[it] != null }
-            val paths = send.keys.toList()
-            val now = paths.take(maxPerRun)
-            left = paths.size - now.size
-            if (now.isNotEmpty() || gone.isNotEmpty()) {
-                val pace = if (paths.size > chunk) paceMs else 0L
-                for ((index, part) in now.chunked(chunk).ifEmpty { listOf(emptyList()) }.withIndex()) {
-                    val items = ArrayList<JsonObject>()
-                    var a = 0
-                    var c = 0
-                    for (path in part) {
-                        val bytes = send.getValue(path)
-                        val sha = blobSha(bytes)
-                        api.call("POST", "/repos/$repo/git/blobs", buildJsonObject { put("content", Base64.encodeToString(bytes, Base64.NO_WRAP)); put("encoding", "base64") })
-                        items += buildJsonObject { put("path", path); put("mode", "100644"); put("type", "blob"); put("sha", sha) }
-                        if (remote[path] == null) a++ else c++
-                        if (pace > 0) delay(pace)
+
+        // Trips that only GitHub has. Edited ones came first: a trip cut in two there no longer covers its second half.
+        if (changes.values.any { it.deleted }) skipped.clear()
+        var brought = 0
+        for ((uuid, r) in remote) {
+            if (uuid in hereSet) continue
+            val b = known[uuid]
+            val ch = changes[uuid]
+            if (ch?.deleted == true || !listed && b != null) {
+                if (ch == null) backup.markDeleted(uuid)
+                if (b != null && r != b) {
+                    if (!pull) { t.toPull++; continue }
+                    val theirs = readTrip(hub, uuid, r)
+                    val before = readBefore(hub, uuid, b)
+                    // Edited on another device after it was deleted here: the edit stays.
+                    if (theirs != null && (before == null || TripJoin.edited(before, theirs))) {
+                        if (backup.applyTrip(theirs, ch) == BackupManager.Applied.DONE) { known[uuid] = r; t.pulled++; save() }
+                        continue
                     }
-                    if (index == 0) for (path in gone) items += buildJsonObject { put("path", path); put("mode", "100644"); put("type", "blob"); put("sha", JsonNull) }
-                    val r = if (index == 0) gone.size else 0
-                    val newTree = api.call("POST", "/repos/$repo/git/trees", buildJsonObject {
-                        put("base_tree", tree)
-                        put("tree", JsonArray(items))
-                    })!!.jsonObject["sha"]!!.jsonPrimitive.content
-                    val tripWord = { n: Int -> if (n == 1) "trip" else "trips" }
-                    val message = "Hejje backup: $trips ${tripWord(trips)}" +
-                        listOfNotNull(a.takeIf { it > 0 }?.let { "$it added" }, c.takeIf { it > 0 }?.let { "$it changed" }, r.takeIf { it > 0 }?.let { "$it removed" })
-                            .joinToString(", ").let { if (it.isEmpty()) "" else " ($it)" }
-                    val commit = api.call("POST", "/repos/$repo/git/commits", buildJsonObject {
-                        put("message", message)
-                        put("tree", newTree)
-                        put("parents", buildJsonArray { add(JsonPrimitive(head)) })
-                    })!!.jsonObject["sha"]!!.jsonPrimitive.content
-                    api.call("PATCH", "/repos/$repo/git/refs/heads/$branch", buildJsonObject { put("sha", commit) })
-                    // Each part is saved on GitHub at once: an interrupted backup resumes where it stopped.
-                    head = commit
-                    tree = newTree
-                    for (path in part) finalRemote[path] = blobSha(send.getValue(path))
-                    if (index == 0) gone.forEach { finalRemote.remove(it) }
-                    added += a
-                    changed += c
-                    removed += r
                 }
+                removed += uuid
+                continue
+            }
+            if (skipped[uuid] == r) continue
+            if (!pull) { t.toPull++; continue }
+            if (brought == MAX_PULL) { t.left++; t.leftToPull++; t.toPull++; continue }
+            val theirs = readTrip(hub, uuid, r)
+            if (theirs == null) { t.damaged++; continue }
+            when (backup.applyTrip(theirs, ch)) {
+                BackupManager.Applied.DONE -> { known[uuid] = r; t.pulled++ }
+                BackupManager.Applied.BUSY -> {}
+                else -> skipped[uuid] = r
+            }
+            if (++brought % 20 == 0) save()
+        }
+        // Gone on both sides.
+        for (uuid in known.keys.filter { it !in hereSet && it !in remote }) { known.remove(uuid); backup.forgetChange(uuid) }
+        for (c in changes.values) if (c.deleted && c.uuid !in remote) backup.crossOff(c)
+        save()
+
+        t.trips = backup.uuids().size
+        var out = 0
+        if (removed.size >= MANY || removed.size >= 3 && removed.size * 2 >= remote.size) {
+            // Perhaps a mistake, or lost data: nothing leaves GitHub without a yes.
+            if (!prefs.getBoolean(DELETE_OK, false)) { out = removed.size; removed.clear() }
+        }
+        if (push) sendTrips(hub, send, removed, known, t) { save() }
+        val before = _pending.value
+        val pending = metaGone.copy(trips = waiting, out = out)
+        writePending(pending)
+        if (pending.count > 0 && pending.copy(out = 0) != before.copy(out = 0)) notifier?.syncDeletes(pending.count)
+        if (out > 0 && before.out == 0) notifier?.syncDeletesHere(out)
+        if (push) prefs.edit { remove(DELETE_OK) }
+        // Trips of another device came in: keep them coming, unless you chose how often.
+        if (first && t.pulled > 0 && !prefs.contains(PULL)) setPull(PullFrequency.DAILY)
+        history(hub)
+    }
+
+    /** Sends [send] and removes [removed], part by part. Each part is crossed off only once GitHub has it. */
+    private suspend fun sendTrips(
+        hub: Hub, send: List<String>, removed: List<String>, known: MutableMap<String, String>, t: Tally, save: () -> Unit,
+    ) {
+        val room = (maxPerRun - t.metaSent).coerceAtLeast(1)
+        val now = send.take(room)
+        t.left += send.size - now.size
+        val pace = if (send.size > chunk) paceMs else 0L
+        for ((index, part) in now.chunked(chunk).ifEmpty { listOf(emptyList()) }.withIndex()) {
+            val files = LinkedHashMap<String, String?>()
+            val done = ArrayList<Triple<String, String, com.canis.hejje.data.db.ChangeEntity?>>()
+            var a = 0
+            var c = 0
+            for (uuid in part) {
+                val change = backup.change(uuid) // read before the trip: an edit after this is sent next time
+                val trip = backup.trip(uuid)
+                if (trip == null) { if (change?.deleted != true) t.damaged++; continue }
+                val bytes = backup.encodeTrip(trip)
+                val sha = blobSha(bytes)
+                val there = hub.files[path(uuid)]
+                if (sha != there) {
+                    hub.blob(bytes)
+                    files[path(uuid)] = sha
+                    if (there == null) a++ else c++
+                    if (pace > 0) delay(pace)
+                }
+                done += Triple(uuid, sha, change)
+            }
+            val gone = if (index == 0) removed else emptyList()
+            gone.forEach { files[path(it)] = null }
+            if (files.isNotEmpty()) {
+                fun trips(n: Int, first: Boolean) = if (first) (if (n == 1) "1 trip" else "$n trips") else "$n"
+                val parts = listOf("add" to a, "edit" to c, "delete" to gone.size).filter { it.second > 0 }
+                hub.commit(files, parts.withIndex().joinToString(", ") { (i, p) -> "${p.first} ${trips(p.second, i == 0)}" }.replaceFirstChar { it.uppercase() })
+                hub.publish()
+            }
+            for ((uuid, sha, change) in done) {
+                known[uuid] = sha
+                change?.let { backup.crossOff(it) }
+            }
+            // Brought back here meanwhile (undo), it is on the list again and gets sent.
+            for (uuid in gone) { known.remove(uuid); backup.change(uuid)?.takeIf { it.deleted }?.let { backup.crossOff(it) } }
+            t.added += a
+            t.changed += c
+            t.removed += gone.size
+            t.pushed += a + c + gone.size
+            save()
+        }
+    }
+
+    /**
+     * Joins the places, saved segments, sightings, garage and settings, and sends them when that is
+     * asked. What another device deleted is returned, to be confirmed.
+     */
+    private suspend fun joinMeta(
+        hub: Hub, push: Boolean, pull: Boolean, joining: Boolean, first: Boolean, start: SyncBase, t: Tally, keep: (SyncBase) -> Unit,
+    ): PendingDeletes {
+        var base = start
+        val metaPath = DIR + BackupManager.META_FILE
+        var mine = stamped(first)
+        val rsha = hub.files[metaPath]
+        var rm: BackupFile? = null
+        if (rsha != null && rsha != blobSha(backup.encodeMeta(mine))) {
+            rm = readMeta(hub, rsha)
+            // Damaged there: left alone, and nothing of it is taken over.
+            if (rm == null) { t.damaged++; return PendingDeletes() }
+        }
+        var goneZones = emptyMap<String, String>()
+        var goneRoads = emptyMap<String, String>()
+        var goneSightings = emptyMap<String, String>()
+        var out = mine
+        if (rm != null) {
+            val mi = SyncMeta.items(mine)
+            val ri = SyncMeta.items(rm)
+            // Deleted on one side and edited on the other: the edit stays.
+            fun news(kind: String, k: String, had: Set<String>) = "$kind$k" !in mi && (k !in had || base.items["$kind$k"].let { it != null && it != ri["$kind$k"] })
+            fun gone(kind: String, keys: Map<String, String>, there: Set<String>, had: Set<String>) =
+                keys.filterKeys { it in had && it !in there && base.items["$kind$it"].let { b -> b == null || b == mi["$kind$it"] } }
+            goneZones = gone("z:", zoneKeys(mine), zoneKeys(rm).keys, base.zones)
+            goneRoads = gone("r:", roadKeys(mine), roadKeys(rm).keys, base.roads)
+            goneSightings = gone("s:", sightingKeys(mine), sightingKeys(rm).keys, base.sightings)
+            val newZones = rm.zones.filter { news("z:", SyncMeta.zoneKey(it), base.zones) }
+            val newRoads = rm.roadSegments.filter { news("r:", SyncMeta.roadKey(it), base.roads) }
+            val newSightings = rm.sightings.filter { news("s:", SyncMeta.sightingKey(it), base.sightings) }
+            val edited = SyncMeta.edits(mine, rm, base.items, base.settings, joining)
+            val lost = if (joining) emptyList() else SyncMeta.lost(mine, rm, edited, base.items, base.settings)
+            // Waiting deletions are not sent back meanwhile.
+            out = edited.copy(
+                zones = edited.zones.filter { SyncMeta.zoneKey(it) !in goneZones } + newZones,
+                roadSegments = edited.roadSegments.filter { SyncMeta.roadKey(it) !in goneRoads } + newRoads,
+                sightings = edited.sightings.filter { SyncMeta.sightingKey(it) !in goneSightings } + newSightings,
+                tags = (mine.tags + rm.tags).distinct(),
+            ).let { it.copy(edits = SyncMeta.times(it, mine, rm)) }
+            if (lost.any { !it.second }) {
+                val older = hub.blob(backup.encodeMeta(mine))
+                val newer = hub.blob(backup.encodeMeta(out))
+                hub.commit(mapOf(metaPath to older), "Keep the older places and settings")
+                hub.commit(mapOf(metaPath to newer), "Merge places and settings")
+                hub.publish()
+                t.metaSent = 1
+            }
+            lost.forEach { (name, kept) -> t.kept += Kept(name, null, kept) }
+            if (pull) {
+                val a = backup.applyEdits(mine, edited)
+                if (newZones.isNotEmpty() || newRoads.isNotEmpty() || newSightings.isNotEmpty() || (rm.tags - mine.tags.toSet()).isNotEmpty()) {
+                    backup.addMeta(newZones, newRoads, rm.tags, newSightings)
+                }
+                if (a || newZones.isNotEmpty() || newRoads.isNotEmpty() || newSightings.isNotEmpty()) tookOver(out)
+                mine = stamped()
             }
         }
-        // What is now the same on both sides is the new base; what still differs keeps its old base,
-        // so the next run still knows which side changed it.
-        val files = HashMap<String, String>()
-        for (path in base.files.keys + localSha.keys + finalRemote.keys) {
-            val l = localSha[path]
-            val r = finalRemote[path]
-            when {
-                l != null && l == r -> files[path] = l
-                l == null && r == null -> {}
-                else -> base.files[path]?.let { files[path] = it }
+        var sent = false
+        if (push) {
+            val bytes = backup.encodeMeta(out)
+            if (rm == null && rsha == null || rm != null && !SyncMeta.same(out, rm) && blobSha(bytes) != hub.files[metaPath]) {
+                hub.commit(mapOf(metaPath to hub.blob(bytes)), if (rsha == null) "Add places and settings" else "Edit places and settings")
+                hub.publish()
+                if (rsha == null) t.added++ else t.changed++
+                t.metaSent = 1
             }
+            sent = true
         }
-        // The same for places and saved segments.
-        val mineMeta = local[metaPath]?.let { backup.decodeMeta(it) }
-        val theirs = when {
-            finalRemote[metaPath] != remote[metaPath] -> uploadedMeta
-            remote[metaPath] == null -> null
-            remote[metaPath] == localSha[metaPath] -> mineMeta
-            else -> remoteMeta()
+        // What both sides now have is remembered; what still differs keeps its old state, so the next
+        // run still knows which side changed it.
+        val theirs = if (sent) out else rm ?: if (rsha == null) null else mine
+        fun merge(had: Set<String>, a: Set<String>, b: Set<String>?): Set<String> {
+            if (b == null) return had
+            return (had + a + b).filter { k -> (k in a && k in b) || (k in had && (k in a) != (k in b)) }.toSet()
         }
-        fun merge(baseKeys: Set<String>, mine: Set<String>, other: Set<String>?): Set<String> {
-            if (other == null) return baseKeys
-            return (baseKeys + mine + other).filter { k -> (k in mine && k in other) || (k in baseKeys && (k in mine) != (k in other)) }.toSet()
-        }
-        val zones = merge(base.zones, mineMeta?.let { zoneKeys(it).keys } ?: emptySet(), theirs?.let { zoneKeys(it).keys })
-        val roads = merge(base.roads, mineMeta?.let { roadKeys(it).keys } ?: emptySet(), theirs?.let { roadKeys(it).keys })
-        val sightings = merge(base.sightings, mineMeta?.let { sightingKeys(it).keys } ?: emptySet(), theirs?.let { sightingKeys(it).keys })
-        val mineItems = mineMeta?.let(SyncMeta::items).orEmpty()
-        val mineSettings = mineMeta?.settings.orEmpty()
-        val oldSettings = base.settings
+        val old = base.settings
         val settings = when {
-            push -> mineSettings
-            oldSettings == null -> null
-            else -> SyncMeta.remember(mineSettings, theirs?.settings, oldSettings, sent = false).let { kept ->
+            sent -> mine.settings
+            joining -> backup.exportSettings()
+            old == null -> null
+            else -> SyncMeta.remember(mine.settings, theirs?.settings, old, sent = false).let { kept ->
                 val garage = SyncMeta.rememberVehicles(
-                    Garage.decode(mineSettings[SyncMeta.VEHICLES]).orEmpty(), Garage.decode(theirs?.settings?.get(SyncMeta.VEHICLES)), Garage.decode(oldSettings[SyncMeta.VEHICLES]).orEmpty(),
+                    Garage.decode(mine.settings[SyncMeta.VEHICLES]).orEmpty(), Garage.decode(theirs?.settings?.get(SyncMeta.VEHICLES)), Garage.decode(old[SyncMeta.VEHICLES]).orEmpty(),
                 )
                 if (garage.isEmpty()) kept else kept + (SyncMeta.VEHICLES to Garage.encode(garage))
             }
         }
-        writeBase(SyncBase(files, zones, roads, sightings, settings, SyncMeta.remember(mineItems, theirs?.let(SyncMeta::items), base.items, sent = push)))
-        // Trips of another device came in: keep them coming, unless you chose how often.
-        if (first && pulled > 0 && !prefs.contains(PULL)) setPull(PullFrequency.DAILY)
-        if (pull) {
-            val before = _pending.value
-            writePending(pending)
-            if (pending.count > 0 && pending != before) notifier?.syncDeletes(pending.count)
+        base = base.copy(
+            files = base.files + listOfNotNull(hub.files[metaPath]?.let { metaPath to it }),
+            zones = merge(base.zones, zoneKeys(mine).keys, theirs?.let { zoneKeys(it).keys }),
+            roads = merge(base.roads, roadKeys(mine).keys, theirs?.let { roadKeys(it).keys }),
+            sightings = merge(base.sightings, sightingKeys(mine).keys, theirs?.let { sightingKeys(it).keys }),
+            settings = settings,
+            items = SyncMeta.remember(SyncMeta.items(mine), theirs?.let(SyncMeta::items), base.items, sent = sent),
+        )
+        keep(base)
+        return PendingDeletes(zones = goneZones, roads = goneRoads, sightings = goneSightings)
+    }
+
+    /** The newest commits, for the page. Not worth failing for. */
+    private fun history(hub: Hub) {
+        val list = try {
+            hub.api.call("GET", "/repos/${hub.repo}/commits?per_page=$HISTORY_ROWS")!!.jsonArray.map { it.jsonObject["commit"]!!.jsonObject }.map { c ->
+                val text = c["message"]!!.jsonPrimitive.content
+                val device = text.substringAfter(DEVICE, "").lineSequence().first().trim()
+                Commit(text.lineSequence().first(), java.time.Instant.parse(c["committer"]!!.jsonObject["date"]!!.jsonPrimitive.content).toEpochMilli(), device == device(), device)
+            }
+        } catch (_: Exception) {
+            return
         }
-        return Synced(added, changed, removed, trips, left, pulled, pending.count, conflicts)
+        prefs.edit { putString(HISTORY, Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Commit.serializer()), list)) }
+        _status.value = readStatus()
+    }
+
+    /** What waits on GitHub, for the page: only looks, changes nothing. */
+    suspend fun look() = withContext(Dispatchers.IO) {
+        if (!_config.value.on || lock.isLocked) return@withContext
+        try {
+            val hub = open(api() ?: return@withContext, needPrivate = true)
+            val base = readBase()
+            val known = tripsOf(base.files)
+            val deleted = backup.changes().filter { it.deleted }.map { it.uuid }.toSet()
+            val n = tripsOf(hub.files).count { (uuid, sha) -> known[uuid] != sha && base.skipped[uuid] != sha && !(uuid in deleted && known[uuid] == null) }
+            prefs.edit { putInt(TO_PULL, n) }
+            history(hub)
+            _status.value = readStatus()
+        } catch (_: IOException) {
+            // Offline: the page shows what was last seen.
+        }
     }
 
     /** Deletes here what another phone deleted (after the person confirmed it). */
     suspend fun confirmDeletes() = lock.withLock {
         withContext(Dispatchers.IO) {
             val p = _pending.value
-            p.trips.keys.forEach { backup.deleteTripByUuid(it) }
+            p.trips.keys.forEach { backup.deleteTripByUuid(it); backup.forgetChange(it) }
             backup.deleteMeta(p.zones.keys, p.roads.keys, p.sightings.keys)
             // Gone on both sides now: out of the base too.
             val b = readBase()
             val tripsDir = DIR + BackupManager.TRIPS_DIR
             writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys, sightings = b.sightings - p.sightings.keys))
-            writePending(PendingDeletes())
+            writePending(PendingDeletes(out = p.out))
         }
     }
 
@@ -631,9 +957,25 @@ class GithubBackup(
             val tripsDir = DIR + BackupManager.TRIPS_DIR
             // Out of the base, they count as new here and are sent again.
             writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys, sightings = b.sightings - p.sightings.keys))
-            writePending(PendingDeletes())
+            writePending(PendingDeletes(out = p.out))
         }
         schedule()
+    }
+
+    /** Many trips deleted here at once: yes, they leave GitHub too (its history keeps them). */
+    fun deleteThere() {
+        prefs.edit { putBoolean(DELETE_OK, true) }
+        writePending(_pending.value.copy(out = 0))
+        schedule(0)
+    }
+
+    /** No: they stay on GitHub, and come back here with the next pull. */
+    suspend fun bringBack() = lock.withLock {
+        withContext(Dispatchers.IO) {
+            backup.changes().filter { it.deleted }.forEach { backup.crossOff(it) }
+            writePending(_pending.value.copy(out = 0))
+        }
+        scheduleNext(both = true, minutes = 0)
     }
 
     private fun reasonOf(e: GithubError): Reason = when {
@@ -644,17 +986,18 @@ class GithubBackup(
     }
 
     /** Brings back the trips (and places, tags, settings) from the backup; trips already here are skipped. */
-    suspend fun restore(): ImportResult = withContext(Dispatchers.IO) {
-        val repo = _config.value.repo
-        val api = api() ?: throw GithubError(401, "No token")
-        val branch = branchOf(api, repo)
-        val head = api.call("GET", "/repos/$repo/git/ref/heads/$branch")!!.jsonObject["object"]!!.jsonObject["sha"]!!.jsonPrimitive.content
-        val tree = api.call("GET", "/repos/$repo/git/commits/$head")!!.jsonObject["tree"]!!.jsonObject["sha"]!!.jsonPrimitive.content
-        val files = treeOf(api, repo, tree).filterKeys { it.startsWith(DIR) }.mapValues { (_, sha) ->
-            val b = api.call("GET", "/repos/$repo/git/blobs/$sha")!!.jsonObject
-            Base64.decode(b["content"]!!.jsonPrimitive.content.replace("\n", ""), Base64.DEFAULT)
-        }.mapKeys { it.key.removePrefix(DIR) }
-        backup.restoreFiles(files)
+    suspend fun restore(): ImportResult = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val api = api() ?: throw GithubError(401, "No token")
+            val hub = open(api, needPrivate = false)
+            hub.files[DIR + BackupManager.META_FILE]?.let { sha -> readMeta(hub, sha)?.let { backup.restoreMeta(it) } }
+            val here = backup.uuids().toHashSet()
+            var sum = ImportResult()
+            for ((uuid, sha) in tripsOf(hub.files)) {
+                sum += if (uuid in here) ImportResult(duplicates = 1) else readTrip(hub, uuid, sha)?.let { backup.restoreTrip(it) } ?: ImportResult(failed = 1)
+            }
+            sum
+        }
     }
 
     private fun branchOf(api: GithubApi, repo: String, needPrivate: Boolean = false): String {
@@ -675,11 +1018,28 @@ class GithubBackup(
         })!!.jsonObject["commit"]!!.jsonObject["sha"]!!.jsonPrimitive.content
     }
 
-    /** Every file in the tree: path to blob sha. */
-    private fun treeOf(api: GithubApi, repo: String, tree: String): Map<String, String> =
-        api.call("GET", "/repos/$repo/git/trees/$tree?recursive=1")!!.jsonObject["tree"]!!.jsonArray
-            .map { it.jsonObject }.filter { it["type"]?.jsonPrimitive?.content == "blob" }
-            .associate { it["path"]!!.jsonPrimitive.content to it["sha"]!!.jsonPrimitive.content }
+    /** Every file in the tree: path to blob sha. GitHub cuts a very long list short: then folder by folder. */
+    private fun treeOf(api: GithubApi, repo: String, tree: String): Map<String, String> {
+        fun read(sha: String, all: Boolean) = api.call("GET", "/repos/$repo/git/trees/$sha" + if (all) "?recursive=1" else "")!!.jsonObject
+        fun cut(o: JsonObject) = o["truncated"]?.jsonPrimitive?.booleanOrNull == true
+        val out = LinkedHashMap<String, String>()
+        fun take(o: JsonObject, at: String): List<Pair<String, String>> = o["tree"]!!.jsonArray.map { it.jsonObject }.mapNotNull {
+            val path = at + it["path"]!!.jsonPrimitive.content
+            val sha = it["sha"]!!.jsonPrimitive.content
+            when (it["type"]?.jsonPrimitive?.content) { "blob" -> { out[path] = sha; null } "tree" -> path to sha; else -> null }
+        }
+        val whole = read(tree, true)
+        if (!cut(whole)) { take(whole, ""); return out }
+        val folders = ArrayDeque(listOf("" to tree))
+        while (folders.isNotEmpty()) {
+            val (path, sha) = folders.removeFirst()
+            val part = read(sha, false)
+            // Never taken for a list of what is missing.
+            if (cut(part)) throw UnsafeError(Reason.LIST)
+            folders += take(part, if (path.isEmpty()) "" else "$path/").filter { (p, _) -> DIR.startsWith("$p/") || p.startsWith(DIR) }
+        }
+        return out
+    }
 
     private fun record(ok: Boolean, message: String, trips: Int, keepTime: Boolean = false) {
         val at = if (keepTime) prefs.getLong(AT, 0) else System.currentTimeMillis()
@@ -728,25 +1088,35 @@ class GithubBackup(
      * The next part of a big backup, in an hour (GitHub's hourly limit). Queued after the one
      * running now, so a run may call it for the part after its own.
      */
-    fun scheduleNext() = runCatching {
+    fun scheduleNext(both: Boolean = false, minutes: Long = NEXT_PART_MIN) = runCatching {
         val c = _config.value
         if (!c.on) return@runCatching
         val request = OneTimeWorkRequestBuilder<GithubBackupWorker>().setConstraints(network(c))
-            .setInitialDelay(NEXT_PART_MIN, TimeUnit.MINUTES)
+            .setInitialDelay(minutes, TimeUnit.MINUTES)
+            .setInputData(androidx.work.workDataOf(MODE to if (both) MODE_BOTH else ""))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES).build()
         WorkManager.getInstance(context).enqueueUniqueWork(NEXT, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
-    /** Backs up a minute from now (on Wi-Fi only, if so chosen); repeated calls make one backup. */
+    @Volatile private var dueAt = 0L
+
+    /**
+     * Backs up a minute from now (on Wi-Fi only, if so chosen); repeated calls make one backup, and
+     * never push it further away. A run that is going on finishes first.
+     */
     fun schedule(delayMinutes: Long = 1) = runCatching {
         val c = _config.value
         if (!c.on) return@runCatching
+        val now = System.currentTimeMillis()
+        val running = lock.isLocked
+        if (delayMinutes > 0 && !running && dueAt in now..now + delayMinutes * 60_000) return@runCatching
+        dueAt = now + delayMinutes * 60_000
         val request = OneTimeWorkRequestBuilder<GithubBackupWorker>()
             .setConstraints(network(c))
             .setInitialDelay(delayMinutes, TimeUnit.MINUTES)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, request)
     }
 
     /**
@@ -759,8 +1129,8 @@ class GithubBackup(
         roadSegments: Flow<List<Any>> = kotlinx.coroutines.flow.emptyFlow(),
         others: List<Flow<Any?>> = emptyList(),
     ) {
-        scope.launch { roadSegments.distinctUntilChanged().drop(1).collect { onChange() } }
-        for (flow in others) scope.launch { flow.distinctUntilChanged().drop(1).collect { onChange() } }
+        scope.launch { roadSegments.distinctUntilChanged().drop(1).collect { changedMeta() } }
+        for (flow in others) scope.launch { flow.distinctUntilChanged().drop(1).collect { changedMeta() } }
         scope.launch {
             trips.map { list ->
                 list.map {
@@ -771,6 +1141,12 @@ class GithubBackup(
         }
     }
 
+    private suspend fun changedMeta() {
+        // When it was changed is noted at once: also while offline, and with only a weekly backup.
+        if (_config.value.on) runCatching { withContext(Dispatchers.IO) { stamped() } }
+        onChange()
+    }
+
     companion object {
         const val WORK = "github-backup"
         const val PERIODIC = "github-backup-periodic"
@@ -779,11 +1155,19 @@ class GithubBackup(
         /** The worker's input: what to do. */
         const val MODE = "mode"
         const val MODE_PULL = "pull"
+        const val MODE_BOTH = "both"
         const val NEXT_PART_MIN = 60L
         /** Files per commit, files per run, and the pause between files of a big backup. */
         const val CHUNK = 40
         const val MAX_PER_RUN = 200
         const val PACE_MS = 800L
+        /** Trips brought in one run, and how often to try when another device sends at the same time. */
+        const val MAX_PULL = 1000
+        const val TRIES = 4
+        /** So many trips deleted at once are asked about before they leave GitHub. */
+        const val MANY = 10
+        /** The backup made before the first sync of the version that joins edits. */
+        const val SAFETY = "hejje-before-sync-1.45.hejje"
         /** Everything Hejje writes sits in this folder of the repository. */
         const val DIR = "hejje/"
         private const val REPO = "repo"
@@ -796,6 +1180,18 @@ class GithubBackup(
         private const val FREQ = "freq"
         private const val PULL = "pull"
         private const val PENDING = "pending"
+        private const val PUSHED = "pushed"
+        private const val PULLED = "pulled"
+        private const val TO_PULL = "toPull"
+        private const val DAMAGED = "damaged"
+        private const val KEPT = "kept"
+        private const val HISTORY = "history"
+        private const val DELETE_OK = "deleteOk"
+        private const val SAFE = "safe"
+        private const val EXT = ".json.gz"
+        /** The last line of a commit's message. */
+        private const val DEVICE = "Device: "
+        private const val HISTORY_ROWS = 3
         private val README = """
             # Hejje backup
 
@@ -827,9 +1223,11 @@ class GithubBackupWorker(context: Context, params: WorkerParameters) : Coroutine
         if (!github.config.value.on) return Result.success()
         val notifier = (applicationContext as HejjeApp).container.notifier
         return try {
-            val done = if (inputData.getString(GithubBackup.MODE) == GithubBackup.MODE_PULL) github.pull() else github.sync()
+            val mode = inputData.getString(GithubBackup.MODE)
+            val done = if (mode == GithubBackup.MODE_PULL) github.pull() else if (mode == GithubBackup.MODE_BOTH) github.syncBoth() else github.sync()
             // The rest of a big first backup, after GitHub's hourly limit has room again.
-            if (done.left > 0) github.scheduleNext()
+            if (done.left > 0) github.scheduleNext(both = done.leftToPull > 0)
+            if (done.kept > 0) notifier.syncMerged(done.kept)
             notifier.cancel(com.canis.hejje.notify.Notifier.ID_BACKUP)
             Result.success()
         } catch (e: PublicRepoError) {
@@ -838,7 +1236,7 @@ class GithubBackupWorker(context: Context, params: WorkerParameters) : Coroutine
         } catch (e: GithubError) {
             when {
                 // Not a fault: carry on in an hour.
-                e.rateLimited -> { github.scheduleNext(); Result.success() }
+                e.rateLimited -> { github.scheduleNext(both = inputData.getString(GithubBackup.MODE).orEmpty().isNotEmpty()); Result.success() }
                 e.code == 401 || e.code == 403 || e.code == 404 -> {
                     notifier.backupFailed(if (e.code == 401) GithubBackup.Reason.BAD_TOKEN else GithubBackup.Reason.NOT_FOUND)
                     Result.failure()

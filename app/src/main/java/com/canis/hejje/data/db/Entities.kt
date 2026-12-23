@@ -57,6 +57,8 @@ data class TripEntity(
     val vehicleId: Long? = null,
     /** Someone else drove: kept for the map and places, left out of driving stats. */
     @ColumnInfo(defaultValue = "0") val passenger: Boolean = false,
+    /** When you last edited it (0: not since 1.45.0). Road matching and place names are no edits. */
+    @ColumnInfo(defaultValue = "0") val editedAt: Long = 0,
 ) {
     val totalMs: Long get() = endTime - startTime
     val avgMovingSpeed: Float get() = if (movingMs > 0) (distanceM / (movingMs / 1000.0)).toFloat() else 0f
@@ -76,6 +78,29 @@ class SegmentEntity(
     /** Gzipped JSON of the route, profile and events. */
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val data: ByteArray,
 )
+
+/** A piece of what was recorded, as it came ([com.canis.hejje.domain.TripRaw], gzipped JSON). For the backups. */
+@Entity(
+    tableName = "trip_raw",
+    foreignKeys = [ForeignKey(entity = TripEntity::class, parentColumns = ["id"], childColumns = ["tripId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("tripId")],
+)
+class TripRawEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tripId: Long,
+    val startTime: Long,
+    @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val data: ByteArray,
+)
+
+/**
+ * A trip changed or deleted here and not yet confirmed by GitHub. Written by the database itself (see
+ * [HejjeDb]), so no edit can be forgotten. A further change gives a new [id]: only the change that was
+ * sent is crossed off. [old]: only to be looked at once (from before the list), perhaps nothing changed.
+ */
+@Entity(tableName = "changes", indices = [Index(value = ["uuid"], unique = true)])
+data class ChangeEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val uuid: String, val deleted: Boolean, val old: Boolean = false)
+
+data class TripTime(val uuid: String, val startTime: Long, val endTime: Long)
 
 data class SegmentKey(val id: Long, val tripId: Long)
 

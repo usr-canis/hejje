@@ -76,6 +76,14 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - It keeps its own time (`TigerView`): touching the map never changes its steps, and it stops when nobody looks.
 - The body and the shaders are made from one model; `TigerTest` holds the movement to it. How, and what was learnt: `docs/tiger/README.md`.
 
+## GitHub backup
+- The device is the real copy; GitHub is where devices meet. Everything works offline. Rules and tests: `GithubBackup`, `TripJoin`, `SyncDevicesTest`.
+- Nothing may be lost: between saving space and keeping data, keep the data. No force push, no cleared history, older backups always open.
+- A deletion is never carried over to another device without asking, nor many at once to GitHub. If anything looks wrong, stop and change nothing.
+- The database lists what changed (`changes`, by triggers); it is crossed off only once GitHub has it.
+- Same part edited on two devices: the newest stays, the older one goes into GitHub's history first, and the person is told.
+- Git's words (push, pull, commit) only on the GitHub backup page and its notifications. Plain words elsewhere, and for deleting.
+
 ## Removed features
 - Each gets a headstone in the graveyard at the bottom of About (`Grave`), newest first, with a marigold and a lit diya. Not the engine: he was reincarnated.
 

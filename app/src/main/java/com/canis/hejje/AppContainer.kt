@@ -124,6 +124,7 @@ class AppContainer(val app: Application) {
             landTiles.clear()
             roadTiles.clear()
             weatherDir.deleteRecursively()
+            github.deleteCopy()
             File(app.cacheDir, "shared").deleteRecursively()
             runCatching { http.cache?.evictAll() }
             app.getSharedPreferences("search", android.content.Context.MODE_PRIVATE).edit { clear() }

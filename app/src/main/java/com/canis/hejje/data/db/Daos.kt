@@ -51,6 +51,14 @@ interface TripDao {
     @Update
     suspend fun update(trip: TripEntity)
 
+    /** Every trip's uuid, newest drive first. */
+    @Query("SELECT uuid FROM trips ORDER BY startTime DESC, id DESC")
+    suspend fun uuids(): List<String>
+
+    /** Trips that share time with one from [start] to [end]. */
+    @Query("SELECT uuid, startTime, endTime FROM trips WHERE startTime < :end AND endTime > :start")
+    suspend fun during(start: Long, end: Long): List<TripTime>
+
     @Query("SELECT * FROM trips WHERE uuid = :uuid LIMIT 1")
     suspend fun byUuid(uuid: String): TripEntity?
 
@@ -108,6 +116,51 @@ interface TripDao {
 
     @Query("SELECT t.name FROM tags t JOIN trip_tags x ON x.tagId = t.id WHERE x.tripId = :tripId")
     suspend fun tagNames(tripId: Long): List<String>
+}
+
+@Dao
+interface TripRawDao {
+    @Query("SELECT * FROM trip_raw WHERE tripId = :tripId ORDER BY startTime")
+    suspend fun of(tripId: Long): List<TripRawEntity>
+
+    @Insert
+    suspend fun insert(rows: List<TripRawEntity>)
+
+    @Query("DELETE FROM trip_raw WHERE tripId = :tripId")
+    suspend fun delete(tripId: Long)
+}
+
+@Dao
+interface ChangeDao {
+    @Query("SELECT * FROM changes")
+    suspend fun all(): List<ChangeEntity>
+
+    @Query("SELECT * FROM changes WHERE uuid = :uuid")
+    suspend fun of(uuid: String): ChangeEntity?
+
+    /** Trips changed or deleted here that GitHub does not have yet. */
+    @Query("SELECT COUNT(*) FROM changes WHERE old = 0")
+    fun count(): Flow<Int>
+
+    /** Crosses one off, unless the trip changed again meanwhile. */
+    @Query("DELETE FROM changes WHERE uuid = :uuid AND id = :id")
+    suspend fun done(uuid: String, id: Long)
+
+    @Query("DELETE FROM changes WHERE uuid = :uuid")
+    suspend fun forget(uuid: String)
+
+    @Query("DELETE FROM changes WHERE deleted = 1")
+    suspend fun forgetDeletes()
+
+    /** Every trip counts as changed (a new repository). */
+    @Query("INSERT OR IGNORE INTO changes(uuid, deleted, old) SELECT uuid, 0, 0 FROM trips")
+    suspend fun addAll()
+
+    @Query("INSERT OR REPLACE INTO changes(uuid, deleted, old) VALUES(:uuid, 0, 0)")
+    suspend fun add(uuid: String)
+
+    @Query("INSERT OR IGNORE INTO changes(uuid, deleted, old) VALUES(:uuid, 1, 0)")
+    suspend fun addDeleted(uuid: String)
 }
 
 @Dao

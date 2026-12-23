@@ -80,11 +80,13 @@ The app uses the internet for these things only:
    add yourself are kept on your phone and in your backups, and are never in anything you share.
 7. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
    token. After each trip (or daily, weekly or monthly, as you choose), the app sends your trips
-   (routes, times, notes, tags, vehicle), places, vehicles and settings to that repository on [GitHub](https://github.com), which you own and should keep
-   private. If you also turn on bringing changes from GitHub, the app downloads from that same
+   (routes, times, notes, tags, vehicle, and every GPS and OBD reading recorded from version 1.45.0 on), places, vehicles and settings to that repository on [GitHub](https://github.com), which you own and should keep
+   private. Each backup's message there names your device's model, so you can tell your devices apart.
+   If you also turn on bringing changes from GitHub, the app downloads from that same
    repository the trips, places, saved segments and vehicles another device of yours added or changed there
    (also once when you first connect a repository that already has trips);
-   anything deleted there is only deleted on this phone after you confirm it. The token is stored
+   anything deleted there is only deleted on this phone after you confirm it. Before the first sync with
+   version 1.45.0 or later, a full backup file is made on the phone, in Hejje's own folder; "Delete all data" removes it. The token is stored
    encrypted on your phone and is sent only to GitHub. Turning it off forgets the token; what is
    already in the repository stays there until you delete it on GitHub.
 
@@ -121,7 +123,7 @@ files go only where you send them. Automatic backups are written to a folder you
 
 - **Settings → Delete all data** removes all trips, tags, places, saved segments and sightings from
   the phone, and what was downloaded for them. Your vehicles and settings stay. With the GitHub backup on,
-  the next backup removes them from your repository too (its history keeps them).
+  they stay in your repository until you confirm on the GitHub backup page that they should go there too (its history keeps them).
 - Uninstalling the app removes everything it stored.
 
 ## Children

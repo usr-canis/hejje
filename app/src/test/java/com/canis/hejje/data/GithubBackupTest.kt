@@ -38,91 +38,6 @@ import org.robolectric.annotation.Config
 class GithubBackupTest {
     private val app: HejjeApp get() = ApplicationProvider.getApplicationContext()
 
-    /** Just enough of GitHub's REST API: a repository, its default branch, blobs, trees and commits. */
-    private class FakeGithub(var private: Boolean = true) : Interceptor {
-        /** Answers new files the way GitHub does when its rate limit is reached. */
-        var limited = false
-        val blobs = HashMap<String, ByteArray>()
-        val trees = HashMap<String, Map<String, String>>()
-        val commits = HashMap<String, Pair<String, String>>()   // sha → (tree, message)
-        var head: String? = null
-        var calls = 0
-        private var n = 0
-        private fun id() = "%040x".format(++n)
-
-        override fun intercept(chain: Interceptor.Chain): Response {
-            calls++
-            val req = chain.request()
-            val path = req.url.encodedPath.removePrefix("/repos/me/backup")
-            val body = req.body?.let { b -> Buffer().also { b.writeTo(it) }.readUtf8() }?.let { Json.parseToJsonElement(it).jsonObject }
-            fun ok(json: Any, code: Int = 200) = Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("")
-                .body(json.toString().toResponseBody("application/json".toMediaType())).build()
-            fun error(code: Int) = ok(buildJsonObject { put("message", "nope") }, code)
-            return when {
-                req.method == "GET" && path == "" -> ok(buildJsonObject {
-                    put("private", private); put("default_branch", "main"); put("permissions", buildJsonObject { put("push", true) })
-                })
-                req.method == "GET" && path == "/git/ref/heads/main" -> head?.let { h -> ok(buildJsonObject { put("object", buildJsonObject { put("sha", h) }) }) } ?: error(409)
-                req.method == "PUT" && path == "/contents/README.md" -> {
-                    val content = Base64.decode(body!!["content"]!!.jsonPrimitive.content, Base64.DEFAULT)
-                    val sha = GithubBackup.blobSha(content).also { blobs[it] = content }
-                    val tree = id().also { trees[it] = mapOf("README.md" to sha) }
-                    head = id().also { commits[it] = tree to "init" }
-                    ok(buildJsonObject { put("commit", buildJsonObject { put("sha", head) }) }, 201)
-                }
-                req.method == "GET" && path.startsWith("/git/commits/") -> ok(buildJsonObject {
-                    put("tree", buildJsonObject { put("sha", commits.getValue(path.removePrefix("/git/commits/")).first) })
-                })
-                req.method == "GET" && path.startsWith("/git/trees/") -> ok(buildJsonObject {
-                    put("tree", JsonArray(trees.getValue(path.removePrefix("/git/trees/")).map { (p, s) -> buildJsonObject { put("path", p); put("type", "blob"); put("sha", s) } }))
-                })
-                req.method == "POST" && path == "/git/blobs" && limited -> Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(403).message("")
-                    .header("x-ratelimit-remaining", "0")
-                    .body(buildJsonObject { put("message", "API rate limit exceeded") }.toString().toResponseBody("application/json".toMediaType())).build()
-                req.method == "POST" && path == "/git/blobs" -> {
-                    val bytes = Base64.decode(body!!["content"]!!.jsonPrimitive.content, Base64.DEFAULT)
-                    ok(buildJsonObject { put("sha", GithubBackup.blobSha(bytes).also { blobs[it] = bytes }) }, 201)
-                }
-                req.method == "GET" && path.startsWith("/git/blobs/") -> ok(buildJsonObject {
-                    put("content", Base64.encodeToString(blobs.getValue(path.removePrefix("/git/blobs/")), Base64.DEFAULT)); put("encoding", "base64")
-                })
-                req.method == "POST" && path == "/git/trees" -> {
-                    val files = trees.getValue(body!!["base_tree"]!!.jsonPrimitive.content).toMutableMap()
-                    for (item in body["tree"]!!.jsonArray.map { it.jsonObject }) {
-                        val p = item["path"]!!.jsonPrimitive.content
-                        if (item["sha"] is JsonNull) files.remove(p) else files[p] = item["sha"]!!.jsonPrimitive.content.also { check(it in blobs) }
-                    }
-                    ok(buildJsonObject { put("sha", id().also { trees[it] = files }) }, 201)
-                }
-                req.method == "POST" && path == "/git/commits" -> {
-                    check(body!!["parents"]!!.jsonArray.single().jsonPrimitive.content == head) { "commit not on top of the branch" }
-                    ok(buildJsonObject { put("sha", id().also { commits[it] = body["tree"]!!.jsonPrimitive.content to body["message"]!!.jsonPrimitive.content }) }, 201)
-                }
-                req.method == "PATCH" && path == "/git/refs/heads/main" -> { head = body!!["sha"]!!.jsonPrimitive.content; ok(buildJsonObject { put("ref", "refs/heads/main") }) }
-                else -> error(404)
-            }
-        }
-
-        fun files(): Map<String, String> = trees.getValue(commits.getValue(head!!).first)
-
-        /** Another phone's commit: files added or replaced, or removed (null). */
-        fun change(changes: Map<String, ByteArray?>) {
-            val files = files().toMutableMap()
-            for ((p, bytes) in changes) {
-                if (bytes == null) files.remove(p) else files[p] = GithubBackup.blobSha(bytes).also { blobs[it] = bytes }
-            }
-            val tree = id().also { trees[it] = files }
-            head = id().also { commits[it] = tree to "other phone" }
-        }
-
-        fun bytes(path: String): ByteArray = blobs.getValue(files().getValue(path))
-    }
-
-    private object PlainVault : TokenVault {
-        override fun seal(plain: String) = "x$plain"
-        override fun open(sealed: String) = sealed.removePrefix("x")
-    }
-
     private fun github(fake: FakeGithub, chunk: Int = GithubBackup.CHUNK, maxPerRun: Int = GithubBackup.MAX_PER_RUN) =
         GithubBackup(app, OkHttpClient.Builder().addInterceptor(fake).build(), app.container.backup, PlainVault, "https://api.github.test", chunk, maxPerRun, 0)
 
@@ -218,7 +133,7 @@ class GithubBackupTest {
         val first = gh.sync()
         assertEquals(3, first.added); assertEquals(2, first.trips)
         assertTrue(fake.files().keys.containsAll(listOf("README.md", "hejje/meta.json.gz", "hejje/trips/a.json.gz", "hejje/trips/b.json.gz")))
-        assertTrue(fake.commits.getValue(fake.head!!).second.startsWith("Hejje backup: 2 trips"))
+        assertTrue(fake.commits.getValue(fake.head!!).second.startsWith("Add 2 trips\n"))
 
         // Nothing changed: nothing is sent, no commit.
         val head = fake.head
@@ -257,8 +172,9 @@ class GithubBackupTest {
     /** A trip file as another phone would write it: made here, then taken away again. */
     private suspend fun tripFromElsewhere(uuid: String, hoursAgo: Long): ByteArray {
         trip(uuid, hoursAgo)
-        val bytes = backup.files().getValue("trips/$uuid.json.gz")
+        val bytes = backup.encodeTrip(backup.trip(uuid)!!)
         app.container.trips.delete(local(uuid)!!.id)
+        app.container.db.changes().forget(uuid) // never was here
         return bytes
     }
 
@@ -353,7 +269,7 @@ class GithubBackupTest {
 
         // This phone joins with nothing in sync yet: it has a (another note) and c.
         app.getSharedPreferences("github-backup", android.content.Context.MODE_PRIVATE).edit().clear().commit()
-        java.io.File(app.filesDir, "github-sync-base.json").delete()
+        listOf("github-sync-base.json", "github-edits.json").forEach { java.io.File(app.filesDir, it).delete() }
         app.container.trips.setNote(local("a")!!.id, "this phone")
         trip("c", 1)
         val gh = github(fake)
@@ -429,7 +345,7 @@ class GithubBackupTest {
         app.container.db.zones().deleteAll()
         app.container.settings.reset()
         app.getSharedPreferences("github-backup", android.content.Context.MODE_PRIVATE).edit().clear().commit()
-        java.io.File(app.filesDir, "github-sync-base.json").delete()
+        listOf("github-sync-base.json", "github-edits.json").forEach { java.io.File(app.filesDir, it).delete() }
     }
 
     private fun meta(fake: FakeGithub) = backup.decodeMeta(fake.bytes("hejje/meta.json.gz"))

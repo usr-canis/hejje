@@ -30,6 +30,12 @@ object Codec {
 
     fun toEntity(tripId: Long, s: Segment): SegmentEntity = SegmentEntity(0, tripId, s.start, s.end, encode(s.data))
 
+    fun toRaw(e: com.canis.hejje.data.db.TripRawEntity): com.canis.hejje.domain.TripRaw =
+        HejjeJson.decodeFromString(com.canis.hejje.domain.TripRaw.serializer(), gunzip(e.data))
+
+    fun toEntity(tripId: Long, r: com.canis.hejje.domain.TripRaw) =
+        com.canis.hejje.data.db.TripRawEntity(0, tripId, r.start, gzip(HejjeJson.encodeToString(com.canis.hejje.domain.TripRaw.serializer(), r)))
+
     /** Up to [maxPoints] route points scaled into a 0..255 square (north up), keeping proportions. */
     fun thumbnail(segments: List<Segment>, maxPoints: Int = 48): ByteArray {
         val lat = ArrayList<Double>()

@@ -357,7 +357,7 @@
     <string name="settings_github_ready">%1$s · not backed up yet</string>
     <string name="settings_github_failed">%1$s · last backup failed</string>
     <string name="github_title">GitHub backup</string>
-    <string name="github_intro">Hejje copies what changed to a private GitHub repository of yours: one small file per trip, plus your vehicles, places, tags and settings. A trip you delete here is removed from the backup too; GitHub keeps every earlier version in the repository\'s history.</string>
+    <string name="github_intro">Hejje copies what changed to a private GitHub repository of yours: one small file per trip, plus your vehicles, places, tags and settings. Connect your other phone or tablet to the same repository and your trips are there too. A trip you delete here is removed from the backup too; GitHub keeps every earlier version in the repository\'s history.</string>
     <string name="github_steps">1. On github.com, create a new private repository (for example hejje-backup).\n2. Settings → Developer settings → Fine-grained tokens → Generate new token. Repository access: only that repository. Permissions: Contents, Read and write.\n3. Enter the repository and paste the token below. The token is stored encrypted on this phone and never shown again.\n\nThe backup holds where and when you drove, including places like home and work. Keep the repository private.</string>
     <string name="github_where">Repository</string>
     <string name="github_repo">Repository (you/name)</string>
@@ -366,8 +366,6 @@
     <string name="github_wifi_only">Only on Wi-Fi</string>
     <string name="github_save">Save and test</string>
     <string name="github_connected">Connected to %1$s. The first sync starts in a moment. Trips already there come to this device too.</string>
-    <string name="github_up_to_date">Already up to date.</string>
-    <string name="github_backed_up">Backed up.</string>
     <string name="github_restored">Trips restored: %1$d · already on this phone: %2$d</string>
     <string name="github_bad_token">GitHub refused the token. Check it hasn\'t expired and paste it again.</string>
     <string name="github_not_found">The repository wasn\'t found, or the token has no access to it.</string>
@@ -376,34 +374,100 @@
     <string name="github_bad_repo">Enter the repository as you/name.</string>
     <string name="github_network">Couldn\'t reach GitHub. It will try again when there\'s a connection.</string>
     <string name="github_no_vault">This phone couldn\'t store the token safely.</string>
-    <string name="github_backup">Backup</string>
-    <string name="github_never">Not backed up yet.</string>
-    <string name="github_last">Last backup %1$s · trips: %2$d</string>
-    <string name="github_last_failed">Last backup failed: %1$s</string>
-    <string name="github_rate_limit">GitHub asked to slow down. The backup carries on in about an hour.</string>
-    <plurals name="github_partial">
-        <item quantity="one">%1$d file left, sent in about an hour (GitHub limits big uploads)</item>
-        <item quantity="other">%1$d files left, sent in about an hour (GitHub limits big uploads)</item>
-    </plurals>
+    <string name="github_backup">Sync</string>
     <string name="backup_how_often">How often</string>
     <string name="backup_after_trip">After each trip</string>
     <string name="backup_daily">Daily</string>
     <string name="backup_weekly">Weekly</string>
     <string name="backup_manual">Off (only when I tap)</string>
     <string name="backup_monthly">Monthly</string>
-    <string name="github_push">Send to GitHub</string>
-    <string name="github_pull">Bring changes from GitHub</string>
-    <string name="github_pull_note">For trips, places and vehicles added or edited on another phone or tablet connected to the same repository. Deletions from there wait for you to confirm them here.</string>
-    <string name="github_sync_now">Sync now</string>
-    <string name="github_synced">Synced.</string>
+    <string name="github_up_to_date">Up to date</string>
+    <string name="github_never">Not synced yet</string>
+    <string name="github_syncing">Syncing…</string>
+    <string name="github_waiting">Waiting for your answer</string>
+    <plurals name="github_to_push">
+        <item quantity="one">%d trip to push</item>
+        <item quantity="other">%d trips to push</item>
+    </plurals>
+    <plurals name="github_to_pull">
+        <item quantity="one">%d trip to pull</item>
+        <item quantity="other">%d trips to pull</item>
+    </plurals>
+    <string name="github_last_push">Last push %1$s</string>
+    <string name="github_last_pull">Last pull %1$s</string>
+    <string name="github_part">%1$d of %2$d trips pushed</string>
+    <plurals name="github_part_left">
+        <item quantity="one">Goes on by itself · about %d hour left</item>
+        <item quantity="other">Goes on by itself · about %d hours left</item>
+    </plurals>
+    <string name="github_push_failed">Push failed: %1$s</string>
+    <string name="github_pull_failed">Pull failed: %1$s</string>
+    <string name="github_sync_failed">Sync failed: %1$s</string>
+    <string name="github_fail_token">token expired</string>
+    <string name="github_fail_repo">repository not found</string>
+    <string name="github_fail_public">repository is public</string>
+    <string name="github_fail_network">no connection</string>
+    <string name="github_fail_limit">GitHub\'s limit reached</string>
+    <string name="github_fail_copy">no safety copy</string>
+    <string name="github_fail_list">file list incomplete</string>
+    <string name="github_fail_newer">update Hejje here</string>
+    <string name="github_help_token">Tap the repository above and paste a new token.</string>
+    <string name="github_help_repo">The token may have no access to it. Check the repository above.</string>
+    <string name="github_help_public">Make it private on GitHub: the backup holds where you drove.</string>
+    <string name="github_help_network">Tries again by itself.</string>
+    <string name="github_help_limit">Goes on by itself in about an hour.</string>
+    <string name="github_help_copy">Hejje makes a backup file on this phone before the first sync, and it didn\'t work. Free some space and sync again. Nothing was changed.</string>
+    <string name="github_help_list">GitHub didn\'t send the whole list, so nothing was changed. Tries again by itself.</string>
+    <string name="github_help_newer">Another device uses a newer Hejje. Nothing was changed.</string>
+    <plurals name="github_safe_here">
+        <item quantity="one">%d trip is waiting, safe on this phone.</item>
+        <item quantity="other">%d trips are waiting, safe on this phone.</item>
+    </plurals>
+    <plurals name="github_pushed">
+        <item quantity="one">Pushed %d trip.</item>
+        <item quantity="other">Pushed %d trips.</item>
+    </plurals>
     <plurals name="github_pulled">
-        <item quantity="one">%d trip brought from GitHub.</item>
-        <item quantity="other">%d trips brought from GitHub.</item>
+        <item quantity="one">Pulled %d trip.</item>
+        <item quantity="other">Pulled %d trips.</item>
     </plurals>
-    <plurals name="github_conflicts">
-        <item quantity="one">%d trip was edited on both phones; this phone\'s version was kept.</item>
-        <item quantity="other">%d trips were edited on both phones; this phone\'s version was kept.</item>
+    <string name="github_merged">Merged changes from your other device</string>
+    <string name="github_kept_mine">%1$s was edited on both: this device\'s newer version was kept, and the other one is in GitHub\'s history.</string>
+    <string name="github_kept_theirs">%1$s was edited on both: the other device\'s newer version was kept, and this one is in GitHub\'s history.</string>
+    <string name="github_kept_trip">%1$s (%2$s)</string>
+    <string name="github_part_drive">the drive</string>
+    <string name="github_part_note">note</string>
+    <string name="github_part_vehicle">vehicle</string>
+    <string name="github_a_trip">A trip</string>
+    <string name="github_got_it">Got it</string>
+    <plurals name="github_damaged">
+        <item quantity="one">%d damaged file on GitHub was skipped. Your trips here are not touched by it.</item>
+        <item quantity="other">%d damaged files on GitHub were skipped. Your trips here are not touched by them.</item>
     </plurals>
+    <string name="github_push_what">Send this device\'s changes to GitHub.</string>
+    <string name="github_pull_what">Bring changes from GitHub to this device.</string>
+    <string name="github_sync_what">Sync now pulls first, then pushes.</string>
+    <string name="github_auto">Automatic</string>
+    <string name="github_history">History</string>
+    <string name="github_history_here">%1$s · this device</string>
+    <string name="github_history_all">See all on GitHub</string>
+    <string name="github_row">Connected</string>
+    <string name="github_row_wifi">Connected · only on Wi-Fi</string>
+    <string name="github_row_token">Token expired · tap to paste a new one</string>
+    <string name="github_out_title">Many trips deleted here</string>
+    <plurals name="github_out_text">
+        <item quantity="one">%d trip was deleted on this device. Delete it from GitHub too? Its history keeps it.</item>
+        <item quantity="other">%d trips were deleted on this device. Delete them from GitHub too? Its history keeps them.</item>
+    </plurals>
+    <string name="github_out_delete">Delete there too</string>
+    <string name="github_out_back">Bring them back</string>
+    <plurals name="notif_sync_kept">
+        <item quantity="one">%d thing was edited on both. See which one was kept in Settings › Backup › GitHub backup.</item>
+        <item quantity="other">%d things were edited on both. See which ones were kept in Settings › Backup › GitHub backup.</item>
+    </plurals>
+    <string name="github_push">Push</string>
+    <string name="github_pull">Pull</string>
+    <string name="github_sync_now">Sync now</string>
     <string name="github_pending_title">Deleted on another device</string>
     <plurals name="github_pending_text">
         <item quantity="one">%d item was deleted on another device. Delete it here too?</item>
@@ -420,7 +484,6 @@
     <string name="settings_backup_now">Back up now</string>
     <string name="settings_backup_done">Backed up to the folder.</string>
     <string name="settings_backup_failed">Couldn\'t write to the folder. Choose it again.</string>
-    <string name="github_now">Back up now</string>
     <string name="github_restore">Restore</string>
     <string name="github_off">Turn off and forget the token</string>
 
@@ -550,7 +613,7 @@
     <string name="settings_delete_all">Delete all data</string>
     <string name="settings_delete_all_summary">Trips, tags, places, saved segments, sightings and what was downloaded for them</string>
     <string name="settings_delete_all_confirm">This removes every trip, place, saved segment and sighting from this phone and cannot be undone. Your vehicles and settings stay. Export a backup first if you might want them again.</string>
-    <string name="settings_delete_all_github">GitHub backup is on: the next backup removes them from your repository too. Its history on GitHub keeps them. To leave the repository as it is, turn the GitHub backup off first.</string>
+    <string name="settings_delete_all_github">GitHub backup is on: your trips stay in your repository until you say there, on the GitHub backup page, that they should go too. Its history on GitHub always keeps them.</string>
     <string name="settings_delete_busy">A drive is being recorded or saved. Nothing was deleted.</string>
     <string name="settings_all_deleted">All data deleted</string>
     <string name="settings_about">About</string>
@@ -720,7 +783,6 @@
     <string name="channel_backup">Backup problems</string>
     <string name="notif_folder_title">Folder backup failed</string>
     <string name="notif_folder_text">Hejje couldn\'t write to your backup folder. Choose it again in Settings › Backup.</string>
-    <string name="notif_backup_title">GitHub backup stopped</string>
     <string name="notif_backup_token">The access token was refused, perhaps it expired. Paste a new one in Settings › Backup › GitHub backup.</string>
     <string name="notif_backup_repo">The backup repository can no longer be reached. Check it in Settings › Backup › GitHub backup.</string>
     <string name="notif_backup_public">The backup repository is public now, so nothing more is sent to it. Make it private again in GitHub.</string>

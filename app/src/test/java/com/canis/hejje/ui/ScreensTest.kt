@@ -578,7 +578,11 @@ class ScreensTest {
         shot("health-activity")
     }
 
-    @Test fun githubBackup_sendAndBring_andDeletionsToConfirm() {
+    @Test @Config(qualifiers = "+night") fun githubBackup_dark() = githubPage("-dark")
+
+    @Test fun githubBackup_sendAndBring_andDeletionsToConfirm() = githubPage("")
+
+    private fun githubPage(look: String) {
         // Set as if connected (the phone's key store is not there in tests), with two trips deleted on another phone.
         app.getSharedPreferences("github-backup", android.content.Context.MODE_PRIVATE).edit()
             .putString("repo", "me/hejje-backup").putString("token", "sealed").putInt("pull", com.canis.hejje.data.PullFrequency.DAILY.ordinal)
@@ -593,14 +597,37 @@ class ScreensTest {
         rule.onNodeWithText("GitHub backup").performClick()
         rule.onNodeWithText("Deleted on another device").performScrollTo()
         await("2 items were deleted on another device")
-        shot("github-pending")
-        rule.onNodeWithText("Bring changes from GitHub").performScrollTo()
+        shot("github-pending$look")
+        rule.onNodeWithText("Bring changes from GitHub to this device.").performScrollTo()
         rule.onNodeWithText("Daily").assertExists()
-        rule.onNodeWithText("Sync now").performScrollTo()
-        shot("github-sync")
-        rule.onNodeWithText("Send to GitHub").performClick()
+        rule.onNodeWithText("Turn off and forget the token").performScrollTo()
+        shot("github-sync$look")
+        rule.onNodeWithText("After each trip").performScrollTo().performClick()
         await("Monthly")
-        shot("github-push-choices")
+        shot("github-push-choices$look")
+        rule.onNodeWithText("Monthly").performClick()
+        // Its other states: something kept and commits to show, a failure, and a big first push.
+        val now = System.currentTimeMillis()
+        val prefs = app.getSharedPreferences("github-backup", android.content.Context.MODE_PRIVATE)
+        prefs.edit().remove("pending").putLong("pushed", now).putLong("pulled", now - 90 * 60_000).putInt("toPull", 2)
+            .putString("kept", """[{"name":"MG Road → Nandi Hills","part":"NOTE","mine":true}]""")
+            .putString("history", """[{"message":"Add 2 trips, edit 1","at":$now,"here":true,"device":"Phone"},{"message":"Merge 1 trip","at":${now - 7_200_000},"here":false,"device":"Tablet"}]""").commit()
+        app.container.github.reload()
+        await("Merged changes from your other device")
+        rule.onNodeWithText("me/hejje-backup").performScrollTo()
+        shot("github-merged$look")
+        rule.onNodeWithText("See all on GitHub").performScrollTo()
+        shot("github-history$look")
+        rule.onNodeWithText("Got it").performScrollTo().performClick()
+        prefs.edit().putBoolean("ok", false).putString("msg", "BAD_TOKEN").commit()
+        app.container.github.reload()
+        await("Push failed: token expired")
+        rule.onNodeWithText("me/hejje-backup").performScrollTo()
+        shot("github-expired$look")
+        prefs.edit().putBoolean("ok", true).putString("msg", "PARTIAL:450").putInt("count", 1000).commit()
+        app.container.github.reload()
+        await("Goes on by itself · about 3 hours left")
+        shot("github-part$look")
         app.getSharedPreferences("github-backup", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         app.container.github.reload()
     }

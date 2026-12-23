@@ -92,7 +92,7 @@
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand)
-  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). The access token is stored encrypted on the phone.
+  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Only what changed is sent. Edits made on two devices are joined; when both changed the same thing, the newest is kept and the older one stays in GitHub's history. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. The access token is stored encrypted on the phone.
 
 Full details: [Privacy policy](PRIVACY.md).
 

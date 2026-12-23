@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Turns the raw fixes of a finished recording into a stored trip and discards the raw data. */
+/** Turns the raw fixes of a finished recording into a stored trip, and keeps them with it. */
 class TripFinalizer(
     private val context: Context,
     private val rawDao: RawDao,
@@ -72,6 +72,8 @@ class TripFinalizer(
         }
         val segment = withObd(processed, session, s, vehicle.id)
         val tripId = trips.addRecording(segment, s.mergeGapMs, s.minTripM, vehicle.id, passenger, join)
+        // Every reading stays with the trip; only then does the recording's own copy go.
+        if (tripId != null) trips.addRaw(tripId, com.canis.hejje.domain.TripRaw.pieces(raw, obd?.points(session).orEmpty()))
         val distance = segment.data.profile.dist.sum().toDouble().roundToLong().toString()
         when {
             tripId == null -> log?.add(LogKind.TRIP_SHORT, distance)

@@ -1,9 +1,18 @@
 package com.canis.hejje.domain
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.CompositeDecoder
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 
 /** The one-file backup. Stats are not stored: they are recomputed from the segments on import. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class BackupFile(
     val format: String = FORMAT,
@@ -13,10 +22,12 @@ data class BackupFile(
     val settings: Map<String, String> = emptyMap(),
     val tags: List<String> = emptyList(),
     val zones: List<BackupZone> = emptyList(),
-    val trips: List<BackupTrip> = emptyList(),
+    @Serializable(with = TripsOneByOne::class) val trips: List<BackupTrip> = emptyList(),
     /** Saved road segments (two points on a road), followed in Insights. */
     val roadSegments: List<BackupRoadSegment> = emptyList(),
     val sightings: List<BackupSighting> = emptyList(),
+    /** When each place, saved segment, sighting, vehicle and setting was last changed (see [SyncMeta]); only in a GitHub backup. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val edits: Map<String, Long> = emptyMap(),
 ) {
     companion object {
         const val FORMAT = "hejje-backup"
@@ -37,6 +48,7 @@ data class BackupZone(
     val purpose: String? = null,
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class BackupTrip(
     val uuid: String,
@@ -48,7 +60,30 @@ data class BackupTrip(
     /** The Garage vehicle (null in backups made before vehicles: the first car). */
     val vehicleId: Long? = null,
     val passenger: Boolean = false,
+    /** When you last edited it, on whichever device; 0: not known (before 1.45.0). Left out then, so old files stay the same. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val editedAt: Long = 0,
+    /** Everything the phone and the adapter reported (since 1.45.0). */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val raw: List<TripRaw> = emptyList(),
 )
+
+/** Reads a backup's trips as a list or, with [each] set, hands them over one at a time: years of drives do not fit in memory at once. */
+object TripsOneByOne : KSerializer<List<BackupTrip>> {
+    private val list = ListSerializer(BackupTrip.serializer())
+    val each = ThreadLocal<((BackupTrip) -> Unit)?>()
+    override val descriptor: SerialDescriptor = list.descriptor
+    override fun serialize(encoder: Encoder, value: List<BackupTrip>) = list.serialize(encoder, value)
+    override fun deserialize(decoder: Decoder): List<BackupTrip> {
+        val take = each.get() ?: return list.deserialize(decoder)
+        val c = decoder.beginStructure(descriptor)
+        while (true) {
+            val i = c.decodeElementIndex(descriptor)
+            if (i == CompositeDecoder.DECODE_DONE) break
+            take(c.decodeSerializableElement(descriptor, i, BackupTrip.serializer()))
+        }
+        c.endStructure(descriptor)
+        return emptyList()
+    }
+}
 
 @Serializable
 class BackupSegment(val start: Long, val end: Long, val data: SegmentData)
