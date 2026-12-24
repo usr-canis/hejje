@@ -69,6 +69,8 @@ class AppContainer(val app: Application) {
     val analyse by lazy {
         com.canis.hejje.data.AnalyseDb(app, db, trips, { settings.current }, { it.label(app) })
     }
+    /** Queries run or being written since the app was started: only in memory. */
+    val recentQueries = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
     val github by lazy { com.canis.hejje.data.GithubBackup(app, http, backup, notifier = notifier) }
     val replays by lazy { com.canis.hejje.replay.ReplayJobs(app, this) }
     private val buffer = RawBuffer(File(app.filesDir, "raw"), db.raw())
@@ -122,6 +124,7 @@ class AppContainer(val app: Application) {
     suspend fun deleteAllData(): Boolean {
         if (controller.isRecording || controller.finishing.value) return false
         trips.deleteEverything()
+        recentQueries.value = emptyList()
         places.clearVia()
         settings.update { it.copy(parkedLat = null, parkedLon = null, parkedAt = 0) }
         kotlinx.coroutines.withContext(Dispatchers.IO) {

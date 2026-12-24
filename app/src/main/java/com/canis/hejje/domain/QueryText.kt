@@ -22,7 +22,20 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
         Column(name, i, number, title(name)) { x -> if (x == null) NONE else f(x) }
     }
 
-    private val first = this.columns.firstOrNull()
+    /** Says which trip a row is about. */
+    val id: Column? = this.columns.firstOrNull { it.number && it.plain == "trip_id" } ?: this.columns.firstOrNull { it.number && it.plain == "id" }
+    /** Rows with a position belong on a map. */
+    val lat: Column? = this.columns.firstOrNull { it.number && it.plain == "lat" }
+    val lon: Column? = this.columns.firstOrNull { it.number && it.plain == "lon" }
+    val map: Boolean = lat != null && lon != null && rows.any { at(it) != null }
+
+    fun at(row: List<Any?>): Pair<Double, Double>? {
+        val a = (row[(lat ?: return null).index] as? Number)?.toDouble() ?: return null
+        val b = (row[(lon ?: return null).index] as? Number)?.toDouble() ?: return null
+        return (a to b).takeIf { a in -85.0..85.0 && b in -180.0..180.0 }
+    }
+
+    private val first = this.columns.firstOrNull { it != id }
     /** The column that names the rows, when a chart makes sense. */
     val label: Column? = first?.takeIf { (!it.number || TIME.matches(it.plain) || it.plain.contains("_from")) && !ID.matches(it.plain) }
     val figures: List<Column> = this.columns.filter { it.number && it != label && !ID.matches(it.plain) && it.plain !in setOf("lat", "lon") }
@@ -73,6 +86,7 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
         const val MOST = 400
         private val TIME = Regex("(?i)date|day|week|weekday|month|year|hour|start|started|ended|at|day_no|t|time")
         private val ID = Regex("(?i)(trip_)?id")
+        fun isId(name: String) = ID.matches(plain(name))
         private val WORDS = mapOf(
             "km" to "Distance", "kmpl" to "Economy", "moving_min" to "Moving", "standing_min" to "Standing still", "total_min" to "Total time", "kmh" to "Speed", "at" to "Time",
             "min" to "Time", "minutes" to "Time", "rpm" to "RPM", "avg_rpm" to "Average RPM", "peak_rpm" to "Top RPM", "avg_kmh" to "Average speed", "top_kmh" to "Top speed",

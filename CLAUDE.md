@@ -55,15 +55,17 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - The card in Insights is drawn without a map under it: no map engine inside a page that scrolls.
 
 ## Analyse
-- What to show, when, split by, only: one `AnalyseView`. `Analyse` works it out in Kotlin, `AnalyseSql` writes the same view as a query. The two must agree: `AnalyseTest` compares them on hundreds of random views. A new figure or filter goes into both.
-- Both read `analyse.db` (`AnalyseDb`), a copy unpacked from the trips, one row for every 5 seconds. Only changed trips are read again. Nothing is written back, nothing is kept only there, and it may be thrown away at any time.
+- One page: a query in SQL and its answer. The answer decides how it is shown (numbers, trips, chart, map); a table and the raw answer are always there. A look that says nothing about the answer is not offered.
+- Rows lead to the trips behind them. `SqlTrips` asks the database for those trips and uses its answer only when everything else in it is the same as before. Unsure means no link, never a wrong one. The same goes for `SqlSpot` and the suggestions (`SqlHelp`).
+- The page opens with a query for the time and vehicle chosen in Insights, written by `AnalyseSql`. It writes "last month" as dates that move with the day. `Analyse` in the tests works the same figures out in Kotlin; the two must agree (`AnalyseTest`, `AnalyseQueryTest`).
+- Queries read `analyse.db` (`AnalyseDb`), a copy unpacked from the trips, one row for every 5 seconds. Only changed trips are read again. Nothing is written back, nothing is kept only there, and it may be thrown away at any time.
 - Raise `AnalyseDb.VERSION` when its tables, its rows or how they are worked out change; the copy is then made again.
 - Add up unrounded and round once, when shown. A ratio (speed, economy, RPM) is all of one divided by all of the other, never an average of averages.
-- Missing is not zero: not known stays null, is left out, and the page says for how many trips a figure is known.
-- Litres and kilograms are never added. An average of fewer than 5 trips is shown pale and never called highest or lowest; a tie has no winner.
-- Near a spot counts only what happened inside the circle. Figures that belong to a whole trip are not offered there.
-- Queries only read: one statement, `analyse.db` opened read-only, stopped after 10 seconds or 5,000 rows. The tables and columns people use are listed in `SqlText.TABLES`: saved queries depend on their names.
-- Saved views are kept as text: never rename a `Measure`, `Way` or `Split`, never change a default, only add. A view with something this version does not know is not opened, for its figures would be wrong.
+- Missing is not zero: not known stays null and is shown as –.
+- Litres and kilograms are never added in a query Hejje writes. A tie has no highest.
+- Near a spot writes a circle into the query: only what was recorded inside it, or, for a query of trips alone, the trips that passed.
+- Queries only read: one statement, `analyse.db` opened read-only, stopped after 10 seconds or 5,000 rows. The tables and columns people use are listed in `SqlText.TABLES`: saved queries depend on their names. Every one is explained in Schema (`query_columns`).
+- Views saved in 1.47 (chosen from lists) stay as they are, for devices that still have it, and open as a query. Never rename a `Measure`, `Way` or `Split`, never change a default, only add. A view with something this version does not know is not opened, for its figures would be wrong.
 - On GitHub they have their own file (`views.json.gz`), because an older Hejje rewrites `meta.json.gz` without what it does not know.
 - A sensor that stopped answering has no value (`ObdPoller.MAX_AGE_NS`), and distance without a fuel figure does not count towards economy (`ObdTrack.fuelSeen`).
 

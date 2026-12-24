@@ -9,14 +9,16 @@ import com.canis.hejje.data.QueryError
 import com.canis.hejje.data.QueryResult
 import com.canis.hejje.data.db.SavedViewEntity
 import com.canis.hejje.data.db.TripWithTags
-import com.canis.hejje.domain.Analyse
-import com.canis.hejje.domain.AnalyseResult
 import com.canis.hejje.domain.AnalyseSql
 import com.canis.hejje.domain.AnalyseView
 import com.canis.hejje.domain.DriveFacts
+import com.canis.hejje.domain.QueryText
 import com.canis.hejje.domain.SavedView
 import com.canis.hejje.domain.Spot
+import com.canis.hejje.domain.SqlSpot
+import com.canis.hejje.domain.SqlTrips
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,55 +29,61 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** What is known of the trips, for what the page adds around a query's answer. */
 data class AnalyseState(
     val loading: Boolean = true,
     /** Trips still to be read, on the first visit. */
     val done: Int = 0,
     val of: Int = 0,
-    val failed: Boolean = false,
     val facts: List<DriveFacts> = emptyList(),
     val trips: Map<Long, TripWithTags> = emptyMap(),
-    val result: AnalyseResult? = null,
-    val today: LocalDate = LocalDate.now(),
     /** Trips whose recording could not be read. */
     val unread: Int = 0,
 )
 
-/** What the query page shows. */
 sealed interface QueryState {
     data object None : QueryState
     data object Running : QueryState
     class Done(val sql: String, val result: QueryResult) : QueryState
-    class Failed(val error: QueryError) : QueryState
+    class Failed(val sql: String, val error: QueryError) : QueryState
 }
 
-/** Shared by Analyse, its map, the saved views and the query page: they are one place to the person. */
-class AnalyseViewModel(private val container: AppContainer, private val kept: SavedStateHandle, start: AnalyseView) : ViewModel() {
-    private val _view = MutableStateFlow(kept.get<String>(VIEW)?.let(SavedView::decode) ?: start)
-    val view: StateFlow<AnalyseView> = _view
+/** The trips each row of [of] was made from. */
+class RowTrips(val of: QueryState.Done, val ids: List<List<Long>>)
 
-    /** The saved view that is open, also while it is changed. */
-    val opened: StateFlow<String?> = kept.getStateFlow(OPENED, null)
-    val openedQuery: StateFlow<String?> = kept.getStateFlow(OPENED_QUERY, null)
+/** Shared by Analyse, its maps and what is saved: they are one place to the person. */
+class AnalyseViewModel(private val container: AppContainer, private val kept: SavedStateHandle, start: AnalyseView) : ViewModel() {
     val sql: StateFlow<String> = kept.getStateFlow(SQL, "")
 
+    /** The saved query that is open, also while it is changed, and its text as it was opened. */
+    val opened: StateFlow<String?> = kept.getStateFlow(OPENED, null)
+    val openedText: StateFlow<String> = kept.getStateFlow(OPENED_TEXT, "")
+
+    /** Raised when the text was replaced by a tap, not by typing. */
+    val placed: StateFlow<Int> = kept.getStateFlow(PLACED, 0)
+
     val saved: StateFlow<List<SavedViewEntity>> = container.db.savedViews().observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Run since the app was started, the last one first. Only in memory. */
+    val recent: StateFlow<List<String>> = container.recentQueries
 
     private val _state = MutableStateFlow(AnalyseState())
     val state: StateFlow<AnalyseState> = _state
     private val _query = MutableStateFlow<QueryState>(QueryState.None)
     val query: StateFlow<QueryState> = _query
+    private val _rowTrips = MutableStateFlow<RowTrips?>(null)
+    val rowTrips: StateFlow<RowTrips?> = _rowTrips
 
-    private var near: Pair<Spot, Map<Long, DriveFacts>>? = null
     private var reading: Job? = null
-    private var computing: Job? = null
     private var running: Job? = null
+    private var zone = ZoneId.systemDefault()
 
     init {
         viewModelScope.launch {
@@ -83,6 +91,9 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
             val settings = container.settings.data.map { listOf(it.vehicles, it.maxRpm) }.distinctUntilChanged()
             combine(container.trips.trips, zones, settings) { trips, _, _ -> trips }.collect { read(it) }
         }
+        val ran = kept.get<String>(RAN)
+        // Back after the phone had closed the app: the same page again.
+        if (ran != null) run(ran, keep = false) else run(AnalyseSql.of(start, LocalDate.now(), live = true))
     }
 
     private fun read(trips: List<TripWithTags>) {
@@ -91,102 +102,130 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
             try {
                 container.analyse.refresh { done, of -> _state.update { it.copy(done = done, of = of) } }
                 val facts = container.analyse.facts()
-                near = null
-                _state.update { it.copy(loading = false, failed = false, unread = container.analyse.unread, facts = facts, trips = trips.associateBy { t -> t.trip.id }) }
-                compute()
+                _state.update { it.copy(loading = false, unread = container.analyse.unread, facts = facts, trips = trips.associateBy { t -> t.trip.id }) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _state.update { it.copy(loading = false, failed = true) }
+                // The query says what is wrong; the trips can still be opened.
+                _state.update { it.copy(loading = false, trips = trips.associateBy { t -> t.trip.id }) }
             }
         }
     }
 
-    private var zone = java.time.ZoneId.systemDefault()
-
-    /** Seen again, maybe the next day or in another country: "this week" is another one then. */
+    /** Seen again, maybe in another country: the hours of the trips are read by its clock then. */
     fun resumed() {
         val s = _state.value
-        if (s.loading) return
-        val z = java.time.ZoneId.systemDefault()
-        if (z != zone) { zone = z; read(s.trips.values.toList()) } else if (s.today != LocalDate.now()) compute()
+        val z = ZoneId.systemDefault()
+        if (s.loading || z == zone) return
+        zone = z
+        read(s.trips.values.toList())
+        (query.value as? QueryState.Done)?.let { run(it.sql, keep = false) }
     }
 
-    fun retry() {
-        _state.update { it.copy(loading = true, failed = false) }
-        viewModelScope.launch { read(_state.value.trips.values.toList().ifEmpty { container.db.trips().allWithTags() }) }
+    // ---- The query ----
+
+    fun type(text: String) { kept[SQL] = text }
+
+    private fun place(text: String) {
+        kept[SQL] = text
+        kept[PLACED] = placed.value + 1
     }
 
-    /** Works the figures out again; the ones before stay on the page until then. */
-    private fun compute() {
-        computing?.cancel()
-        computing = viewModelScope.launch {
-            val v = _view.value
-            val facts = _state.value.facts
-            if (_state.value.loading) return@launch
+    /** @param keep false: what is typed by now stays in the field */
+    fun run(text: String = sql.value, keep: Boolean = true) {
+        if (keep && text != sql.value) place(text)
+        kept[RAN] = text
+        running?.cancel()
+        _query.value = QueryState.Running
+        _rowTrips.value = null
+        running = viewModelScope.launch {
             try {
-                val spot = v.only.spot
-                if (spot != null && near?.first?.let { it.lat == spot.lat && it.lon == spot.lon && it.radiusM == spot.radiusM } != true) {
-                    near = spot to container.analyse.near(spot, facts)
-                }
-                val today = LocalDate.now()
-                val r = withContext(Dispatchers.Default) { Analyse.compute(v, facts, if (spot != null) near?.second else null, today) }
-                _state.update { it.copy(result = r, today = today, failed = false) }
+                container.analyse.refresh { done, of -> _state.update { it.copy(done = done, of = of) } }
+                val done = QueryState.Done(text, container.analyse.query(text))
+                _query.value = done
+                container.recentQueries.update { l -> (listOf(text) + (l - text)).take(RECENT) }
+                link(done)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                _state.update { it.copy(failed = true) }
+            } catch (e: QueryError) {
+                _query.value = QueryState.Failed(text, e)
+            } catch (e: Exception) {
+                _query.value = QueryState.Failed(text, QueryError(QueryError.Kind.OTHER, e.message.orEmpty()))
             }
         }
     }
 
-    fun change(f: (AnalyseView) -> AnalyseView) = set(f(_view.value).fitting())
-
-    private fun set(v: AnalyseView) {
-        if (v == _view.value) return
-        _view.value = v
-        kept[VIEW] = SavedView.encode(v)
-        compute()
+    /** Asks which trips are behind each row, when the rows do not say so themselves. Without an answer nothing is offered. */
+    private suspend fun link(done: QueryState.Done) {
+        val r = done.result
+        if (r.rows.isEmpty() || r.columns.any { QueryText.isId(it) }) return
+        val ask = SqlTrips.ask(done.sql) ?: return
+        val ids = try {
+            val got = container.analyse.query(ask)
+            withContext(Dispatchers.Default) { SqlTrips.ids(r.rows, got.rows) }
+        } catch (_: QueryError) { null }
+        if (ids != null) _rowTrips.value = RowTrips(done, ids)
     }
 
-    /** How many of the trips chosen passed [spot]. */
-    suspend fun passed(spot: Spot): Int {
-        val facts = _state.value.facts
-        val ids = container.analyse.near(spot, facts).keys
-        return Analyse.picks(_view.value, facts, LocalDate.now()).count { it.id in ids }
+    fun stop() {
+        running?.cancel()
+        _query.value = QueryState.None
     }
 
+    /** An example, one run before, or an empty page: not one of the saved ones. */
+    fun open(text: String) {
+        kept[OPENED] = null
+        kept[OPENED_TEXT] = ""
+        if (text.isBlank()) { running?.cancel(); place(""); _query.value = QueryState.None } else run(text)
+    }
+
+    // ---- Near a spot ----
+
+    /** How many trips passed [spot]. */
+    suspend fun passed(spot: Spot): Int = container.analyse.near(spot, _state.value.facts).size
     suspend fun waits() = container.analyse.waits()
     suspend fun roads(trips: List<TripWithTags>) = container.roadLines.roads(trips, trips.mapTo(HashSet()) { it.trip.id })
 
-    // ---- Saved views and queries ----
+    /** Whether the query being written can be kept to a spot. */
+    fun takesSpot(): Boolean = SqlSpot.add(sql.value, Spot(0.0, 0.0)) != null
 
-    fun open(e: SavedViewEntity): Boolean {
-        if (e.kind == SavedView.QUERY) {
-            kept[OPENED_QUERY] = e.uuid
-            run(e.body)
-            return true
+    fun addSpot(spot: Spot) { SqlSpot.add(sql.value, spot)?.let(::run) }
+    fun askSpot(spot: Spot) = open(SqlSpot.query(spot))
+
+    // ---- Saved ----
+
+    /**
+     * The query a saved one stands for. Views chosen from lists in Hejje 1.47.0 are kept as they are, for
+     * other devices that still have it, and are written as a query when they are opened. Null: from a newer Hejje.
+     */
+    private suspend fun textOf(e: SavedViewEntity): String? {
+        if (e.kind == SavedView.QUERY) return e.body
+        val v = SavedView.decode(e.body) ?: return null
+        val facts = _state.first { !it.loading }.facts
+        return AnalyseSql.of(v, LocalDate.now(), mixed = facts.mapNotNull { it.fuelUnit }.distinct().size > 1, live = true)
+    }
+
+    fun open(e: SavedViewEntity) {
+        viewModelScope.launch {
+            val text = textOf(e) ?: return@launch
+            kept[OPENED] = e.uuid
+            kept[OPENED_TEXT] = text
+            run(text)
         }
-        val v = SavedView.decode(e.body) ?: return false
-        kept[OPENED] = e.uuid
-        set(v)
-        return true
     }
 
-    fun openReady(v: AnalyseView) {
-        kept[OPENED] = null
-        set(v)
-    }
-
-    /** Keeps the view (or with [query] the query) under [name]: over the one that is open, or as a new one. */
-    fun save(name: String, query: Boolean, asNew: Boolean) {
-        val key = if (query) OPENED_QUERY else OPENED
-        val body = if (query) sql.value else SavedView.encode(_view.value)
+    /** Keeps the query under [name]: over the one that is open, or as a new one. */
+    fun save(name: String, asNew: Boolean) {
+        val text = sql.value
         val now = System.currentTimeMillis()
-        val old = if (asNew) null else saved.value.firstOrNull { it.uuid == kept.get<String>(key) }
-        val e = old?.copy(name = name, body = body, editedAt = now)
-            ?: SavedViewEntity(0, UUID.randomUUID().toString(), if (query) SavedView.QUERY else SavedView.VIEW, name, body, now, now)
-        kept[key] = e.uuid
+        val old = if (asNew) null else saved.value.firstOrNull { it.uuid == opened.value }
+        val e = when {
+            old == null -> SavedViewEntity(0, UUID.randomUUID().toString(), SavedView.QUERY, name, text, now, now)
+            text == openedText.value -> old.copy(name = name, editedAt = now)
+            else -> old.copy(kind = SavedView.QUERY, name = name, body = text, editedAt = now)
+        }
+        kept[OPENED] = e.uuid
+        kept[OPENED_TEXT] = text
         container.scope.launch { container.db.savedViews().upsert(e) }
     }
 
@@ -201,46 +240,6 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
     /** Takes a deletion back: the same one again. */
     suspend fun putBack(e: SavedViewEntity) = withContext(NonCancellable) { container.db.savedViews().upsert(e) }
 
-    // ---- Queries ----
-
-    fun type(text: String) { kept[SQL] = text }
-
-    /** What Analyse shows, as a query. */
-    fun asQuery() {
-        kept[OPENED_QUERY] = null
-        val mixed = _state.value.result?.trips?.mapNotNull { it.fuelUnit }?.distinct().orEmpty().size > 1
-        run(AnalyseSql.of(_view.value, LocalDate.now(), mixed))
-    }
-
-    fun example(text: String) {
-        kept[OPENED_QUERY] = null
-        run(text)
-    }
-
-    /** @param keep false: what is typed by now stays in the field */
-    fun run(text: String = sql.value, keep: Boolean = true) {
-        if (keep) kept[SQL] = text
-        running?.cancel()
-        _query.value = QueryState.Running
-        running = viewModelScope.launch {
-            _query.value = try {
-                container.analyse.refresh()
-                QueryState.Done(text, container.analyse.query(text))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: QueryError) {
-                QueryState.Failed(e)
-            } catch (e: Exception) {
-                QueryState.Failed(QueryError(QueryError.Kind.OTHER, e.message.orEmpty()))
-            }
-        }
-    }
-
-    fun stop() {
-        running?.cancel()
-        _query.value = QueryState.None
-    }
-
     /** Writes [text] to the file the person chose. */
     fun write(uri: Uri, text: () -> String, done: (Boolean) -> Unit) {
         container.scope.launch {
@@ -251,10 +250,18 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
         }
     }
 
+    /** What was being written is not lost by leaving the page. */
+    override fun onCleared() {
+        val text = sql.value
+        if (text.isNotBlank() && text != kept.get<String>(RAN) && text != openedText.value) container.recentQueries.update { l -> (listOf(text) + (l - text)).take(RECENT) }
+    }
+
     private companion object {
-        const val VIEW = "view"
         const val OPENED = "opened"
-        const val OPENED_QUERY = "openedQuery"
+        const val OPENED_TEXT = "openedText"
         const val SQL = "sql"
+        const val RAN = "ran"
+        const val PLACED = "placed"
+        const val RECENT = 10
     }
 }

@@ -46,6 +46,7 @@ import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.Headline
 import com.canis.hejje.ui.insights.Driven
+import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.stretch.StretchMap
@@ -73,21 +74,20 @@ private fun ring(s: Spot): MapRoute {
 
 /**
  * Picks a junction or a piece of road: a tap on the map, one of the spots where you wait most, a place of
- * yours, or a position from another map. Nothing changes in Analyse before "Use this spot".
+ * yours, or a position from another map. It is then written into a query.
  */
 @Composable
 fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val view by vm.view.collectAsStateWithLifecycle()
     val saved by vm.saved.collectAsStateWithLifecycle()
     val settings by LocalContainer.current.settings.data.collectAsStateWithLifecycle()
-    val t = rememberAnalyseText(settings.miles)
+    val f = rememberFormatter(settings.miles)
+    val takes = remember(vm) { vm.takesSpot() }
     val haptics = rememberHaptics()
-    val was = view.only.spot
-    var lat by rememberSaveable { mutableDoubleStateOf(was?.lat ?: Double.NaN) }
-    var lon by rememberSaveable { mutableDoubleStateOf(was?.lon ?: Double.NaN) }
-    var radius by rememberSaveable { mutableIntStateOf(was?.radiusM ?: 200) }
-    var name by rememberSaveable { mutableStateOf(was?.name.orEmpty()) }
+    var lat by rememberSaveable { mutableDoubleStateOf(Double.NaN) }
+    var lon by rememberSaveable { mutableDoubleStateOf(Double.NaN) }
+    var radius by rememberSaveable { mutableIntStateOf(200) }
+    var name by rememberSaveable { mutableStateOf("") }
     // A name typed here goes with the spot as it is moved; one that came with a place does not.
     var own by rememberSaveable { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
@@ -99,7 +99,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
     LaunchedEffect(lat, lon, radius, state.facts) { passed = null; if (!lat.isNaN() && !state.loading) passed = orNull { vm.passed(Spot(lat, lon, radius)) } }
     val centre = remember { MapCentre() }
     // The map moves to a spot chosen from the list, not to one that was just touched on it.
-    var focus by remember { mutableStateOf(was?.let { ring(it).let { r -> r.lat.toList().zip(r.lon.toList()) } }) }
+    var focus by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     fun choose(s: Spot, move: Boolean) {
         haptics.tick(); lat = s.lat; lon = s.lon
         if (move) { name = s.name; own = false } else if (!own) name = ""
@@ -140,9 +140,9 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
                     }
                 }
                 OutlinedTextField(name, { name = it.take(SavedView.NAME_MAX); own = name.isNotBlank() }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text(stringResource(R.string.analyse_spot_name)) })
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { haptics.confirm(); vm.change { it.copy(only = it.only.copy(spot = spot)) }; onBack() }, Modifier.weight(1f, fill = false)) { Text(stringResource(R.string.analyse_spot_use)) }
-                    if (was != null) TextButton(onClick = { haptics.tick(); vm.change { it.copy(only = it.only.copy(spot = null)) }; onBack() }) { Text(stringResource(R.string.obd_remove)) }
+                FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { haptics.confirm(); vm.askSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_here)) }
+                    if (takes) TextButton(onClick = { haptics.confirm(); vm.addSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_add), color = LocalPalette.current.accentText) }
                 }
             }
         }
@@ -157,7 +157,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
             Column {
                 SectionTitle(stringResource(R.string.analyse_waits))
                 waits.forEachIndexed { i, (s, ms, trips) ->
-                    SpotRow(stringResource(R.string.analyse_wait, t.f.duration(ms)), pluralStringResource(R.plurals.analyse_wait_trips, trips, trips), i + 1) { choose(s, true) }
+                    SpotRow(stringResource(R.string.analyse_wait, f.duration(ms)), pluralStringResource(R.plurals.analyse_wait_trips, trips, trips), i + 1) { choose(s, true) }
                 }
             }
         }

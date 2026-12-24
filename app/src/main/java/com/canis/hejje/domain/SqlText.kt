@@ -24,6 +24,28 @@ object SqlText {
         SqlTable("places", "name lat lon radius_m".split(' ')),
     )
 
+    /** Columns that hold text; all others are numbers. */
+    val WORDY = "date start started ended year month week weekday from_place to_place vehicle tags note fuel_unit at place kind tag name".split(' ').toSet()
+
+    /** The unit a column's figures are in, read off the end of its name. */
+    fun unit(column: String): String? = when {
+        column in WORDY || column == "day_no" -> null
+        column == "km" || column.endsWith("_km") -> "km"
+        column == "kmh" || column.endsWith("_kmh") -> "km/h"
+        column == "kmpl" -> "km/L"
+        column.endsWith("_min") || column == "minutes" -> "min"
+        column.endsWith("_sec") || column == "sec" || column == "seconds" -> "s"
+        column.endsWith("_l") -> "L"
+        column.endsWith("_ml") -> "ml"
+        column.endsWith("_c") -> "°C"
+        column.endsWith("volts") -> "V"
+        column == "rpm" || column.endsWith("_rpm") || column == "rpm_moving" -> "rpm"
+        column == "metres" || column.endsWith("_m") -> "m"
+        column == "lat" || column == "lon" -> "°"
+        column == "g" -> "g"
+        else -> null
+    }
+
     /** What each character of [sql] is: code, or inside a text, a quoted name or a comment. */
     enum class Part { CODE, TEXT, NAME, COMMENT }
 

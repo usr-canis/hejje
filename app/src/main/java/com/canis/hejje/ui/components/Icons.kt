@@ -67,6 +67,10 @@ object HejjeIcons {
         moveTo(4f, 12f); arcToRelative(8f, 8f, 0f, true, false, 2.4f, -5.7f); moveTo(4f, 4f); verticalLineTo(8f); horizontalLineTo(8f)
         moveTo(12f, 8f); verticalLineTo(12f); lineTo(15f, 14f)
     }
+    val Undo = icon("Undo") {
+        moveTo(8f, 5f); lineTo(4f, 9f); lineTo(8f, 13f); moveTo(4f, 9f); horizontalLineTo(14f)
+        arcToRelative(5f, 5f, 0f, false, true, 0f, 10f); horizontalLineTo(9f)
+    }
     val ChevronDown = icon("ChevronDown") { moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f) }
     val Share = icon("Share") {
         moveTo(12f, 15f); verticalLineTo(4f); moveTo(8f, 8f); lineTo(12f, 4f); lineTo(16f, 8f)

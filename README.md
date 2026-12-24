@@ -55,13 +55,12 @@
 - **All roads driven** is one map of every road you took in the chosen time, stronger where you drove more often. Each road counts once. Tap a road to see its drives.
 - Pick a period and step back through earlier ones; every section follows it. Filter by vehicle.
 - Overview compared with the last period, highlights, a calendar, and when, how and where you drive.
-- **Analyse** (the button at the top of Insights) answers your own questions:
-  - Pick up to 6 figures: distance, time moving or standing still, speeds, hard braking, and with an OBD adapter fuel, coolant, RPM and battery.
-  - Any time, or exact dates and hours. Split by trip, day, week, month, year, day of the week, hour, vehicle, place or tag.
-  - Only some trips: by vehicle, days, hours, place, tag or length. **Near a spot** counts only what happened at a junction or on a piece of road, not the rest of each trip. Readings are 5 seconds apart, so a quick pass through a small circle is approximate.
-  - See it as charts or a table, open the trips behind a figure, download a CSV for a spreadsheet, and save the view for next time.
-  - What was not measured is left out, never counted as zero.
-  - **Write a query:** ask in SQL, on a copy of your trips that queries can only read. The answer comes as a chart, a table or raw, and as a CSV; it stops at 5,000 rows or 10 seconds. "See as a query" turns what Analyse shows into one to start from.
+- **Analyse** (the button at the top of Insights) answers your own questions, asked in SQL:
+  - An editor with colours, line numbers, undo and suggestions as you type. A mistake is explained in plain words. **Schema** lists every table and column with its meaning and unit.
+  - The answer shows itself as it fits: numbers, trips, charts or a map, and always as a table or raw. Tap a trip to open it, or a month, a place or a bar to see its trips.
+  - **Near a spot:** choose a junction or a road on the map, and it is written into your query. Readings are 5 seconds apart, so a quick pass through a small circle is approximate.
+  - Save queries, start from examples, download the answer as a CSV, and copy or share the query.
+  - Queries only read, on a copy of your trips, and stop at 5,000 rows or 10 seconds. What was not measured is empty, never zero.
 - **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it, to the second. Drag either end on the map to adjust it. Hejje also suggests stretches you've driven three or more times.
 
 ### Car data from an OBD adapter (optional)
@@ -98,10 +97,10 @@
 - **Private places:** add Home, Work and more. Routes near them are always hidden on shared pictures, videos, PDFs and GPX files, and can be hidden in the app too.
 - What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), areas about 22 km wide sent to iNaturalist and GBIF for the wildlife of a trip, and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names (never from inside a private place), and the text of a map search.
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
-- Saved views and queries of Analyse are in the backup file as well. Hejje 1.46 and older ignore them.
+- Saved queries of Analyse are in the backup file as well. Hejje 1.46 and older ignore them.
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand)
-  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Only what changed is sent. Edits made on two devices are joined; when both changed the same thing, the newest is kept and the older one stays in GitHub's history. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. Saved views and queries of Analyse are sent too. The access token is stored encrypted on the phone.
+  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Only what changed is sent. Edits made on two devices are joined; when both changed the same thing, the newest is kept and the older one stays in GitHub's history. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. Saved queries of Analyse are sent too. The access token is stored encrypted on the phone.
 
 Full details: [Privacy policy](PRIVACY.md).
 
@@ -112,7 +111,7 @@ Full details: [Privacy policy](PRIVACY.md).
 
 Needs Android 8.0 or newer with Google Play services. During setup, allow location ("Allow all the time") and Bluetooth so drives can start on their own. Works in kilometres or miles, light or dark.
 
-Version 1.47.0 changes the app's database. To go back to 1.46 you would have to clear the app's data, so make a backup first.
+Version 1.47.0 changed the app's database. To go back to 1.46 you would have to clear the app's data, so make a backup first.
 
 ## Build it
 

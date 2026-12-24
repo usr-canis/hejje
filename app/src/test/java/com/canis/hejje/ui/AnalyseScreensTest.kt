@@ -96,87 +96,86 @@ class AnalyseScreensTest {
         shot("insights")
         tap("All")
         rule.onNodeWithText("Analyse").performClick()
-        await("Split by")
-        await("trips")
+        await("rows  ·")
     }
+
+    private fun field() = rule.onNode(hasSetTextAction())
+    private fun ask(sql: String) { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasSetTextAction()); field().performTextReplacement(sql); tap("Run") }
+    private fun toList(text: String) { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text, substring = true)); rule.mainClock.advanceTimeBy(500) }
 
     private fun walk(look: String) {
         open()
         shot("open$look")
-        tap("Show")
-        await("What to show")
-        shot("show$look")
-        // Another four figures: six at most.
-        rule.onAllNodesWithText("Average").onFirst().performScrollTo().performClick()
-        shot("show-more$look")
-        tap("Done")
-        tap("When"); await("Exact dates"); shot("when$look"); into("All"); tap("Done")
-        tap("Split by"); await("Hour of the day"); shot("split$look"); into("Week")
-        shot("charts$look")
-        rule.onNodeWithText("Table").performClick()
-        shot("table$look")
-        rule.onNodeWithText("Chart").performClick()
-        tap("Split by"); into("Place")
-        shot("bars$look")
-        tap("Split by"); into("Nothing")
-        shot("numbers$look")
-        tap("Only"); await("Near a spot"); shot("only$look"); into("Mon"); tap("Done")
-        rule.onAllNodesWithText("Mon", substring = true).onFirst().assertIsDisplayed()
-        tap("Save"); await("Save this view"); rule.onNode(hasSetTextAction()).performTextInput("Mondays"); shot("save$look"); tap("Save")
-        await("Mondays")
-        icon("Saved views"); await("Ready-made"); shot("saved$look")
-        tap("Weekday traffic"); await("Moving"); shot("traffic$look")
-        icon("Download CSV"); await("The trips behind them"); shot("csv$look"); back()
-    }
-
-    @Test fun picksChartsTableAndSaving() = walk("")
-    @Test @Config(qualifiers = "+night") fun picksChartsTableAndSaving_dark() = walk("-dark")
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun picksChartsTableAndSaving_onASmallPhone() = walk("-small")
-
-    private fun picked(look: String) {
-        open()
-        rule.onAllNodesWithContentDescription("chart with", substring = true).onFirst().performTouchInput { click(center) }
+        rule.onAllNodesWithContentDescription("chart with", substring = true).onFirst().performScrollTo().performTouchInput { click(center) }
         await("See trips"); shot("picked$look")
-        rule.onAllNodesWithText("October 2026").onLast().assertIsDisplayed()
-        tap("See trips"); shot("trips$look")
-    }
-
-    @Test fun aColumn_saysItsNameAndTrips() = picked("")
-    @Test @Config(qualifiers = "+night") fun aColumn_dark() = picked("-dark")
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun aColumn_onASmallPhone() = picked("-small")
-
-    private fun query(look: String) {
-        open()
-        icon("More options"); tap("See as a query")
-        await("Run"); shot("query-from-view$look")
-        tap("Examples"); await("Ten longest trips"); shot("query-examples$look"); tap("Economy by month")
-        await("rows"); shot("query-chart$look")
-        tap("Table"); shot("query-table$look")
-        tap("Raw"); await("Exactly as the database answered"); shot("query-raw$look")
-        tap("Tables"); await("Tap a name"); shot("query-tables$look"); tap("trips")
-        rule.onNode(hasSetTextAction()).performTextReplacement("select kmm from trips"); tap("Run")
-        await("Did you mean “km”?"); shot("query-error$look")
-        rule.onNode(hasSetTextAction()).performTextReplacement("delete from trips"); tap("Run")
-        await("can only read")
+        tap("See trips"); shot("trips-sheet$look")
+        rule.onAllNodesWithText(" km", substring = true).onLast().performClick(); rule.mainClock.advanceTimeBy(2_000); back(); await("rows  ·")
+        // One row for each trip: as in the trip list, and a tap opens it.
+        ask("select id, km, standing_min, top_kmh from trips order by standing_min desc"); await("40 rows"); shot("trips$look")
+        toList("40 rows"); tap("Table"); shot("table$look")
+        tap("Raw"); await("Exactly as the database answered"); shot("raw$look")
+        ask("select to_place, sum(km) as km, count(*) as trips from trips group by to_place order by km desc"); await("rows  ·"); rule.onAllNodesWithText("Chart").onLast().performClick(); shot("bars$look")
+        ask("select count(*) as trips, sum(km) as km, avg(standing_min) as avg_standing_min from trips"); await("1 row"); await("See 40 trips"); shot("numbers$look")
+        ask("select trip_id, at, g, lat, lon from hard_events order by g desc limit 30"); await("30 rows"); shot("map$look")
+        ask("select kmm from trips"); await("Did you mean “km”?"); shot("error$look")
+        ask("delete from trips"); await("can only read")
         assertEquals(40, runBlocking { app.container.trips.all().size })
-        rule.onNode(hasSetTextAction()).performTextReplacement("select count(*) as trips, sum(km) as km from trips"); tap("Run")
-        await("1 row"); shot("query-numbers$look")
+        ask("select id from trips where km > 9999"); await("nothing matches"); shot("none$look")
     }
 
-    @Test fun queries() = query("")
-    @Test @Config(qualifiers = "+night") fun queries_dark() = query("-dark")
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun queries_onASmallPhone() = query("-small")
+    @Test fun answers() = walk("")
+    @Test @Config(qualifiers = "+night") fun answers_dark() = walk("-dark")
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun answers_onASmallPhone() = walk("-small")
+
+    private fun write(look: String) {
+        open()
+        tap("Schema"); await("Every table and column"); shot("schema$look")
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextInput("coolant"); shot("schema-find$look"); tap("peak_coolant_c")
+        rule.onNodeWithText("peak_coolant_c", substring = true).assertIsDisplayed()
+        icon("Undo"); icon("Redo")
+        field().performTextReplacement("select month, avg(moving_min) as avg_moving_min\nfrom trips -- mine\nwhere passenger = 0\ngroup by month"); tap("Run"); await("rows  ·")
+        field().performTextReplacement("select month, avg(moving_min) as avg_moving_min\nfrom trips -- mine\nwhere passenger = 0\ngroup by month ord"); await("order by"); shot("keys$look")
+        icon("Export"); await("Copy query"); shot("export$look"); tap("Copy query")
+        field().performTextReplacement("select month, avg(moving_min) as avg_moving_min\nfrom trips -- mine\nwhere passenger = 0\ngroup by month ord"); await("order by"); tap("order by"); field().performTextInput("month"); tap("Run"); await("rows  ·")
+        tap("Save"); await("Save this query"); rule.onAllNodes(hasSetTextAction()).onLast().performTextInput("Moving"); shot("save$look"); tap("Save")
+        await("Moving"); icon("Saved"); await("Examples"); shot("saved$look")
+        tap("Weekday traffic"); await("5 rows"); shot("traffic$look")
+    }
+
+    @Test fun writing() = write("")
+    @Test @Config(qualifiers = "+night") fun writing_dark() = write("-dark")
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun writing_onASmallPhone() = write("-small")
+
+    @Test fun aRow_opensItsTrip() {
+        open()
+        ask("select date, km from trips order by km desc limit 3"); await("3 rows"); tap("Table"); await("Tap a row to see its trips")
+        rule.onAllNodes(hasText("km", substring = true) and androidx.compose.ui.test.hasClickAction() and !hasSetTextAction()).onLast().performClick()
+        rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle(); shot("trip-page")
+        rule.waitUntil("the trip to open", 10_000) { rule.onAllNodesWithText("Schema").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test fun aViewFrom147_opensAsAQuery() {
+        runBlocking { app.container.db.savedViews().upsert(com.canis.hejje.data.db.SavedViewEntity(0, "old", "view", "Weekly", """{"show":[{"measure":"DISTANCE","way":"TOTAL"}],"split":"WEEK"}""", 1, 1)) }
+        open()
+        icon("Saved"); await("Weekly"); tap("Weekly"); await("rows  ·")
+        rule.onNodeWithText("group by t.week", substring = true).assertIsDisplayed(); shot("old-view")
+        assertEquals("still there for a phone on 1.47", "view", runBlocking { app.container.db.savedViews().all().single().kind })
+    }
 
     @Test fun nearASpot() {
         open()
-        tap("Only"); await("Near a spot"); into("Near a spot")
+        tap("Near a spot")
         await("Tap a junction"); shot("spot-start")
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Where you wait most"))
-        shot("spot-waits")
+        toList("Where you wait most"); shot("spot-waits")
         rule.onAllNodesWithText("standing still", substring = true).onFirst().performClick()
-        await("passed here"); shot("spot-chosen")
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Use this spot"))
-        tap("Use this spot")
-        await("Only what happened at the spot"); shot("spot-result")
+        await("passed here"); toList("What happened here"); shot("spot-chosen")
+        tap("What happened here")
+        await("within 200 m"); await(" ms"); shot("spot-result")
+    }
+
+    @Test fun theMapOfTheAnswer() {
+        open()
+        ask("select trip_id, at, g, lat, lon from hard_events order by g desc limit 30"); await("30 rows"); shot("map-look"); await("Open the map"); tap("Open the map")
+        await("Tap a point"); shot("result-map")
     }
 }

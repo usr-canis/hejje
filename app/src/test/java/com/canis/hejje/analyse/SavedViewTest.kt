@@ -9,7 +9,6 @@ import com.canis.hejje.domain.Split
 import com.canis.hejje.domain.Spot
 import com.canis.hejje.domain.TimePick
 import com.canis.hejje.domain.Way
-import com.canis.hejje.ui.analyse.READY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -21,7 +20,6 @@ class SavedViewTest {
 
     @Test fun everyView_comesBackTheSame() {
         same(AnalyseView())
-        READY.forEach { same(it.second) }
         for (m in Measure.entries) for (w in m.ways) for (s in Split.entries) same(AnalyseView(listOf(Pick(m, w)), split = s))
         for (k in TimePick.Kind.entries) for (n in listOf(0, 1, 7, 400)) same(AnalyseView(time = TimePick(k, n)))
         same(AnalyseView(time = TimePick(TimePick.Kind.RANGE, from = "2026-11-03T18:00", until = "2026-11-04T00:30")))

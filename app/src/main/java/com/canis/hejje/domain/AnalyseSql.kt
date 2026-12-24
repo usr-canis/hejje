@@ -13,8 +13,11 @@ import kotlin.math.cos
 object AnalyseSql {
     private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
-    /** @param mixed some trips burn litres and others kilograms: these are then never added up */
-    fun of(view: AnalyseView, today: LocalDate, mixed: Boolean = false): String {
+    /**
+     * @param mixed some trips burn litres and others kilograms: these are then never added up
+     * @param live "last month" is written as such, counted by the database from the day the query runs; else as its dates
+     */
+    fun of(view: AnalyseView, today: LocalDate, mixed: Boolean = false, live: Boolean = false): String {
         val spot = view.only.spot
         val key = key(view.split)
         val columns = listOfNotNull(key?.first) + (if (view.split == Split.TRIP) emptyList() else listOf("count(*) as trips")) +
@@ -24,7 +27,7 @@ object AnalyseSql {
             append("select ").append(columns.distinct().joinToString(",\n  ")).append("\nfrom trips t")
             if (spot != null) append("\njoin here h on h.trip_id = t.id")
             if (view.split == Split.TAG) append("\nleft join trip_tags g on g.trip_id = t.id")
-            where(view, today).takeIf { it.isNotEmpty() }?.let { append("\nwhere ").append(it.joinToString("\n  and ")) }
+            where(view, today, live).takeIf { it.isNotEmpty() }?.let { append("\nwhere ").append(it.joinToString("\n  and ")) }
             if (key != null && view.split != Split.TRIP) append("\ngroup by ").append(key.second)
             when {
                 key == null -> {}
@@ -107,7 +110,18 @@ object AnalyseSql {
         return (if (mixed && m.fuel) "case when count(distinct case when $h.fuel_l is not null then t.fuel_unit end) <= 1 then $sum end" else sum) + " as $label"
     }
 
-    private fun where(view: AnalyseView, today: LocalDate): List<String> = buildList {
+    /** The clock of the phone, as in the tables; SQLite's own now is in UTC. */
+    private fun day(vararg step: String) = "date('now', 'localtime'" + step.joinToString("") { ", '$it'" } + ")"
+
+    private fun live(t: TimePick): Pair<String, String>? = when (t.kind) {
+        TimePick.Kind.WEEK -> day("-6 days", "weekday 1", "-${7L * t.n} days") to day("-6 days", "weekday 1", "${7 - 7L * t.n} days")
+        TimePick.Kind.MONTH -> day("start of month", "-${t.n} months") to day("start of month", "${1L - t.n} months")
+        TimePick.Kind.YEAR -> day("start of year", "-${t.n} years") to day("start of year", "${1L - t.n} years")
+        TimePick.Kind.LAST_DAYS -> day("${1L - t.n.coerceAtLeast(1)} days") to day("1 days")
+        else -> null
+    }
+
+    private fun where(view: AnalyseView, today: LocalDate, live: Boolean): List<String> = buildList {
         val o = view.only
         val (from, until) = view.time.range(today)
         fun at(t: LocalDateTime) = "'" + stamp.format(t) + "'"
@@ -118,8 +132,14 @@ object AnalyseSql {
                 else -> "t.passenger = 0"
             },
         )
-        from?.let { add("t.started >= ${at(it)}") }
-        until?.let { add("t.started < ${at(it)}") }
+        val counted = if (live) live(view.time) else null
+        if (counted != null) {
+            add("t.started >= ${counted.first}")
+            add("t.started < ${counted.second}")
+        } else {
+            from?.let { add("t.started >= ${at(it)}") }
+            until?.let { add("t.started < ${at(it)}") }
+        }
         if (o.days.isNotEmpty()) add("t.day_no in (" + o.days.sorted().joinToString { (it - 1).toString() } + ")")
         val a = o.fromMin ?: 0
         val b = o.untilMin ?: 1440
@@ -160,7 +180,7 @@ object AnalyseSql {
     """.trimMargin()
 
     /** Metres north and east of the spot, squared and added: a circle. */
-    private fun circle(s: Spot, of: String): String {
+    fun circle(s: Spot, of: String): String {
         val y = "(${of}lat - ${num(s.lat)}) * 110540"
         val x = "(${of}lon - ${num(s.lon)}) * ${num(111_320.0 * cos(Math.toRadians(s.lat)))}"
         return "$y * $y + $x * $x <= ${s.radiusM} * ${s.radiusM}"

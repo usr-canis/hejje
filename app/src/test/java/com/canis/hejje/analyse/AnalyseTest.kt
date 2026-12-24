@@ -7,10 +7,8 @@ import com.canis.hejje.data.QueryError
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.TripRepository
 import com.canis.hejje.data.db.HejjeDb
-import com.canis.hejje.domain.Analyse
 import com.canis.hejje.domain.AnalyseSql
 import com.canis.hejje.domain.AnalyseView
-import com.canis.hejje.domain.Cell
 import com.canis.hejje.domain.DriveFacts
 import com.canis.hejje.domain.Measure
 import com.canis.hejje.domain.Only

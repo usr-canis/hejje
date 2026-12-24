@@ -8,20 +8,15 @@ import com.canis.hejje.data.QueryResult
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.TripRepository
 import com.canis.hejje.data.db.HejjeDb
-import com.canis.hejje.domain.Analyse
-import com.canis.hejje.domain.AnalyseSql
 import com.canis.hejje.domain.DriveFacts
 import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Measure
 import com.canis.hejje.domain.Pick
-import com.canis.hejje.domain.Split
 import com.canis.hejje.domain.SqlText
 import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.domain.Way
 import com.canis.hejje.ui.analyse.EXAMPLES
-import com.canis.hejje.ui.analyse.READY
-import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
@@ -34,7 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** What Hejje offers ready-made: the example queries, the ready views and the words for every column. */
+/** What Hejje offers ready-made: the example queries and the words for every column. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AnalyseReadyTest {
@@ -90,26 +85,22 @@ class AnalyseReadyTest {
         same("no reading twice or left out", (sums[1] as Double) / 60, warm.sumOf { it[2] as Double }); same("rpm", sums[0] as Double, warm.sumOf { (it[1] as Double) * (it[2] as Double) * 60 })
     }
 
-    @Test fun everyReadyView_isTheSameInTheDatabase() = runBlocking {
-        for ((name, view) in READY) {
-            val r = Analyse.compute(view, facts, null, today)
-            val got = copy.query(AnalyseSql.of(view, today, mixed = true))
-            val groups = r.groups.filter { it.trips.isNotEmpty() }
-            assertTrue(app.getString(name), groups.size > 1)
-            fun key(k: Any) = when (view.split) { Split.WEEKDAY -> (k as DayOfWeek).name.take(3).lowercase().replaceFirstChar { it.uppercase() }; else -> k.toString() }
-            val rows = got.rows.associateBy { (it[0] ?: "").toString() }
-            assertEquals(groups.map { key(it.key) }.toSet(), rows.keys); assertEquals("no group twice", got.rows.size, rows.size)
-            for (g in groups) {
-                val row = rows.getValue(key(g.key))
-                assertEquals(g.trips.size.toLong(), row[1])
-                // Trips have the column every query begins with; the rest follow in the order they were picked.
-                val rest = view.show.indices.filter { view.show[it].measure != Measure.TRIPS }
-                assertEquals(2 + rest.size, row.size)
-                rest.forEachIndexed { n, i ->
-                    val by = when (view.show[i].measure) { Measure.DISTANCE -> 1 / 1000.0; Measure.MOVING, Measure.STANDING, Measure.WARM_UP -> 1 / 60_000.0; Measure.AVERAGE_SPEED -> 3.6; else -> 1.0 }
-                    same("${app.getString(name)} ${g.key} ${view.show[i]}", g.cells[i].value?.let { it * by }, row[2 + n])
-                }
-            }
+    @Test fun theExamplesOfPlacesTrafficAndEngine_giveTheTripsOwnFigures() = runBlocking {
+        val mine = facts.filter { !it.passenger }
+        val places = example(R.string.analyse_ready_places).rows
+        assertEquals(mine.map { it.to }.toSet(), places.map { it[0] }.toSet())
+        for ((to, n, km) in places) mine.filter { it.to == to }.let { l -> assertEquals(l.size.toLong(), n); same("$to", l.sumOf { it.distanceM } / 1000, km) }
+        val traffic = example(R.string.analyse_ready_traffic).rows
+        assertEquals("Monday to Friday, in order", listOf("mon", "tue", "wed", "thu", "fri"), traffic.map { (it[0] as String).lowercase() })
+        traffic.forEachIndexed { d, (_, n, moving, standing, kmh) ->
+            val l = mine.filter { it.start.dayOfWeek.value == d + 1 }
+            assertEquals(l.size.toLong(), n); same("moving", l.map { it.movingMs / 60_000.0 }.average(), moving); same("standing", l.map { it.standingMs / 60_000.0 }.average(), standing)
+            same("speed", l.sumOf { it.distanceM } / l.sumOf { it.movingMs } * 3600, kmh)
+        }
+        for ((week, n, coolant, warm, volts) in example(R.string.analyse_ready_engine).rows) {
+            val l = mine.filter { com.canis.hejje.domain.Insights.weekStart(it.start.toLocalDate()).toString() == week }
+            fun avg(v: List<Double>) = v.takeIf { it.isNotEmpty() }?.average()
+            assertEquals(l.size.toLong(), n); same("coolant", avg(l.mapNotNull { it.coolant }), coolant); same("warm-up", avg(l.mapNotNull { it.warmUpMs?.div(60_000.0) }), warm); same("volts", avg(l.mapNotNull { it.startVolts }), volts)
         }
     }
 

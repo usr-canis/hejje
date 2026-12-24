@@ -111,6 +111,8 @@ fun StretchMap(
     /** What the map moves to: one point, or a part of the route. */
     focus: List<Pair<Double, Double>>? = null,
     centre: MapCentre = remember { MapCentre() },
+    /** Single positions. */
+    dots: List<Pair<Double, Double>> = emptyList(),
 ) {
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -136,7 +138,7 @@ fun StretchMap(
         }
     }
     if (mapView == null) {
-        StretchCanvas(lines, often, frame, a, b, stretch, onTap, onDrag, onDragEnd, dragging, highlight, size?.cover ?: 0.dp, modifier, description)
+        StretchCanvas(lines, often, frame, a, b, stretch, onTap, onDrag, onDragEnd, dragging, highlight, size?.cover ?: 0.dp, modifier, description, dots)
         return
     }
 
@@ -273,6 +275,10 @@ fun StretchMap(
         val s = style ?: return@LaunchedEffect
         runCatching { Layers.lines(s, lines, often, palette, stretch != null) }
     }
+    LaunchedEffect(style, dots) {
+        val s = style ?: return@LaunchedEffect
+        if (dots.isNotEmpty()) runCatching { Layers.dots(s, dots, palette) }
+    }
     LaunchedEffect(style, stretch != null) {
         runCatching { style?.getLayer("driven")?.setProperties(PropertyFactory.lineOpacity(if (often != null) 1f else drivenAlpha(stretch != null))) }
     }
@@ -331,6 +337,17 @@ private object Layers {
                 )
             }
         }
+    }
+
+    /** Under the picked one, whichever is drawn first. */
+    fun dots(style: Style, dots: List<Pair<Double, Double>>, palette: Palette) {
+        source(style, "dots", collection(dots.map { """{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[${num(it.second)},${num(it.first)}]}}""" }))
+        if (style.getLayer("dots") != null) return
+        val layer = CircleLayer("dots", "dots").withProperties(
+            PropertyFactory.circleRadius(if (dots.size > 200) 3.5f else 5f), PropertyFactory.circleColor(palette.accent.toArgb()), PropertyFactory.circleOpacity(0.75f),
+            PropertyFactory.circleStrokeColor(palette.routeCasing.toArgb()), PropertyFactory.circleStrokeWidth(if (dots.size > 200) 0f else 1.5f),
+        )
+        if (style.getLayer("grip") != null) style.addLayerBelow(layer, "grip") else style.addLayer(layer)
     }
 
     /** The picked moment, and the ring around an end while it is dragged. */
@@ -409,6 +426,7 @@ private fun StretchCanvas(
     cover: Dp,
     modifier: Modifier,
     description: String,
+    dots: List<Pair<Double, Double>> = emptyList(),
 ) {
     val palette = LocalPalette.current
     val density = LocalDensity.current
@@ -487,6 +505,7 @@ private fun StretchCanvas(
             drawCircle(palette.accent.copy(alpha = 0.16f), GRIP_DP.dp.toPx(), at(it.first, it.second))
             drawCircle(palette.accent, GRIP_DP.dp.toPx(), at(it.first, it.second), style = Stroke(1.5.dp.toPx()))
         }
+        for ((la, lo) in dots) drawCircle(palette.accent.copy(alpha = 0.75f), (if (dots.size > 200) 3.5.dp else 5.dp).toPx(), at(la, lo))
         highlight?.let {
             drawCircle(palette.routeCasing, 9.dp.toPx(), at(it.first, it.second))
             drawCircle(palette.accent, 6.dp.toPx(), at(it.first, it.second))
