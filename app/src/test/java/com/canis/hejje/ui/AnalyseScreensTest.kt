@@ -139,7 +139,7 @@ class AnalyseScreensTest {
         field().performTextReplacement("select month, avg(moving_min) as avg_moving_min\nfrom trips -- mine\nwhere passenger = 0\ngroup by month ord"); await("order by"); tap("order by"); field().performTextInput("month"); tap("Run"); await("rows  ·")
         tap("Save"); await("Save this query"); rule.onAllNodes(hasSetTextAction()).onLast().performTextInput("Moving"); shot("save$look"); tap("Save")
         await("Moving"); icon("Saved"); await("Examples"); shot("saved$look")
-        tap("Weekday traffic"); await("5 rows"); shot("traffic$look")
+        into("Weekday traffic"); await("5 rows"); shot("traffic$look")
     }
 
     @Test fun writing() = write("")

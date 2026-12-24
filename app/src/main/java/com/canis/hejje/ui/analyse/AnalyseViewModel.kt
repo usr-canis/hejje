@@ -14,9 +14,11 @@ import com.canis.hejje.domain.AnalyseView
 import com.canis.hejje.domain.DriveFacts
 import com.canis.hejje.domain.QueryText
 import com.canis.hejje.domain.SavedView
+import com.canis.hejje.domain.Split
 import com.canis.hejje.domain.Spot
 import com.canis.hejje.domain.SqlSpot
 import com.canis.hejje.domain.SqlTrips
+import com.canis.hejje.domain.TimePick
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -93,7 +95,14 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
         }
         val ran = kept.get<String>(RAN)
         // Back after the phone had closed the app: the same page again.
-        if (ran != null) run(ran, keep = false) else run(AnalyseSql.of(start, LocalDate.now(), live = true))
+        if (ran != null) run(ran, keep = false) else {
+            run(AnalyseSql.of(start, LocalDate.now(), live = true))
+            viewModelScope.launch {
+                // No drives in the time chosen in Insights: something to look at and change is a better beginning.
+                val first = _query.first { it !is QueryState.Running }
+                if (first is QueryState.Done && first.result.rows.isEmpty() && sql.value == first.sql) run(AnalyseSql.of(start.copy(time = TimePick(), split = Split.MONTH), LocalDate.now(), live = true))
+            }
+        }
     }
 
     private fun read(trips: List<TripWithTags>) {

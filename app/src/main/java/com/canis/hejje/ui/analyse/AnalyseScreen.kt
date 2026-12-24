@@ -57,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -182,11 +183,16 @@ fun AnalyseScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Un
         else if (done != null) { target = null; vm.write(uri, { Csv.text(done.result.columns, done.result.rows.asSequence()) }) { ok -> undo.show(if (ok) written else failed) } }
     }
     val list = rememberLazyListState()
-    fun run() {
-        haptics.tick(); focus.clearFocus(); vm.run(field.text)
-        // A long query would leave its answer below the edge of the page.
-        if (field.text.count { it == '\n' } > 9) scope.launch { list.animateScrollToItem(1) }
+    // An answer below the edge of the page, under a long query, is brought up: once, when it comes.
+    var brought by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(state) {
+        if (state !is QueryState.Done && state !is QueryState.Failed || brought == System.identityHashCode(state)) return@LaunchedEffect
+        brought = System.identityHashCode(state)
+        repeat(2) { withFrameNanos {} }
+        val page = list.layoutInfo
+        if (!typing && page.visibleItemsInfo.none { it.index == 1 && it.offset + it.size <= page.viewportEndOffset }) list.animateScrollToItem(1)
     }
+    fun run() { haptics.tick(); focus.clearFocus(); vm.run(field.text) }
     val copied = stringResource(R.string.query_copied)
     fun copy(s: String, say: String = copied) { haptics.confirm(); scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("SQL", s))) }; undo.show(say) }
 
