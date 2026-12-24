@@ -46,9 +46,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusTarget
+import com.canis.hejje.ui.LocalFocusRest
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -87,7 +85,7 @@ import kotlinx.coroutines.delay
  * back; the answer decides how it is shown, and its rows lead to the trips behind them. Leaving the page ends the chat.
  */
 @Composable
-fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Unit, onSpot: () -> Unit, onPinned: () -> Unit, onMap: () -> Unit, onAll: (String) -> Unit) {
+fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, toTrip: (Long) -> Unit, toSpot: () -> Unit, toPinned: () -> Unit, toMap: () -> Unit, toAll: (String) -> Unit) {
     val placed by vm.placed.collectAsStateWithLifecycle()
     val asked by vm.asked.collectAsStateWithLifecycle()
     val answers by vm.answers.collectAsStateWithLifecycle()
@@ -129,8 +127,15 @@ fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Unit, 
     var pinning by rememberSaveable { mutableStateOf<Long?>(null) }
     var menu by remember { mutableStateOf(false) }
     // Cleared focus goes back to the editor on older phones, and the keyboard would stay over the answer: it is given away instead.
-    val away = remember { FocusRequester() }
-    fun send() { haptics.tick(); away.requestFocus(); keyboard?.hide(); large = false; vm.type(field.text); vm.send() }
+    // To a place that outlives this page, or the next page's first field would get it.
+    val rest = LocalFocusRest.current
+    fun rest() { rest?.requestFocus(); keyboard?.hide() }
+    val onTrip = { id: Long -> rest(); toTrip(id) }
+    val onSpot = { rest(); toSpot() }
+    val onPinned = { rest(); toPinned() }
+    val onMap = { rest(); toMap() }
+    val onAll = { look: String -> rest(); toAll(look) }
+    fun send() { haptics.tick(); rest(); large = false; vm.type(field.text); vm.send() }
 
     // ---- The chat ----
     val list = rememberLazyListState()
@@ -160,7 +165,6 @@ fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Unit, 
                 }
             }
         }
-        Box(Modifier.focusRequester(away).focusTarget())
         if (!large) Box(Modifier.weight(1f).fillMaxWidth()) {
             if (asked.isEmpty()) Hello(all, pins, vm.beginning) { q, uuid -> haptics.tick(); vm.place(q, uuid) }
             else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {

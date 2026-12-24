@@ -55,6 +55,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -376,6 +379,12 @@ private fun OpenLiveMap(container: AppContainer, nav: NavHostController, elsewhe
     }
 }
 
+/**
+ * A place for the focus outside every page. A page that goes while it holds the focus hands it, on older phones, to the
+ * first field of the next page, and the keyboard opens by itself: such a page gives the focus here before it goes.
+ */
+val LocalFocusRest = staticCompositionLocalOf<FocusRequester?> { null }
+
 @Composable
 private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay: Boolean, onTripOpened: () -> Unit) {
     val nav = rememberNavController()
@@ -406,10 +415,11 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
     val places by placesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val garage by remember { container.settings.data.map { it.vehicles }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(initialValue = container.settings.current.vehicles)
+    val focusRest = remember { FocusRequester() }
     val density = LocalDensity.current
     val reduceMotion = LocalReduceMotion.current
     val back = remember(density, reduceMotion) { BackMotion(with(density) { BackMotion.SHIFT.roundToPx() }, reduceMotion) }
-    CompositionLocalProvider(LocalUndo provides undoHost, LocalPlaces provides places, LocalBackMotion provides back, LocalGarage provides garage) {
+    CompositionLocalProvider(LocalUndo provides undoHost, LocalPlaces provides places, LocalBackMotion provides back, LocalGarage provides garage, LocalFocusRest provides focusRest) {
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             // Without the bottom bar the snackbar would sit under the gesture area.
@@ -423,6 +433,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
             Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
                 // Makes replay videos out of sight, behind every screen, while the app is open.
                 ReplayHost(container.replays)
+                Box(Modifier.focusRequester(focusRest).focusTarget())
                 NavHost(
                     nav, startDestination = Routes.TRIPS,
                     enterTransition = { back.active = false; if (isTabSwitch()) NavMotion.tabEnter else NavMotion.forwardEnter },
@@ -476,9 +487,9 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                     ) { at ->
                         ScreenBackground {
                             com.canis.hejje.ui.analyse.AskScreen(
-                                analyseViewModel(at), onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }, onSpot = { nav.navigate(Routes.ANALYSE_SPOT) },
-                                onPinned = { nav.navigate(Routes.ANALYSE_SAVED) }, onMap = { nav.navigate(Routes.ANALYSE_MAP) },
-                                onAll = { nav.navigate("analyse-answer?look=$it") },
+                                analyseViewModel(at), onBack = { nav.popBackStack() }, toTrip = { nav.navigate(Routes.trip(it)) }, toSpot = { nav.navigate(Routes.ANALYSE_SPOT) },
+                                toPinned = { nav.navigate(Routes.ANALYSE_SAVED) }, toMap = { nav.navigate(Routes.ANALYSE_MAP) },
+                                toAll = { nav.navigate("analyse-answer?look=$it") },
                             )
                         }
                     }
