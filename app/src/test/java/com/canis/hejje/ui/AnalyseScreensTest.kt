@@ -100,7 +100,7 @@ class AnalyseScreensTest {
     }
 
     private fun field() = rule.onNode(hasSetTextAction())
-    private fun ask(sql: String) { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasSetTextAction()); field().performTextReplacement(sql); tap("Run") }
+    private fun ask(sql: String) { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasSetTextAction()); field().performTextReplacement(sql); rule.mainClock.advanceTimeBy(500); tap("Run") }
     private fun toList(text: String) { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text, substring = true)); rule.mainClock.advanceTimeBy(500) }
 
     private fun walk(look: String) {

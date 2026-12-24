@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -101,7 +102,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
     // The map moves to a spot chosen from the list, not to one that was just touched on it.
     var focus by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     fun choose(s: Spot, move: Boolean) {
-        haptics.tick(); lat = s.lat; lon = s.lon
+        haptics.tick(); lat = short(s.lat); lon = short(s.lon)
         if (move) { name = s.name; own = false } else if (!own) name = ""
         if (move) focus = ring(s.copy(radiusM = 500)).let { r -> r.lat.toList().zip(r.lon.toList()) }
     }
@@ -122,6 +123,8 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
         more = R.string.analyse_spot_more,
         head = {
             Column(Modifier.padding(bottom = 16.dp)) {
+                // Or the first field takes the focus on older phones, and the keyboard comes up by itself.
+                androidx.compose.foundation.layout.Box(Modifier.focusTarget())
                 Headline(
                     if (spot == null) stringResource(R.string.analyse_near) else spot.name.ifBlank { stringResource(R.string.analyse_spot_here) },
                     if (spot == null) stringResource(R.string.analyse_spot_tap) else passed?.let { pluralStringResource(R.plurals.analyse_passed, it, it) } ?: stringResource(R.string.analyse_counting),
@@ -193,3 +196,6 @@ private fun SpotRow(title: String, text: String?, number: Int? = null, onClick: 
         }
     }
 }
+
+/** To a tenth of a metre: more digits only make the query longer. */
+private fun short(degrees: Double) = Math.round(degrees * 1e6) / 1e6

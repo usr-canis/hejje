@@ -1351,8 +1351,8 @@
     <string name="analyse_spot_here">This spot</string>
     <string name="analyse_counting">Counting trips…</string>
     <plurals name="analyse_passed">
-        <item quantity="one">%d of the trips chosen passed here</item>
-        <item quantity="other">%d of the trips chosen passed here</item>
+        <item quantity="one">%d of your drives passed here</item>
+        <item quantity="other">%d of your drives passed here</item>
     </plurals>
     <string name="analyse_metres">%1$d m</string>
     <string name="analyse_spot_name">Name, such as Lake junction</string>

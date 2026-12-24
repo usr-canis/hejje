@@ -16,6 +16,7 @@ import com.canis.hejje.domain.QueryText
 import com.canis.hejje.domain.SavedView
 import com.canis.hejje.domain.Split
 import com.canis.hejje.domain.Spot
+import com.canis.hejje.domain.SqlEdits
 import com.canis.hejje.domain.SqlSpot
 import com.canis.hejje.domain.SqlTrips
 import com.canis.hejje.domain.TimePick
@@ -68,6 +69,9 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
     val opened: StateFlow<String?> = kept.getStateFlow(OPENED, null)
     val openedText: StateFlow<String> = kept.getStateFlow(OPENED_TEXT, "")
 
+    /** Undo and redo last as long as the query does, also over a visit to a trip. */
+    val edits = SqlEdits()
+
     /** Raised when the text was replaced by a tap, not by typing. */
     val placed: StateFlow<Int> = kept.getStateFlow(PLACED, 0)
 
@@ -96,11 +100,11 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
         val ran = kept.get<String>(RAN)
         // Back after the phone had closed the app: the same page again.
         if (ran != null) run(ran, keep = false) else {
-            run(AnalyseSql.of(start, LocalDate.now(), live = true))
+            run(AnalyseSql.of(start, LocalDate.now(), live = true), mine = false)
             viewModelScope.launch {
                 // No drives in the time chosen in Insights: something to look at and change is a better beginning.
                 val first = _query.first { it !is QueryState.Running }
-                if (first is QueryState.Done && first.result.rows.isEmpty() && sql.value == first.sql) run(AnalyseSql.of(start.copy(time = TimePick(), split = Split.MONTH), LocalDate.now(), live = true))
+                if (first is QueryState.Done && first.result.rows.isEmpty() && sql.value == first.sql) run(AnalyseSql.of(start.copy(time = TimePick(), split = Split.MONTH), LocalDate.now(), live = true), mine = false)
             }
         }
     }
@@ -140,8 +144,11 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
         kept[PLACED] = placed.value + 1
     }
 
-    /** @param keep false: what is typed by now stays in the field */
-    fun run(text: String = sql.value, keep: Boolean = true) {
+    /**
+     * @param keep false: what is typed by now stays in the field
+     * @param mine false: Hejje's own beginning, not one to find again
+     */
+    fun run(text: String = sql.value, keep: Boolean = true, mine: Boolean = true) {
         if (keep && text != sql.value) place(text)
         kept[RAN] = text
         running?.cancel()
@@ -152,7 +159,7 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
                 container.analyse.refresh { done, of -> _state.update { it.copy(done = done, of = of) } }
                 val done = QueryState.Done(text, container.analyse.query(text))
                 _query.value = done
-                container.recentQueries.update { l -> (listOf(text) + (l - text)).take(RECENT) }
+                if (mine) container.recentQueries.update { l -> (listOf(text) + (l - text)).take(RECENT) }
                 link(done)
             } catch (e: CancellationException) {
                 throw e
@@ -190,8 +197,8 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
 
     // ---- Near a spot ----
 
-    /** How many trips passed [spot]. */
-    suspend fun passed(spot: Spot): Int = container.analyse.near(spot, _state.value.facts).size
+    /** How many drives passed [spot], without those as a passenger, as in [askSpot]. */
+    suspend fun passed(spot: Spot): Int = container.analyse.near(spot, _state.value.facts).values.count { !it.passenger }
     suspend fun waits() = container.analyse.waits()
     suspend fun roads(trips: List<TripWithTags>) = container.roadLines.roads(trips, trips.mapTo(HashSet()) { it.trip.id })
 

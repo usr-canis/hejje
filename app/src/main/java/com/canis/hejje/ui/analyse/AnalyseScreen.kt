@@ -60,11 +60,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -121,7 +124,7 @@ fun AnalyseScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Un
     val f = rememberFormatter(settings.miles)
     val haptics = rememberHaptics()
     val undo = LocalUndo.current
-    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -131,7 +134,7 @@ fun AnalyseScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Un
     LifecycleResumeEffect(vm) { vm.resumed(); onPauseOrDispose {} }
 
     // ---- The text being written ----
-    val edits = remember { SqlEdits() }
+    val edits = vm.edits
     var steps by remember { mutableIntStateOf(0) }
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(sql, TextRange(sql.length))) }
     fun write(new: TextFieldValue) {
@@ -192,7 +195,9 @@ fun AnalyseScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Un
         val page = list.layoutInfo
         if (!typing && page.visibleItemsInfo.none { it.index == 1 && it.offset + it.size <= page.viewportEndOffset }) list.animateScrollToItem(1)
     }
-    fun run() { haptics.tick(); focus.clearFocus(); vm.run(field.text) }
+    // Cleared focus goes back to the editor on older phones, and the keyboard would stay over the answer: it is given away instead.
+    val away = remember { FocusRequester() }
+    fun run() { haptics.tick(); away.requestFocus(); keyboard?.hide(); vm.run(field.text) }
     val copied = stringResource(R.string.query_copied)
     fun copy(s: String, say: String = copied) { haptics.confirm(); scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("SQL", s))) }; undo.show(say) }
 
@@ -215,6 +220,7 @@ fun AnalyseScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Un
                 }
             }
         }
+        Box(Modifier.focusRequester(away).focusTarget())
         val scroll = rememberScrollState()
         val across = rememberScrollState()
         val order = remember(done, sort) {
@@ -244,7 +250,7 @@ fun AnalyseScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Un
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = if (pick != null) 128.dp else 48.dp)) {
                 item(key = "editor") {
-                    HejjeCard(Modifier.padding(horizontal = ScreenPadding).fillMaxWidth(), padding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
+                    HejjeCard(Modifier.padding(horizontal = ScreenPadding).fillMaxWidth(), padding = PaddingValues(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 16.dp)) {
                         val open = saved.firstOrNull { it.uuid == opened }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -255,6 +261,7 @@ fun AnalyseScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Un
                             val (canUndo, canRedo) = steps.let { edits.canUndo to edits.canRedo }
                             IconButton(onClick = { step(edits.undo(SqlEdits.Step(field.text, field.selection.min))) }, enabled = canUndo) { Icon(HejjeIcons.Undo, stringResource(R.string.query_undo)) }
                             IconButton(onClick = { step(edits.redo(SqlEdits.Step(field.text, field.selection.min))) }, enabled = canRedo) { Icon(HejjeIcons.Undo, stringResource(R.string.query_redo), Modifier.graphicsLayer { scaleX = -1f }) }
+                            Action(R.string.action_save, enabled = field.text.isNotBlank() && (open == null || field.text != openedText)) { sheet = "save" }
                         }
                         val bad = (state as? QueryState.Failed)?.takeIf { it.sql == field.text }?.error?.let { e ->
                             e.detail.takeIf { e.kind == QueryError.Kind.NO_SUCH_COLUMN || e.kind == QueryError.Kind.NO_SUCH_TABLE || e.kind == QueryError.Kind.NEAR }
@@ -270,7 +277,6 @@ fun AnalyseScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Un
                             else Button(onClick = { run() }, enabled = field.text.isNotBlank()) { Text(stringResource(R.string.query_run)) }
                             Action(R.string.query_schema) { sheet = "schema" }
                             Action(R.string.analyse_near) { onSpot() }
-                            if (field.text.isNotBlank() && (open == null || field.text != openedText)) Action(R.string.action_save) { sheet = "save" }
                         }
                     }
                 }
@@ -396,7 +402,7 @@ fun AnalyseScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Un
         }
         if (typing) {
             val offers = remember(field) { if (field.selection.collapsed) SqlHelp.offers(field.text, field.selection.min) else emptyList() }
-            SqlKeys(offers, { o -> haptics.tick(); put(if (o.text.endsWith("(")) o.text else o.text + " ", o.from) }) { s -> put(s) }
+            SqlKeys(offers, { o -> haptics.tick(); put(if (o.text.endsWith("(")) o.text else o.text + " ", o.from) }, { s -> put(s) }, { if (field.text.isNotBlank()) run() })
         }
     }
 
@@ -426,8 +432,8 @@ private const val CLIP = 200_000
 private const val LINE = 2_000
 
 @Composable
-private fun Action(name: Int, onClick: () -> Unit) =
-    TextButton(onClick, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(stringResource(name), color = LocalPalette.current.accentText) }
+private fun Action(name: Int, enabled: Boolean = true, onClick: () -> Unit) =
+    TextButton(onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(stringResource(name), color = if (enabled) LocalPalette.current.accentText else androidx.compose.ui.graphics.Color.Unspecified) }
 
 private fun nameOf(l: Look) = when (l) {
     Look.NUMBERS -> R.string.query_numbers

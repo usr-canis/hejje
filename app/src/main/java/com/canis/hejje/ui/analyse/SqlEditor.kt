@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -21,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -141,10 +143,10 @@ private val SIGNS = listOf("(", ")", ",", ".", "'", "=", "<", ">", "*", "/", "-"
 
 /** Over the keyboard: what could come next, and the signs a phone's keyboard hides. */
 @Composable
-fun SqlKeys(offers: List<SqlHelp.Offer>, onOffer: (SqlHelp.Offer) -> Unit, onSign: (String) -> Unit) {
+fun SqlKeys(offers: List<SqlHelp.Offer>, onOffer: (SqlHelp.Offer) -> Unit, onSign: (String) -> Unit, onRun: () -> Unit) {
     val mono = monoStyle()
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (offers.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 offers.forEach { o ->
@@ -155,12 +157,15 @@ fun SqlKeys(offers: List<SqlHelp.Offer>, onOffer: (SqlHelp.Offer) -> Unit, onSig
                     ) { Text(o.text, style = mono, color = LocalPalette.current.accentText, maxLines = 1) }
                 }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
-                SIGNS.forEach { s ->
-                    Box(Modifier.focusProperties { canFocus = false }.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onSign(s) }.size(44.dp, 48.dp), contentAlignment = Alignment.Center) {
-                        Text(s, style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
+                    SIGNS.forEach { s ->
+                        Box(Modifier.focusProperties { canFocus = false }.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onSign(s) }.size(44.dp, 48.dp), contentAlignment = Alignment.Center) {
+                            Text(s, style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace))
+                        }
                     }
                 }
+                TextButton(onRun, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.query_run), color = LocalPalette.current.accentText) }
             }
         }
     }
