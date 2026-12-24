@@ -176,15 +176,16 @@ class AnalyseScreensTest {
     @Test fun backFromATrip_theChatIsWhereItWas() {
         open()
         ask("select month, count(*) as trips, sum(km) as km, sum(moving_min) as moving_min from trips group by month order by month"); await("Chart")
-        ask("select id, km from trips order by km desc limit 3"); await("3 rows")
-        fun top() = rule.onNodeWithText("order by km desc limit 3", substring = true).fetchSemanticsNode().positionInRoot.y
-        rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
-        val before = top()
+        ask("select id, km from trips order by km desc limit 7"); await("7 rows")
+        fun top() = rule.onNodeWithText("order by km desc limit 7", substring = true).fetchSemanticsNode().positionInRoot.y
+        // The question is brought up once its answer is drawn: where it stands counts only when it stands still.
+        fun still(): Float { var y = top(); var same = 0; while (same < 3) { rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); Thread.sleep(100); val now = top(); same = if (now == y) same + 1 else 0; y = now }; return y }
+        val before = still()
         rule.onAllNodes(hasText("km", substring = true) and androidx.compose.ui.test.hasClickAction() and !hasSetTextAction()).onLast().performClick()
         rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
         rule.waitUntil("the trip to open", 10_000) { rule.onAllNodesWithText("Schema").fetchSemanticsNodes().isEmpty() }
-        back(); await("3 rows"); rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
-        assertEquals(before, top(), 2f)
+        back(); await("7 rows")
+        assertEquals(before, still(), 2f)
     }
 
     @Test fun editing_aPinnedQuery_offersItsPlace() {
