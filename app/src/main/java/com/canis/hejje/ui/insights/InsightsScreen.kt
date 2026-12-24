@@ -317,7 +317,7 @@ fun InsightsScreen(
         HejjeTopBar(stringResource(R.string.tab_insights)) {
             // Its text ends on the page's edge, as everything below does.
             if (all.summaries.isNotEmpty()) TextButton(onClick = { onAnalyse(kind, back, who) }, Modifier.padding(end = 4.dp)) {
-                Icon(HejjeIcons.Analyse, null, Modifier.size(20.dp))
+                if (com.canis.hejje.ui.analyse.engineShown()) com.canis.hejje.ui.analyse.EngineFace(null, 38.dp) else Icon(HejjeIcons.Analyse, null, Modifier.size(20.dp))
                 Text(stringResource(R.string.analyse_title), Modifier.padding(start = 8.dp), color = LocalPalette.current.accentText)
             }
         }

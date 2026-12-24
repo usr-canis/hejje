@@ -80,7 +80,7 @@ private fun ring(s: Spot): MapRoute {
 @Composable
 fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val saved by vm.saved.collectAsStateWithLifecycle()
+    val pins by vm.pinned.collectAsStateWithLifecycle()
     val settings by LocalContainer.current.settings.data.collectAsStateWithLifecycle()
     val f = rememberFormatter(settings.miles)
     val takes = remember(vm) { vm.takesSpot() }
@@ -149,7 +149,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        val yours = saved.mapNotNull { SavedView.decode(it.body)?.only?.spot }.filter { it.name.isNotEmpty() }.distinctBy { it.name }
+        val yours = pins.mapNotNull { SavedView.decode(it.e.body)?.only?.spot }.filter { it.name.isNotEmpty() }.distinctBy { it.name }
         if (yours.isNotEmpty()) item(key = "yours") {
             Column {
                 SectionTitle(stringResource(R.string.analyse_spots_yours))

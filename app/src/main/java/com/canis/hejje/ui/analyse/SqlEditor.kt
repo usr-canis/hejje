@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -112,7 +113,7 @@ fun monoStyle(): TextStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily
 
 /** The query with its line numbers. Lines are never broken: a long one is scrolled, so each keeps its number. */
 @Composable
-fun SqlEditor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, bad: String?, onFocus: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun SqlEditor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, bad: String?, onFocus: (Boolean) -> Unit, modifier: Modifier = Modifier, min: androidx.compose.ui.unit.Dp = 72.dp, max: androidx.compose.ui.unit.Dp = 320.dp, focus: androidx.compose.ui.focus.FocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }) {
     val mono = monoStyle()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val colours = sqlColours()
@@ -123,13 +124,13 @@ fun SqlEditor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, bad: St
     var writing by remember { mutableStateOf(false) }
     // Done writing: long lines are read from their beginning.
     LaunchedEffect(writing) { if (!writing) across.animateScrollTo(0) }
-    Row(modifier.fillMaxWidth().heightIn(min = 72.dp, max = 320.dp).verticalScroll(rememberScrollState())) {
+    Row(modifier.fillMaxWidth().heightIn(min = min, max = max).verticalScroll(rememberScrollState())) {
         Text((1..lines).joinToString("\n"), Modifier.padding(end = 12.dp).clearAndSetSemantics {}, style = mono, color = muted.copy(alpha = 0.7f), textAlign = TextAlign.End)
         BoxWithConstraints(Modifier.weight(1f)) {
             val wide = maxWidth
             Box(Modifier.horizontalScroll(across)) {
                 BasicTextField(
-                    value, onChange, Modifier.widthIn(min = wide).heightIn(min = 72.dp).onFocusChanged { writing = it.isFocused; onFocus(it.isFocused) }.semantics { contentDescription = label },
+                    value, onChange, Modifier.focusRequester(focus).widthIn(min = wide).heightIn(min = min).onFocusChanged { writing = it.isFocused; onFocus(it.isFocused) }.semantics { contentDescription = label },
                     textStyle = mono.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(LocalPalette.current.accent), visualTransformation = shown,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
                     decorationBox = { inner -> Box { if (value.text.isEmpty()) Text(stringResource(R.string.query_hint), style = mono, color = muted); inner() } },
@@ -143,7 +144,7 @@ private val SIGNS = listOf("(", ")", ",", ".", "'", "=", "<", ">", "*", "/", "-"
 
 /** Over the keyboard: what could come next, and the signs a phone's keyboard hides. */
 @Composable
-fun SqlKeys(offers: List<SqlHelp.Offer>, onOffer: (SqlHelp.Offer) -> Unit, onSign: (String) -> Unit, onRun: () -> Unit) {
+fun SqlKeys(offers: List<SqlHelp.Offer>, onOffer: (SqlHelp.Offer) -> Unit, onSign: (String) -> Unit) {
     val mono = monoStyle()
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -165,7 +166,6 @@ fun SqlKeys(offers: List<SqlHelp.Offer>, onOffer: (SqlHelp.Offer) -> Unit, onSig
                         }
                     }
                 }
-                TextButton(onRun, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.query_run), color = LocalPalette.current.accentText) }
             }
         }
     }

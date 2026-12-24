@@ -55,11 +55,11 @@
 - **All roads driven** is one map of every road you took in the chosen time, stronger where you drove more often. Each road counts once. Tap a road to see its drives.
 - Pick a period and step back through earlier ones; every section follows it. Filter by vehicle.
 - Overview compared with the last period, highlights, a calendar, and when, how and where you drive.
-- **Analyse** (the button at the top of Insights) answers your own questions, asked in SQL:
+- **Ask Engine** (the button at the top of Insights) answers your own questions, asked in SQL, as a chat: you send a query, the engine asks the database and brings back the answer. Leaving the page ends the chat; nothing of it is stored.
   - An editor with colours, line numbers, undo and suggestions as you type. A mistake is explained in plain words. **Schema** lists every table and column with its meaning and unit.
-  - The answer shows itself as it fits: numbers, trips, charts or a map, and always as a table or raw. Tap a trip to open it, or a month, a place or a bar to see its trips.
+  - The answer shows itself as it fits: numbers, trips, charts that say what each figure and column is, or a map, and always as a table or raw. Tap a trip to open it, or a month, a place or a bar to see its trips.
   - **Near a spot:** choose a junction or a road on the map, and it is written into your query. Readings are 5 seconds apart, so a quick pass through a small circle is approximate.
-  - Save queries, start from examples, download the answer as a CSV, and copy or share the query.
+  - Pin queries to keep them at hand (they are in your backups), change and send an earlier one again, start from examples, download the answer as a CSV, and copy or share the query.
   - Queries only read, on a copy of your trips, and stop at 5,000 rows or 10 seconds. What was not measured is empty, never zero.
 - **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it, to the second. Drag either end on the map to adjust it. Hejje also suggests stretches you've driven three or more times.
 
@@ -97,7 +97,7 @@
 - **Private places:** add Home, Work and more. Routes near them are always hidden on shared pictures, videos, PDFs and GPX files, and can be hidden in the app too.
 - What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), areas about 22 km wide sent to iNaturalist and GBIF for the wildlife of a trip, and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names (never from inside a private place), and the text of a map search.
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
-- Saved queries of Analyse are in the backup file as well. Hejje 1.46 and older ignore them.
+- Pinned queries of Ask Engine are in the backup file as well. Hejje 1.46 and older ignore them.
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand)
   - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Only what changed is sent. Edits made on two devices are joined; when both changed the same thing, the newest is kept and the older one stays in GitHub's history. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. Saved queries of Analyse are sent too. The access token is stored encrypted on the phone.

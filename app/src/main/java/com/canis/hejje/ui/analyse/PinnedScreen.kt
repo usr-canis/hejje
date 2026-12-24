@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,9 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
-import com.canis.hejje.data.db.SavedViewEntity
-import com.canis.hejje.domain.AnalyseSql
-import com.canis.hejje.domain.SavedView
 import com.canis.hejje.domain.SqlText
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
@@ -46,8 +42,6 @@ import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.rememberHaptics
-import com.canis.hejje.ui.theme.LocalPalette
-import java.time.LocalDate
 
 /** Queries to start from. Every one of them runs in the tests. */
 internal val EXAMPLES = listOf(
@@ -62,55 +56,42 @@ internal val EXAMPLES = listOf(
     R.string.query_example_warm to "select cast(coolant_c / 10 as int) * 10 as coolant_from_c,\n  sum(rpm_moving * rpm_sec) / sum(rpm_sec) as avg_rpm,\n  sum(rpm_sec) / 60 as minutes\nfrom readings\nwhere coolant_c is not null and rpm_sec > 0\ngroup by 1\norder by 1",
 )
 
-/** The queries kept, the ones run just now, and some to start from. */
+/** The queries kept at hand, and some to start from. A tap puts one into the field. */
 @Composable
-fun SavedScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
-    val saved by vm.saved.collectAsStateWithLifecycle()
-    val recent by vm.recent.collectAsStateWithLifecycle()
+fun PinnedScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
+    val pins by vm.pinned.collectAsStateWithLifecycle()
     val github by LocalContainer.current.github.config.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val undo = LocalUndo.current
     var naming by rememberSaveable { mutableStateOf<String?>(null) }
-    val deleted = stringResource(R.string.analyse_deleted)
+    val unpinned = stringResource(R.string.ask_unpinned)
     val newer = stringResource(R.string.analyse_newer)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    fun start(sql: String) { haptics.tick(); vm.open(sql); onBack() }
     Column(Modifier.fillMaxSize()) {
-        HejjeTopBar(stringResource(R.string.analyse_saved), onBack) {
-            TextButton(onClick = { start("") }) { Text(stringResource(R.string.query_new), color = LocalPalette.current.accentText) }
-        }
+        HejjeTopBar(stringResource(R.string.ask_pinned), onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 48.dp)) {
-            item(key = "saved") {
-                if (saved.isEmpty()) Text(stringResource(R.string.analyse_saved_none), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge, color = muted)
+            item(key = "pinned") {
+                if (pins.isEmpty()) Text(stringResource(R.string.ask_pinned_none), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge, color = muted)
                 else Column {
-                    Entries(saved) { e ->
-                        // What was chosen from lists in 1.47.0 is written as a query when it is opened.
-                        val sql = remember(e) { if (e.kind == SavedView.QUERY) e.body else SavedView.decode(e.body)?.let { AnalyseSql.of(it, LocalDate.now(), live = true) } }
-                        Entry(e.name, sql ?: newer, onClick = { if (sql != null) { haptics.tick(); vm.open(e); onBack() } else undo.show(newer) }, onRename = { naming = e.uuid }.takeIf { sql != null }) {
+                    Entries(pins) { p ->
+                        Entry(p.e.name, p.sql ?: newer, onClick = { if (p.sql != null) { haptics.tick(); vm.place(p.sql, p.e.uuid); onBack() } else undo.show(newer) }, onRename = { naming = p.e.uuid }.takeIf { p.sql != null }) {
                             haptics.confirm()
-                            vm.delete(e)
-                            undo.offer(deleted) { vm.putBack(e) }
+                            vm.unpin(p.e)
+                            undo.offer(unpinned) { vm.putBack(p.e) }
                         }
                     }
                     Text(stringResource(if (github.on) R.string.analyse_backed_up else R.string.analyse_kept_here), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = muted)
                 }
             }
-            val others = recent.filter { r -> saved.none { it.body == r } && EXAMPLES.none { it.second == r } }
-            if (others.isNotEmpty()) item(key = "recent") {
-                Column {
-                    SectionTitle(stringResource(R.string.query_recent))
-                    Entries(others) { q -> Entry(null, q, { start(q) }) }
-                }
-            }
             item(key = "examples") {
                 Column {
                     SectionTitle(stringResource(R.string.query_examples))
-                    Entries(EXAMPLES) { (name, q) -> Entry(stringResource(name), q, { start(q) }) }
+                    Entries(EXAMPLES) { (name, q) -> Entry(stringResource(name), q, { haptics.tick(); vm.place(q); onBack() }) }
                 }
             }
         }
     }
-    saved.firstOrNull { it.uuid == naming }?.let { e: SavedViewEntity ->
+    pins.firstOrNull { it.e.uuid == naming }?.e?.let { e ->
         NameSheet(stringResource(R.string.obd_rename), e.name, false, { naming = null }) { name, _ -> haptics.confirm(); vm.rename(e, name); naming = null }
     }
 }
@@ -139,7 +120,7 @@ private fun Entry(name: String?, sql: String, onClick: () -> Unit, onRename: (()
             IconButton(onClick = { menu = true }) { Icon(HejjeIcons.More, stringResource(R.string.analyse_more_of, name.orEmpty())) }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                 if (onRename != null) DropdownMenuItem(text = { Text(stringResource(R.string.obd_rename)) }, onClick = { menu = false; onRename() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { menu = false; onDelete() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.ask_unpin)) }, onClick = { menu = false; onDelete() })
             }
         }
     }

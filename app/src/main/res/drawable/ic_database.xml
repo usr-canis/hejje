@@ -1,0 +1,8 @@
+<!-- The database the engine asks: drawn as the engine is, for day and night alike. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="78dp" android:height="86dp" android:viewportWidth="78" android:viewportHeight="86">
+    <path android:pathData="M8,16v54c0,6 14,11 31,11s31,-5 31,-11V16z" android:fillColor="#E7DECB" android:strokeColor="#1F262D" android:strokeWidth="2.4" android:strokeLineJoin="round" />
+    <path android:pathData="M8,34c0,6 14,11 31,11s31,-5 31,-11v8c0,6 -14,11 -31,11S8,48 8,42z" android:fillColor="#6B7683" android:strokeColor="#1F262D" android:strokeWidth="2.4" android:strokeLineJoin="round" />
+    <path android:pathData="M8,58c0,6 14,11 31,11s31,-5 31,-11v8c0,6 -14,11 -31,11S8,72 8,66z" android:fillColor="#6B7683" android:strokeColor="#1F262D" android:strokeWidth="2.4" android:strokeLineJoin="round" />
+    <path android:pathData="M8,16a31,11 0,1 1,62 0a31,11 0,1 1,-62 0z" android:fillColor="#A3ABB5" android:strokeColor="#1F262D" android:strokeWidth="2.4" />
+    <path android:pathData="M55,27h7v5h-7z" android:fillColor="#E9B23C" android:strokeColor="#1F262D" android:strokeWidth="1.6" android:strokeLineJoin="round" />
+</vector>

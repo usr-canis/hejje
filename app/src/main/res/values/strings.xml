@@ -1327,15 +1327,32 @@
     <string name="grave_ask_dates">14 Dec 2026</string>
     <string name="grave_ask_text">Born and buried the same day. No questions.</string>
 
-    <!-- Analyse -->
-    <string name="analyse_title">Analyse</string>
+    <!-- Ask Engine. The engine speaks without pronouns, and only of what is in the answer. -->
+    <string name="ask_asleep">The engine is asleep</string>
+    <string name="ask_about">Send a query in SQL. The engine asks the database and brings back the answer. It only reads and never changes your trips.</string>
+    <string name="ask_insights">As in Insights</string>
+    <string name="ask_send">Send</string>
+    <string name="ask_edit">Edit</string>
+    <string name="ask_pin">Pin</string>
+    <string name="ask_unpin">Unpin</string>
+    <string name="ask_unpinned">Unpinned</string>
+    <string name="ask_pinned">Pinned</string>
+    <string name="ask_pinned_none">Nothing pinned yet. Send a query and tap Pin under it.</string>
+    <string name="ask_clear">Clear chat</string>
+    <string name="ask_cleared">Chat cleared</string>
+    <string name="ask_stopped">Stopped before it was done.</string>
+    <string name="ask_highest">%1$s: highest %2$s, %3$s</string>
+    <string name="ask_larger">More room to write</string>
+    <string name="ask_smaller">Back to the chat</string>
+    <string name="analyse_highest">Highest</string>
+    <string name="query_answer">Answer</string>
+    <string name="analyse_title">Ask Engine</string>
     <string name="analyse_chart">Chart</string>
     <string name="analyse_table">Table</string>
     <string name="analyse_see">See trips</string>
     <string name="analyse_previous">Previous</string>
     <string name="analyse_next">Next</string>
     <string name="analyse_chart_of">%1$s, chart with %2$d columns</string>
-    <string name="analyse_changed">%1$s · changed</string>
     <string name="analyse_reading">Reading your drives…</string>
     <string name="analyse_reading_of">%1$d of %2$d. Next time only new ones are read.</string>
     <string name="analyse_failed">The figures could not be worked out. Your trips are safe. Is the phone\'s storage full?</string>
@@ -1356,7 +1373,7 @@
     </plurals>
     <string name="analyse_metres">%1$d m</string>
     <string name="analyse_spot_name">Name, such as Lake junction</string>
-    <string name="analyse_spots_yours">In your saved queries</string>
+    <string name="analyse_spots_yours">In your pinned queries</string>
     <string name="analyse_waits">Where you wait most</string>
     <string name="analyse_wait">%1$s standing still</string>
     <plurals name="analyse_wait_trips">
@@ -1367,14 +1384,11 @@
     <string name="analyse_position_text">Latitude, then longitude</string>
     <string name="analyse_places">Your places</string>
     <string name="analyse_spot_about">Readings are 5 seconds apart, so a quick pass through a small circle is approximate.</string>
-    <string name="analyse_saved">Saved</string>
-    <string name="analyse_saved_none">Nothing saved yet. Write a query and tap Save.</string>
     <string name="analyse_ready_traffic">Weekday traffic</string>
     <string name="analyse_ready_places">Where I go</string>
     <string name="analyse_ready_engine">Engine check</string>
-    <string name="analyse_backed_up">Your saved queries are part of your GitHub backup.</string>
-    <string name="analyse_kept_here">Your saved queries are kept on this phone and in your backup files.</string>
-    <string name="analyse_deleted">Deleted</string>
+    <string name="analyse_backed_up">Your pinned queries are part of your GitHub backup.</string>
+    <string name="analyse_kept_here">Your pinned queries are kept on this phone and in your backup files.</string>
     <string name="analyse_newer">Needs a newer Hejje</string>
     <string name="analyse_more_of">Options for %1$s</string>
     <string name="analyse_name">Name</string>
@@ -1389,7 +1403,6 @@
     </plurals>
     <string name="analyse_fewer">Show fewer</string>
     <string name="analyse_show_all">Show all %1$d</string>
-    <string name="query_new">New query</string>
     <string name="query_undo">Undo</string>
     <string name="query_redo">Redo</string>
     <string name="query_export">Export</string>
@@ -1405,10 +1418,8 @@
     <string name="query_map_about">Map of the rows your query found</string>
     <string name="query_map_more">Show what is known of the point</string>
     <string name="query_map_tap">Tap a point to see its row</string>
-    <string name="query_older">From before your last change. Tap Run to renew it.</string>
     <string name="query_open">Open trip</string>
     <string name="query_see">See %1$d trips</string>
-    <string name="query_recent">Recent</string>
     <string name="query_schema">Schema</string>
     <string name="query_schema_text">Every table and column. Tap a name to put it in your query. An empty value means there was no reading, not zero.</string>
     <string name="query_schema_find">Find a table or column</string>
@@ -1417,15 +1428,12 @@
     <string name="query_type_number">Number</string>
     <string name="query_spot_here">What happened here</string>
     <string name="query_spot_add">Add to my query</string>
-    <string name="query_save">Save this query</string>
+    <string name="query_save">Pin this query</string>
     <string name="query_field">Query in SQL</string>
     <string name="query_hint">select …</string>
-    <string name="query_run">Run</string>
     <string name="query_stop">Stop</string>
-    <string name="query_running">Running…</string>
+    <string name="query_running">Asking the database…</string>
     <string name="query_examples">Examples</string>
-    <string name="query_about">Ask your trips anything in SQL. Queries read a copy of your trips and cannot change them. Schema lists what you can ask for, and Saved has examples.</string>
-    <string name="query_failed">That didn\'t work</string>
     <string name="query_none">The query is fine, but nothing matches it.</string>
     <string name="query_first_rows">First %1$d rows</string>
     <string name="query_ms">%1$d ms</string>

@@ -129,7 +129,7 @@ inline fun <reified VM : ViewModel> hejjeViewModel(key: String? = null, crossinl
     return viewModel(key = key, factory = viewModelFactory { initializer { create(container) } })
 }
 
-/** Analyse's own state, kept with its page ([home]) for the pages opened from it. */
+/** Ask Engine's own state, kept with its page ([home]) for the pages opened from it. */
 @Composable
 private fun analyseViewModel(home: NavBackStackEntry): com.canis.hejje.ui.analyse.AnalyseViewModel {
     val container = LocalContainer.current
@@ -253,6 +253,7 @@ object Routes {
     const val ANALYSE = "analyse?kind={kind}&back={back}&who={who}"
     const val ANALYSE_SPOT = "analyse-spot"
     const val ANALYSE_SAVED = "analyse-saved"
+    const val ANALYSE_ANSWER = "analyse-answer?look={look}"
     const val ANALYSE_MAP = "analyse-map"
     fun replay(tripId: Long) = "replay/$tripId"
     val TOP = setOf(TRIPS, INSIGHTS, SETTINGS)
@@ -474,20 +475,28 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                         ),
                     ) { at ->
                         ScreenBackground {
-                            com.canis.hejje.ui.analyse.AnalyseScreen(
+                            com.canis.hejje.ui.analyse.AskScreen(
                                 analyseViewModel(at), onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }, onSpot = { nav.navigate(Routes.ANALYSE_SPOT) },
-                                onSaved = { nav.navigate(Routes.ANALYSE_SAVED) }, onMap = { nav.navigate(Routes.ANALYSE_MAP) },
+                                onPinned = { nav.navigate(Routes.ANALYSE_SAVED) }, onMap = { nav.navigate(Routes.ANALYSE_MAP) },
+                                onAll = { nav.navigate("analyse-answer?look=$it") },
                             )
                         }
                     }
-                    // The pages of Analyse share its query and answer.
+                    // The pages of Ask Engine share its chat.
                     composable(Routes.ANALYSE_SPOT) { at ->
                         val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
                         ScreenBackground { com.canis.hejje.ui.analyse.SpotScreen(analyseViewModel(home), onBack = { nav.popBackStack() }) }
                     }
                     composable(Routes.ANALYSE_SAVED) { at ->
                         val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
-                        ScreenBackground { com.canis.hejje.ui.analyse.SavedScreen(analyseViewModel(home), onBack = { nav.popBackStack() }) }
+                        ScreenBackground { com.canis.hejje.ui.analyse.PinnedScreen(analyseViewModel(home), onBack = { nav.popBackStack() }) }
+                    }
+                    composable(Routes.ANALYSE_ANSWER, arguments = listOf(navArgument("look") { type = NavType.StringType; defaultValue = "" })) { at ->
+                        val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
+                        val look = com.canis.hejje.ui.analyse.Look.entries.firstOrNull { it.name == at.arguments?.getString("look") }
+                        ScreenBackground {
+                            com.canis.hejje.ui.analyse.AnswerScreen(analyseViewModel(home), look, onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }, onMap = { nav.navigate(Routes.ANALYSE_MAP) })
+                        }
                     }
                     composable(Routes.ANALYSE_MAP) { at ->
                         val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }

@@ -55,6 +55,20 @@ class QueryTextTest {
         )) assertEquals(name, title, QueryText.title(name))
     }
 
+    @Test fun aChart_saysWhatItsNumbersAre() {
+        val slope = text(listOf("steepness_from_percent", "avg_rpm"), listOf(listOf(0L, 1600.0), listOf(5L, 1550.0)))
+        assertEquals("Steepness, from", slope.axis); assertEquals("5%", slope.short(5L)); assertEquals("Steepness from 5%", slope.named(listOf(5L, 1550.0)))
+        val plain = text(listOf("steepness_from", "avg_rpm"), listOf(listOf(0L, 1600.0), listOf(5L, 1550.0)))
+        assertEquals("Steepness, from", plain.axis); assertEquals("Steepness from 5", plain.named(listOf(5L, 1550.0)))
+        assertEquals("Coolant from 85 °C", text(listOf("coolant_from_c", "km"), listOf(listOf(85L, 1.0))).named(listOf(85L, 1.0)))
+        val hour = text(listOf("hour", "km"), listOf(listOf("08", 1.0), listOf("18", 2.0)))
+        assertEquals("Hour", hour.axis); assertEquals("Hour 18", hour.named(listOf("18", 2.0)))
+        assertEquals("Oct 2026", text(listOf("month", "km"), listOf(listOf("2026-10", 1.0))).named(listOf("2026-10", 1.0)))
+        assertEquals("Week of 2 Nov 2026", text(listOf("week", "km"), listOf(listOf("2026-11-02", 1.0))).named(listOf("2026-11-02", 1.0)))
+        assertEquals("From place", QueryText.title("from_place"))
+        assertEquals("4.5%", text(listOf("idle_percent"), listOf(listOf(4.49))).let { it.columns[0].text(4.49) })
+    }
+
     @Test fun aChart_onlyWhereOneSaysSomething() {
         fun months(vararg m: String?) = text(listOf("month", "km"), m.mapIndexed { i, x -> listOf(x, i * 1.5) })
         assertTrue(months("2026-09", "2026-10").let { it.chart && it.inOrder })

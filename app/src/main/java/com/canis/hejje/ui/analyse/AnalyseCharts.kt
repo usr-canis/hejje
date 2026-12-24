@@ -51,9 +51,9 @@ import kotlin.math.min
 /** One measure over all groups, ready to draw. */
 class Series(
     val title: String,
-    /** The figure of everything together. */
+    /** The highest figure. */
     val all: String,
-    /** A quiet line under the title; empty: none. */
+    /** Which row it belongs to, said under it; empty: more than one. */
     val note: String,
     val values: List<Double?>,
     val texts: List<String>,
@@ -67,7 +67,7 @@ private val PLOT = 72.dp
 
 /** A chart for each series, one under the other on the same columns: touch one and all of them show that column. */
 @Composable
-fun ColumnCharts(series: List<Series>, labels: List<String>, names: List<String>, minSlotDp: Int, scroll: ScrollState, picked: Int?, onPick: (Int?) -> Unit) {
+fun ColumnCharts(series: List<Series>, labels: List<String>, names: List<String>, axis: String, minSlotDp: Int, scroll: ScrollState, picked: Int?, onPick: (Int?) -> Unit) {
     val n = labels.size
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -88,14 +88,19 @@ fun ColumnCharts(series: List<Series>, labels: List<String>, names: List<String>
         Column {
             series.forEachIndexed { i, s ->
                 if (i > 0) HorizontalDivider(Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Bottom) {
-                    Text(s.title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
-                    Text(if (picked != null) s.texts[picked] else s.all, style = MaterialTheme.typography.titleLarge)
+                // What is drawn, and beside it one figure with the row it belongs to.
+                Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                    Text(s.title, Modifier.weight(1f).padding(end = 12.dp).alignByBaseline(), style = MaterialTheme.typography.titleSmall)
+                    Column(Modifier.alignByBaseline(), horizontalAlignment = Alignment.End) {
+                        Text(if (picked != null) s.texts[picked] else s.all, style = MaterialTheme.typography.titleLarge)
+                        Text(if (picked != null) names[picked] else s.note, style = MaterialTheme.typography.bodySmall, color = muted)
+                    }
                 }
-                if (s.note.isNotEmpty()) Text(s.note, style = MaterialTheme.typography.bodySmall, color = muted)
                 Plot(s, names, slot, scroll, picked, onPick, Modifier.padding(top = 8.dp).horizontalScroll(scroll, enabled = wide).width(full).height(PLOT))
+                // Under every chart: nobody has to look for the last one to know what a column is.
+                Axis(labels, slot, scroll, picked, Modifier.padding(top = 4.dp).horizontalScroll(scroll, enabled = wide).width(full))
+                Text(axis, Modifier.fillMaxWidth().padding(top = 2.dp), style = MaterialTheme.typography.labelMedium, color = muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
-            Axis(labels, slot, scroll, picked, Modifier.padding(top = 4.dp).horizontalScroll(scroll, enabled = wide).width(full))
         }
     }
 }
@@ -180,19 +185,17 @@ private fun Axis(labels: List<String>, slot: Float, scroll: ScrollState, picked:
 
 /** Vehicles, places and tags: a group after the other, its figures as bars. */
 @Composable
-fun BarCharts(series: List<Series>, names: List<String>, counts: List<String>, picked: Int?, onPick: (Int?) -> Unit) {
+fun BarCharts(series: List<Series>, names: List<String>, axis: String, picked: Int?, onPick: (Int?) -> Unit) {
     var all by rememberSaveable(names.size) { mutableStateOf(false) }
     val palette = LocalPalette.current
     val colors = MaterialTheme.colorScheme
     val many = names.size > FIRST + 3
+    Text(axis, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     for (i in names.indices) {
         if (many && !all && i >= FIRST) break
         if (i > 0) HorizontalDivider(color = colors.outlineVariant)
         Column(Modifier.fillMaxWidth().selectable(picked == i) { onPick(if (picked == i) null else i) }.padding(vertical = 12.dp).semantics(mergeDescendants = true) {}) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Text(names[i], Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
-                if (counts[i].isNotEmpty()) Text(counts[i], style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
+            Text(names[i], style = MaterialTheme.typography.titleSmall)
             series.forEach { s ->
                 val known = s.values.filterNotNull()
                 val top = known.maxOrNull() ?: 0.0

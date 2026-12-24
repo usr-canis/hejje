@@ -54,10 +54,15 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - All roads driven (`RoadsScreen`): each road is drawn once (`DrivenRoads`), in three strengths: once, 2 to 4 drives, 5 or more. It takes over the time and vehicle chosen in Insights.
 - The card in Insights is drawn without a map under it: no map engine inside a page that scrolls.
 
-## Analyse
-- One page: a query in SQL and its answer. The answer decides how it is shown (numbers, trips, chart, map); a table and the raw answer are always there. A look that says nothing about the answer is not offered.
+## Ask Engine (Analyse in the code)
+- A chat: a query in SQL is sent, the engine asks the database and brings the answer. It is never stored: leaving the page ends it, a visit to a trip or a map does not. Only pinned queries are kept, and backed up.
+- The engine says only what is in the answer, without pronouns, and its face is what happened: calm, blank for nothing, worried for a mistake, labouring when it took too long. It moves only while a query runs, and is not seen when turned off in Settings.
+- A pinned query or an example goes into the field; only Send asks.
+- Every chart says what its figure is, which row the big number belongs to, and under it what the columns are (`QueryText.axis`, `named`).
+- In the chat an answer shows its first rows; all of them are on a page of their own (`AnswerScreen`).
+- The answer decides how it is shown (numbers, trips, chart, map); a table and the raw answer are always there. A look that says nothing about the answer is not offered.
 - Rows lead to the trips behind them. `SqlTrips` asks the database for those trips and uses its answer only when everything else in it is the same as before. Unsure means no link, never a wrong one. The same goes for `SqlSpot` and the suggestions (`SqlHelp`).
-- The page opens with a query for the time and vehicle chosen in Insights, written by `AnalyseSql`. It writes "last month" as dates that move with the day. `Analyse` in the tests works the same figures out in Kotlin; the two must agree (`AnalyseTest`, `AnalyseQueryTest`).
+- "As in Insights" is a query for the time and vehicle chosen there, written by `AnalyseSql`. It writes "last month" as dates that move with the day. `Analyse` in the tests works the same figures out in Kotlin; the two must agree (`AnalyseTest`, `AnalyseQueryTest`).
 - Queries read `analyse.db` (`AnalyseDb`), a copy unpacked from the trips, one row for every 5 seconds. Only changed trips are read again. Nothing is written back, nothing is kept only there, and it may be thrown away at any time.
 - Raise `AnalyseDb.VERSION` when its tables, its rows or how they are worked out change; the copy is then made again.
 - Add up unrounded and round once, when shown. A ratio (speed, economy, RPM) is all of one divided by all of the other, never an average of averages.

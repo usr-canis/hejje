@@ -32,7 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.QueryText
-import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.PullSheet
@@ -51,10 +50,10 @@ import kotlin.math.min
 
 /** Where the rows are, drawn without a map under it (no map engine in a page that scrolls); a tap opens the map. */
 @Composable
-fun PointsCard(text: QueryText, rows: List<List<Any?>>, onOpen: () -> Unit) {
+fun PointsPreview(text: QueryText, rows: List<List<Any?>>) {
     val palette = LocalPalette.current
     val points = remember(text) { rows.mapNotNull(text::at) }
-    HejjeCard(Modifier.padding(horizontal = ScreenPadding).fillMaxWidth(), onClick = onOpen, padding = PaddingValues(0.dp)) {
+    Column {
         Canvas(Modifier.fillMaxWidth().height(220.dp).clipToBounds()) {
             drawRect(palette.mapBackground)
             if (points.isEmpty()) return@Canvas
@@ -82,14 +81,17 @@ fun PointsCard(text: QueryText, rows: List<List<Any?>>, onOpen: () -> Unit) {
 /** The answer's rows on the map. A tap picks the nearest: all it says, and its trip. */
 @Composable
 fun ResultMapScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Unit) {
-    val state by vm.query.collectAsStateWithLifecycle()
+    val answers by vm.answers.collectAsStateWithLifecycle()
+    val id by vm.shown.collectAsStateWithLifecycle()
+    val state = answers[id]
+    LaunchedEffect(id, state == null) { vm.load(id) }
     val all by vm.state.collectAsStateWithLifecycle()
     val settings by LocalContainer.current.settings.data.collectAsStateWithLifecycle()
     val f = rememberFormatter(settings.miles)
     val haptics = rememberHaptics()
     val done = state as? QueryState.Done
     // Opened again without its answer (it no longer has positions, or failed): back to the query.
-    LaunchedEffect(state) { if (state is QueryState.Failed || state is QueryState.None) onBack() }
+    LaunchedEffect(state) { if (vm.asked.value.none { it.id == id } || state is QueryState.Failed || state is QueryState.Stopped) onBack() }
     val unit = remember(all.facts) { all.facts.mapNotNull { it.fuelUnit }.distinct().let { if (it.size > 1) null else it.firstOrNull() ?: "L" } }
     val text = remember(done, unit, f) { done?.let { QueryText(it.result.columns, it.result.rows, f::duration, unit) } }
     val rows = done?.result?.rows.orEmpty()

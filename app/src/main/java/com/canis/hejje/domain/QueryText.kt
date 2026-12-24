@@ -46,13 +46,16 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
         (label.plain == "weekday" || rows.map { it[label.index] }.let { l -> l.all { it != null } && l.zipWithNext().all { (a, b) -> if (a is Number && b is Number) a.toDouble() < b.toDouble() else a.toString() < b.toString() } })
 
     private fun format(name: String, most: Double): (Any) -> String {
-        val n = plain(name)
+        // Where a group begins has the unit of what is grouped.
+        val n = base(plain(name))
         fun ends(vararg s: String) = s.any { n == it || n.endsWith("_$it") }
         fun fix(d: Int, unit: String = ""): (Any) -> String = { v -> String.format(locale, "%,.${d}f", (v as Number).toDouble()) + unit }
         return when {
             ends("id", "year", "day_no", "hour", "sec") -> { v -> if (v is Double) plain(v) else v.toString() }
             n.contains("per_100_km") -> fix(1)
             ends("kmh") -> fix(0, " km/h")
+            // Shares: whole ones without a decimal.
+            ends("percent") -> { v -> (v as Number).toDouble().let { String.format(locale, if (it == Math.rint(it)) "%,.0f" else "%,.1f", it) + "%" } }
             ends("kmpl") -> fix(1, fuelUnit?.let { " km/$it" }.orEmpty())
             ends("km") -> fix(if (most < 100) 1 else 0, " km")
             ends("min", "minutes") -> { v -> (v as Number).toDouble().let { if (it < 0) String.format(locale, "%.1f min", it) else duration((it * 60_000).roundToLong()) } }
@@ -68,6 +71,18 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
     }
 
     private fun plain(v: Double): String = if (v == Math.rint(v) && abs(v) < 1e15) String.format(locale, "%,d", v.toLong()) else String.format(locale, if (abs(v) < 1) "%.4f" else "%,.2f", v)
+
+    /** What the numbers or names under a chart are: "Hour", "Steepness, from". */
+    val axis: String get() = label?.title.orEmpty()
+
+    /** One row, called so that it is understood by itself: "Hour 18", "Steepness from 5"; a month or a place already is. */
+    fun named(row: List<Any?>): String {
+        val l = label ?: return ""
+        val s = l.text(row[l.index])
+        runCatching { java.time.YearMonth.parse(s) }.getOrNull()?.let { return it.format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy", locale)) }
+        runCatching { java.time.LocalDate.parse(s) }.getOrNull()?.let { return (if (l.plain == "week") "Week of " else "") + it.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", locale)) }
+        return if (!NUMBER.matches(s)) s else if (isFrom(l.plain)) title(base(l.plain)) + " from " + s else l.title + " " + s
+    }
 
     /** Room for a few letters under a column. */
     fun short(v: Any?): String {
@@ -86,6 +101,9 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
         const val MOST = 400
         private val TIME = Regex("(?i)date|day|week|weekday|month|year|hour|start|started|ended|at|day_no|t|time")
         private val ID = Regex("(?i)(trip_)?id")
+        private val NUMBER = Regex("-?\\d[\\d.,\u00a0\u202f]*( ?[^\\d\\s]{1,5})?")
+        private fun isFrom(n: String) = n.endsWith("_from") || "_from_" in n
+        private fun base(n: String) = if (isFrom(n)) n.replaceFirst(Regex("_from(?=_|$)"), "") else n
         fun isId(name: String) = ID.matches(plain(name))
         private val WORDS = mapOf(
             "km" to "Distance", "kmpl" to "Economy", "moving_min" to "Moving", "standing_min" to "Standing still", "total_min" to "Total time", "kmh" to "Speed", "at" to "Time",
@@ -100,11 +118,12 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
         fun title(name: String): String {
             val n = plain(name)
             WORDS[n]?.let { return it }
+            if (isFrom(n)) return title(base(n)) + ", from"
             val way = WAYS[n.substringBefore('_')].takeIf { '_' in n }
             val rest = if (way != null) n.substringAfter('_') else n
             if (way != null) WORDS[rest]?.let { return "$it, $way" }
             if (!n.matches(Regex("[a-z0-9_]+"))) return name
-            val words = rest.replace(Regex("_(km|min|l|c|kmh|m|ml|sec)$"), "").replace('_', ' ').trim().ifEmpty { rest }
+            val words = rest.replace(Regex("_(km|min|l|c|kmh|m|ml|sec|percent)$"), "").replace('_', ' ').trim().ifEmpty { rest }
             return words.replaceFirstChar { it.uppercase() } + if (way != null) ", $way" else ""
         }
 

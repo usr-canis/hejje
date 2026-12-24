@@ -1248,7 +1248,7 @@ class GithubBackup(
             # Hejje backup
 
             Trips backed up by the Hejje Guruthu app: one file per trip in `hejje/trips/`, and the
-            settings, tags and places in `hejje/meta.json.gz`, and the saved views of Analyse in
+            settings, tags and places in `hejje/meta.json.gz`, and the pinned queries of Ask Engine in
             `hejje/views.json.gz`. To bring them back, use Settings → GitHub backup → Restore from
             GitHub in the app.
 

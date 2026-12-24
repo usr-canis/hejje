@@ -25,7 +25,7 @@ no cloud storage, no analytics, no advertising and no tracking.
   permission, which is never used to work out your location.
 - **Places you name** (for example home, work, or a food stop), their ratings, and notes and tags
   you add to trips.
-- **Queries you save in Analyse**: their names and what you typed. They can hold names of
+- **Queries you pin in Ask Engine**: their names and what you typed. They can hold names of
   places and positions, such as a junction you picked.
 - **Where you last parked.**
 - **Settings** and a short **activity log** of recording events, to help diagnose problems.
@@ -82,7 +82,7 @@ The app uses the internet for these things only:
    add yourself are kept on your phone and in your backups, and are never in anything you share.
 7. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
    token. After each trip (or daily, weekly or monthly, as you choose), the app sends your trips
-   (routes, times, notes, tags, vehicle, and every GPS and OBD reading recorded from version 1.45.0 on), places, vehicles, settings and the queries saved in Analyse (which can hold place names and positions) to that repository on [GitHub](https://github.com), which you own and should keep
+   (routes, times, notes, tags, vehicle, and every GPS and OBD reading recorded from version 1.45.0 on), places, vehicles, settings and the queries pinned in Ask Engine (which can hold place names and positions) to that repository on [GitHub](https://github.com), which you own and should keep
    private. Each backup's message there names your device's model, so you can tell your devices apart.
    If you also turn on bringing changes from GitHub, the app downloads from that same
    repository the trips, places, saved segments, vehicles and saved queries another device of yours added or changed there
@@ -116,9 +116,9 @@ area each trip covers (after the trip, on any network, and once for older trips)
 are requested, like any map; your GPS points are never sent. The tiles are kept on the phone (up to
 300 MB) and the fitting is done on the phone. Settings › Maps › Follow roads turns it off.
 
-## Analyse
+## Ask Engine
 
-Analyse and its queries work on the phone, on a second copy of your trips' figures, positions, notes, tags and
+Ask Engine and its queries work on the phone, on a second copy of your trips' figures, positions, notes, tags and
 places. This copy is in the app's private storage, is left out of Android's own backup, and queries can only
 read it. Nothing is sent to work out a figure or a query. The map for choosing a spot loads map tiles like the
 app's other maps.
@@ -126,19 +126,19 @@ app's other maps.
 A CSV file you download is written only to the place you choose. It holds what you asked for, which can include
 place names, notes and exact positions; private places are not cut out of it.
 
-A query you copy or share goes only where you send it. It can hold a place name or a position you wrote into it. The
-queries you ran last are listed until the app is closed, and are not stored.
+A query you copy or share goes only where you send it. It can hold a place name or a position you wrote into it. What
+you ask and the answers are gone when you leave the page; only queries you pin are stored.
 
 ## Sharing, export and backup
 
 You decide when to share a trip picture, export a GPX file or make a backup. Shared and exported
 files go only where you send them. Automatic backups are written to a folder you choose. Backup files
-also hold the queries you saved in Analyse.
+also hold the queries you pinned in Ask Engine.
 
 ## Deleting your data
 
 - **Settings → Delete all data** removes all trips, tags, places, saved segments, sightings and
-  the queries you saved in Analyse from the phone, with the copy Analyse made of your trips and what was
+  the queries you pinned in Ask Engine from the phone, with the copy Ask Engine made of your trips and what was
   downloaded for them. Your vehicles and settings stay. With the GitHub backup on,
   they stay in your repository until you confirm on the GitHub backup page that they should go there too (its history keeps them).
 - Uninstalling the app removes everything it stored.
