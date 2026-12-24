@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -296,7 +297,7 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
 @Composable
 fun InsightsScreen(
     onTrip: (Long) -> Unit, onNewSegment: () -> Unit = {}, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> },
-    onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> },
+    onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> }, onAnalyse: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> },
 ) {
     val vm = hejjeViewModel { InsightsViewModel(it) }
     val all by vm.state.collectAsStateWithLifecycle()
@@ -313,7 +314,13 @@ fun InsightsScreen(
     var open by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        HejjeTopBar(stringResource(R.string.tab_insights))
+        HejjeTopBar(stringResource(R.string.tab_insights)) {
+            // Its text ends on the page's edge, as everything below does.
+            if (all.summaries.isNotEmpty()) TextButton(onClick = { onAnalyse(kind, back, who) }, Modifier.padding(end = 4.dp)) {
+                Icon(HejjeIcons.Analyse, null, Modifier.size(20.dp))
+                Text(stringResource(R.string.analyse_title), Modifier.padding(start = 8.dp), color = LocalPalette.current.accentText)
+            }
+        }
         if (all.summaries.isEmpty()) {
             if (!all.loading) EmptyState(stringResource(R.string.insights_empty))
             return@Column
@@ -545,6 +552,8 @@ fun InsightsScreen(
 @Composable
 internal fun PeriodPicker(
     kind: PeriodKind, period: Period, today: LocalDate, canGoBack: Boolean, modifier: Modifier, sinceToo: Boolean = true,
+    /** Another choice elsewhere on the page counts: none of these. */
+    none: Boolean = false,
     onKind: (PeriodKind) -> Unit, onBack: () -> Unit, onForward: () -> Unit,
 ) {
     Column(modifier) {
@@ -552,7 +561,7 @@ internal fun PeriodPicker(
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             PeriodKind.entries.forEachIndexed { i, k ->
                 SegmentedButton(
-                    selected = k == kind, onClick = { onKind(k) }, shape = SegmentedButtonDefaults.itemShape(i, PeriodKind.entries.size),
+                    selected = k == kind && !none, onClick = { onKind(k) }, shape = SegmentedButtonDefaults.itemShape(i, PeriodKind.entries.size),
                     colors = SegmentedButtonDefaults.colors(
                         activeContainerColor = MaterialTheme.colorScheme.primaryContainer, activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ),

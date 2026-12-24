@@ -51,8 +51,9 @@ class MigrationTest {
         helper.runMigrationsAndValidate(name, 9, true, HejjeDb.MIGRATION_8_9).close()
         helper.runMigrationsAndValidate(name, 10, true, HejjeDb.MIGRATION_9_10).close()
         helper.runMigrationsAndValidate(name, 11, true, HejjeDb.MIGRATION_10_11).close()
+        helper.runMigrationsAndValidate(name, 12, true, HejjeDb.MIGRATION_11_12).close()
         val db = Room.databaseBuilder(app, HejjeDb::class.java, name)
-            .addMigrations(HejjeDb.MIGRATION_1_2, HejjeDb.MIGRATION_2_3, HejjeDb.MIGRATION_3_4, HejjeDb.MIGRATION_4_5, HejjeDb.MIGRATION_5_6, HejjeDb.MIGRATION_6_7, HejjeDb.MIGRATION_7_8, HejjeDb.MIGRATION_8_9, HejjeDb.MIGRATION_9_10, HejjeDb.MIGRATION_10_11).allowMainThreadQueries().build()
+            .addMigrations(HejjeDb.MIGRATION_1_2, HejjeDb.MIGRATION_2_3, HejjeDb.MIGRATION_3_4, HejjeDb.MIGRATION_4_5, HejjeDb.MIGRATION_5_6, HejjeDb.MIGRATION_6_7, HejjeDb.MIGRATION_7_8, HejjeDb.MIGRATION_8_9, HejjeDb.MIGRATION_9_10, HejjeDb.MIGRATION_10_11, HejjeDb.MIGRATION_11_12).allowMainThreadQueries().build()
         runBlocking {
             val trip = db.trips().trip(7)!!
             assertEquals("kept", trip.note)
@@ -77,5 +78,28 @@ class MigrationTest {
             assertTrue(db.log().recent(0).isEmpty())
         }
         db.close()
+    }
+
+    /** A phone may skip any number of updates: every version the app ever had opens, with its trip. */
+    @Test fun everyEarlierVersion_opensInThisOne() {
+        val all = arrayOf(
+            HejjeDb.MIGRATION_1_2, HejjeDb.MIGRATION_2_3, HejjeDb.MIGRATION_3_4, HejjeDb.MIGRATION_4_5, HejjeDb.MIGRATION_5_6, HejjeDb.MIGRATION_6_7,
+            HejjeDb.MIGRATION_7_8, HejjeDb.MIGRATION_8_9, HejjeDb.MIGRATION_9_10, HejjeDb.MIGRATION_10_11, HejjeDb.MIGRATION_11_12,
+        )
+        for (version in 1..11) {
+            val file = "from-$version.db"
+            helper.createDatabase(file, version).apply {
+                // Every column that must have a value gets one, whatever this version calls them.
+                val columns = query("PRAGMA table_info(trips)").use { c ->
+                    buildList { while (c.moveToNext()) if (c.getInt(3) == 1 && c.getString(1) !in setOf("id", "uuid", "distanceM")) add(c.getString(1) to if (c.getString(2) == "TEXT") "'x'" else "0") }
+                }
+                execSQL("INSERT INTO trips (id, uuid, distanceM${columns.joinToString("") { ", " + it.first }}) VALUES (7, 'u-7', 12400.5${columns.joinToString("") { ", " + it.second }})")
+                close()
+            }
+            helper.runMigrationsAndValidate(file, 12, true, *all).use { db ->
+                db.query("SELECT uuid, distanceM FROM trips").use { c -> assertTrue(c.moveToFirst()); assertEquals("u-7", c.getString(0)); assertEquals(12400.5, c.getDouble(1), 0.0) }
+                db.query("SELECT count(*) FROM saved_views").use { c -> c.moveToFirst(); assertEquals("from $version", 0, c.getInt(0)) }
+            }
+        }
     }
 }

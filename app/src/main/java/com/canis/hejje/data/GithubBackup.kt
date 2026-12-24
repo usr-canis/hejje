@@ -19,6 +19,8 @@ import com.canis.hejje.HejjeApp
 import com.canis.hejje.domain.BackupFile
 import com.canis.hejje.domain.BackupTrip
 import com.canis.hejje.domain.TripJoin
+import com.canis.hejje.domain.ViewJoin
+import com.canis.hejje.domain.ViewsFile
 import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.SyncMeta
 import com.canis.hejje.data.db.TripWithTags
@@ -128,10 +130,12 @@ data class PendingDeletes(
     val zones: Map<String, String> = emptyMap(),
     val roads: Map<String, String> = emptyMap(),
     val sightings: Map<String, String> = emptyMap(),
+    /** Saved views and queries, by uuid. */
+    val views: Map<String, String> = emptyMap(),
     /** Many trips deleted here at once: how many wait for a yes before they leave GitHub. */
     val out: Int = 0,
 ) {
-    val count: Int get() = trips.size + zones.size + roads.size + sightings.size
+    val count: Int get() = trips.size + zones.size + roads.size + sightings.size + views.size
 }
 
 /**
@@ -152,6 +156,8 @@ data class SyncBase(
     val v: Int = 0,
     /** Trips on GitHub (uuid to sha) that are the same drive as one here, or cannot be read. */
     val skipped: Map<String, String> = emptyMap(),
+    /** The saved views both had then, as text by uuid. */
+    val views: Map<String, String> = emptyMap(),
 )
 
 /** Something both devices edited: which one's was kept. [part]: null for a place, saved segment, sighting or vehicle. */
@@ -196,7 +202,8 @@ class GithubApi(private val http: OkHttpClient, private val token: String, priva
 
 /**
  * Backs up the trips to a private GitHub repository the person owns, where their devices meet: one
- * file per trip under hejje/trips/ and one with the settings, tags and places (hejje/meta.json.gz).
+ * file per trip under hejje/trips/, one with the settings, tags and places (hejje/meta.json.gz) and one with
+ * the saved views of Analyse (hejje/views.json.gz).
  * The device is the real copy. The database lists what changed; only that is packed and sent, and
  * crossed off once GitHub has it, so a run cut short goes on from there. GitHub keeps every earlier
  * version in the repository's history: nothing is ever forced over it.
@@ -619,6 +626,7 @@ class GithubBackup(
 
         // The garage before the trips, so each trip finds its vehicle.
         val metaGone = joinMeta(hub, push, pull, joining, first, base, t) { b -> base = b; save() }
+        val viewsGone = joinViews(hub, push, pull, base, t) { b -> base = b; save() }
 
         val changes = backup.changes().associateBy { it.uuid }
         val hereSet = here.toHashSet()
@@ -740,7 +748,7 @@ class GithubBackup(
         }
         if (push) sendTrips(hub, send, removed, known, t) { save() }
         val before = _pending.value
-        val pending = metaGone.copy(trips = waiting, out = out)
+        val pending = metaGone.copy(trips = waiting, views = viewsGone, out = out)
         writePending(pending)
         if (pending.count > 0 && pending.copy(out = 0) != before.copy(out = 0)) notifier?.syncDeletes(pending.count)
         if (out > 0 && before.out == 0) notifier?.syncDeletesHere(out)
@@ -903,6 +911,48 @@ class GithubBackup(
         return PendingDeletes(zones = goneZones, roads = goneRoads, sightings = goneSightings)
     }
 
+    /** Null: damaged, or from a newer Hejje. */
+    private fun readViews(hub: Hub, sha: String): ViewsFile? =
+        download(hub, sha).let { runCatching { backup.decodeViews(it) }.getOrNull() }?.takeIf { it.version <= ViewsFile.VERSION }
+
+    /** Joins the saved views, and sends them when that is asked. What another device deleted is returned, to be confirmed. */
+    private suspend fun joinViews(hub: Hub, push: Boolean, pull: Boolean, base: SyncBase, t: Tally, keep: (SyncBase) -> Unit): Map<String, String> {
+        val path = DIR + BackupManager.VIEWS_FILE
+        val mine = backup.views()
+        val sha = hub.files[path]
+        if (sha == null && mine.isEmpty()) {
+            if (base.views.isNotEmpty()) keep(base.copy(views = emptyMap()))
+            return emptyMap()
+        }
+        // Not readable: left alone. The file gone altogether is no list of deletions: what is here is sent again.
+        val theirs = if (sha == null) null else (readViews(hub, sha) ?: run { t.damaged++; return emptyMap() }).views
+        val j = ViewJoin(mine, theirs.orEmpty(), if (theirs == null) emptyMap() else base.views)
+        var there = theirs.orEmpty()
+        if (j.lost.any { !it.second }) {
+            // What was edited here goes into GitHub's history before it is replaced.
+            val older = hub.blob(backup.encodeViews(mine))
+            val newer = hub.blob(backup.encodeViews(j.out))
+            hub.commit(mapOf(path to older), "Keep the older saved views")
+            hub.commit(mapOf(path to newer), "Merge saved views")
+            hub.publish()
+            there = j.out
+            t.metaSent++
+        }
+        j.lost.forEach { (name, kept) -> t.kept += Kept(name, null, kept) }
+        val both = j.lost.filter { !it.second }.map { it.first }.toSet()
+        // Edited on both: decided now, or every run would keep the older one again.
+        backup.putViews(if (pull) j.bring else j.bring.filter { v -> v.name in both && mine.any { it.uuid == v.uuid } }, mine)
+        if (push && j.out.toSet() != there.toSet()) {
+            hub.commit(mapOf(path to hub.blob(backup.encodeViews(j.out))), if (sha == null) "Add saved views" else "Edit saved views")
+            hub.publish()
+            there = j.out
+            if (sha == null) t.added++ else t.changed++
+            t.metaSent++
+        }
+        keep(base.copy(views = ViewJoin.remember(backup.views(), there, base.views)))
+        return j.gone
+    }
+
     /** The newest commits, for the page. Not worth failing for. */
     private fun history(hub: Hub) {
         val list = try {
@@ -941,10 +991,11 @@ class GithubBackup(
             val p = _pending.value
             p.trips.keys.forEach { backup.deleteTripByUuid(it); backup.forgetChange(it) }
             backup.deleteMeta(p.zones.keys, p.roads.keys, p.sightings.keys)
+            backup.deleteViews(p.views.keys)
             // Gone on both sides now: out of the base too.
             val b = readBase()
             val tripsDir = DIR + BackupManager.TRIPS_DIR
-            writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys, sightings = b.sightings - p.sightings.keys))
+            writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys, sightings = b.sightings - p.sightings.keys, views = b.views - p.views.keys))
             writePending(PendingDeletes(out = p.out))
         }
     }
@@ -956,7 +1007,7 @@ class GithubBackup(
             val b = readBase()
             val tripsDir = DIR + BackupManager.TRIPS_DIR
             // Out of the base, they count as new here and are sent again.
-            writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys, sightings = b.sightings - p.sightings.keys))
+            writeBase(b.copy(files = b.files - p.trips.keys.map { tripsDir + it + ".json.gz" }.toSet(), zones = b.zones - p.zones.keys, roads = b.roads - p.roads.keys, sightings = b.sightings - p.sightings.keys, views = b.views - p.views.keys))
             writePending(PendingDeletes(out = p.out))
         }
         schedule()
@@ -991,6 +1042,7 @@ class GithubBackup(
             val api = api() ?: throw GithubError(401, "No token")
             val hub = open(api, needPrivate = false)
             hub.files[DIR + BackupManager.META_FILE]?.let { sha -> readMeta(hub, sha)?.let { backup.restoreMeta(it) } }
+            hub.files[DIR + BackupManager.VIEWS_FILE]?.let { sha -> readViews(hub, sha)?.let { backup.addViews(it.views) } }
             val here = backup.uuids().toHashSet()
             var sum = ImportResult()
             for ((uuid, sha) in tripsOf(hub.files)) {
@@ -1196,8 +1248,9 @@ class GithubBackup(
             # Hejje backup
 
             Trips backed up by the Hejje Guruthu app: one file per trip in `hejje/trips/`, and the
-            settings, tags and places in `hejje/meta.json.gz`. To bring them back, use
-            Settings → GitHub backup → Restore from GitHub in the app.
+            settings, tags and places in `hejje/meta.json.gz`, and the saved views of Analyse in
+            `hejje/views.json.gz`. To bring them back, use Settings → GitHub backup → Restore from
+            GitHub in the app.
 
             These files contain where and when you drove. Keep this repository private.
         """.trimIndent() + "\n"

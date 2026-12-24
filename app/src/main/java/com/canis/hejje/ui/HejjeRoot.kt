@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -126,6 +127,27 @@ import kotlinx.coroutines.flow.map
 inline fun <reified VM : ViewModel> hejjeViewModel(key: String? = null, crossinline create: (AppContainer) -> VM): VM {
     val container = LocalContainer.current
     return viewModel(key = key, factory = viewModelFactory { initializer { create(container) } })
+}
+
+/** Analyse's own state, kept with its page ([home]) for the pages opened from it. */
+@Composable
+private fun analyseViewModel(home: NavBackStackEntry): com.canis.hejje.ui.analyse.AnalyseViewModel {
+    val container = LocalContainer.current
+    return viewModel(home, factory = viewModelFactory {
+        initializer {
+            val kind = com.canis.hejje.domain.PeriodKind.valueOf(home.arguments?.getString("kind") ?: "ALL")
+            val start = com.canis.hejje.domain.AnalyseView(
+                time = com.canis.hejje.domain.TimePick.of(kind, home.arguments?.getInt("back") ?: 0),
+                // A week shows its days, a year or everything its months.
+                split = when (kind) {
+                    com.canis.hejje.domain.PeriodKind.WEEK, com.canis.hejje.domain.PeriodKind.MONTH -> com.canis.hejje.domain.Split.DAY
+                    else -> com.canis.hejje.domain.Split.MONTH
+                },
+                only = com.canis.hejje.domain.Only(who = home.arguments?.getString("who") ?: com.canis.hejje.domain.Only.MINE),
+            )
+            com.canis.hejje.ui.analyse.AnalyseViewModel(container, createSavedStateHandle(), start)
+        }
+    })
 }
 
 /**
@@ -225,6 +247,12 @@ object Routes {
     fun sighting(tripId: Long, id: Long) = "sighting/$tripId?id=$id"
     fun similar(tripId: Long) = "similar/$tripId"
     fun roads(kind: String, back: Int, who: String) = "roads/$kind/$back/$who"
+    /** Opens with the time and vehicle chosen in Insights. */
+    fun analyse(kind: String, back: Int, who: String) = "analyse?kind=$kind&back=$back&who=$who"
+    const val ANALYSE = "analyse?kind={kind}&back={back}&who={who}"
+    const val ANALYSE_SPOT = "analyse-spot"
+    const val ANALYSE_SAVED = "analyse-saved"
+    const val ANALYSE_QUERY = "analyse-query"
     fun replay(tripId: Long) = "replay/$tripId"
     val TOP = setOf(TRIPS, INSIGHTS, SETTINGS)
 }
@@ -407,7 +435,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                         ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
                     }
                     composable(Routes.INSIGHTS) {
-                        ScreenBackground { InsightsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }) }
+                        ScreenBackground { InsightsScreen(onAnalyse = { k, b, w -> nav.navigate(Routes.analyse(k.name, b, w)) }, onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }) }
                     }
                     composable(Routes.SETTINGS) { ScreenBackground { SettingsScreen(onOpen = { nav.navigate(it) }) } }
                     composable("trip/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
@@ -436,6 +464,38 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                                 at.arguments?.getString("who") ?: com.canis.hejje.ui.insights.WHO_MINE, onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) },
                             )
                         }
+                    }
+                    composable(
+                        Routes.ANALYSE,
+                        arguments = listOf(
+                            navArgument("kind") { type = NavType.StringType; defaultValue = "ALL" }, navArgument("back") { type = NavType.IntType; defaultValue = 0 },
+                            navArgument("who") { type = NavType.StringType; defaultValue = com.canis.hejje.domain.Only.MINE },
+                        ),
+                    ) { at ->
+                        ScreenBackground {
+                            com.canis.hejje.ui.analyse.AnalyseScreen(
+                                analyseViewModel(at), onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }, onSpot = { nav.navigate(Routes.ANALYSE_SPOT) },
+                                onSaved = { nav.navigate(Routes.ANALYSE_SAVED) }, onQuery = { nav.navigate(Routes.ANALYSE_QUERY) { launchSingleTop = true } },
+                            )
+                        }
+                    }
+                    // The pages of Analyse share what is chosen on it.
+                    composable(Routes.ANALYSE_SPOT) { at ->
+                        val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
+                        ScreenBackground { com.canis.hejje.ui.analyse.SpotScreen(analyseViewModel(home), onBack = { nav.popBackStack() }) }
+                    }
+                    composable(Routes.ANALYSE_SAVED) { at ->
+                        val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
+                        ScreenBackground {
+                            com.canis.hejje.ui.analyse.SavedViewsScreen(
+                                analyseViewModel(home), onBack = { nav.popBackStack() }, onView = { nav.popBackStack(Routes.ANALYSE, inclusive = false) },
+                                onQuery = { nav.navigate(Routes.ANALYSE_QUERY) { launchSingleTop = true } },
+                            )
+                        }
+                    }
+                    composable(Routes.ANALYSE_QUERY) { at ->
+                        val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
+                        ScreenBackground { com.canis.hejje.ui.analyse.QueryScreen(analyseViewModel(home), onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }) }
                     }
                     composable("similar/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                         ScreenBackground {

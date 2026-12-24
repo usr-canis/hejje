@@ -405,5 +405,7 @@ class TripRepository(
         db.sightings().deleteAll()
         db.roadSegments().deleteAll()
         db.obd().deleteAll()
+        // They can name places and hold positions.
+        db.savedViews().deleteAll()
     }
 }

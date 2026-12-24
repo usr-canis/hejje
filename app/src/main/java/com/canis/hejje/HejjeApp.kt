@@ -28,6 +28,7 @@ class HejjeApp : Application() {
             others = listOf(
                 container.db.zones().observe(),
                 container.db.sightings().observe(),
+                container.db.savedViews().observe(),
                 // The vehicles and the other backed-up settings (not the phone's own state).
                 container.settings.data.map { container.settings.export(it) },
             ),

@@ -15,6 +15,10 @@ interface TripDao {
     fun observeTrips(): Flow<List<TripWithTags>>
 
     @Transaction
+    @Query("SELECT * FROM trips ORDER BY startTime, id")
+    suspend fun allWithTags(): List<TripWithTags>
+
+    @Transaction
     @Query("SELECT * FROM trips WHERE id = :id")
     fun observeTrip(id: Long): Flow<TripWithTags?>
 
@@ -313,5 +317,26 @@ interface SightingDao {
     suspend fun delete(id: Long)
 
     @Query("DELETE FROM sightings")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface SavedViewDao {
+    @Query("SELECT * FROM saved_views ORDER BY createdAt DESC, id DESC")
+    fun observe(): Flow<List<SavedViewEntity>>
+
+    @Query("SELECT * FROM saved_views ORDER BY createdAt, id")
+    suspend fun all(): List<SavedViewEntity>
+
+    @Query("SELECT * FROM saved_views WHERE uuid = :uuid")
+    suspend fun byUuid(uuid: String): SavedViewEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(view: SavedViewEntity): Long
+
+    @Query("DELETE FROM saved_views WHERE uuid = :uuid")
+    suspend fun delete(uuid: String)
+
+    @Query("DELETE FROM saved_views")
     suspend fun deleteAll()
 }

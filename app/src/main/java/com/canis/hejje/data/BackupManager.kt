@@ -3,7 +3,10 @@ package com.canis.hejje.data
 import com.canis.hejje.domain.BackupRoadSegment
 import com.canis.hejje.domain.BackupSighting
 import com.canis.hejje.data.db.RoadSegmentEntity
+import com.canis.hejje.data.db.SavedViewEntity
 import com.canis.hejje.data.db.SightingEntity
+import com.canis.hejje.domain.BackupView
+import com.canis.hejje.domain.ViewsFile
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
@@ -75,6 +78,26 @@ class BackupManager(
         sightings = sightings(),
     )
 
+    /** The saved views and queries of Analyse. */
+    suspend fun views(): List<BackupView> = db.savedViews().all().map { BackupView(it.uuid, it.kind, it.name, it.body, it.createdAt, it.editedAt) }
+
+    /**
+     * Adds [views], or puts them in place of the ones with their uuid. With [was], what was here when they
+     * were decided on: one changed since then stays as the person just left it.
+     */
+    suspend fun putViews(views: List<BackupView>, was: List<BackupView>? = null) = db.withTransaction {
+        val now = if (was == null) emptyMap() else views().associateBy { it.uuid }
+        for (v in views) if (was == null || now[v.uuid] == was.firstOrNull { it.uuid == v.uuid }) db.savedViews().upsert(SavedViewEntity(db.savedViews().byUuid(v.uuid)?.id ?: 0, v.uuid, v.kind, v.name, v.body, v.createdAt, v.editedAt))
+    }
+
+    suspend fun deleteViews(uuids: Set<String>) = uuids.forEach { db.savedViews().delete(it) }
+
+    /** Adds the views that are not here yet. */
+    suspend fun addViews(views: List<BackupView>) {
+        val have = db.savedViews().all().map { it.uuid }.toSet()
+        putViews(views.filter { it.uuid !in have })
+    }
+
     private suspend fun packed(t: TripEntity) = BackupTrip(
         t.uuid, t.note, t.startPlace, t.endPlace, trips.tagNames(t.id),
         trips.segments(t.id).map { BackupSegment(it.start, it.end, it.data) }, t.vehicleId, t.passenger, t.editedAt, trips.raw(t.id),
@@ -87,7 +110,7 @@ class BackupManager(
 
     /** Writes everything into one file, a trip at a time. How many trips are in it. */
     suspend fun writeBackup(out: OutputStream): Int = withContext(Dispatchers.IO) {
-        val head = HejjeJson.encodeToString(BackupFile.serializer(), meta().copy(exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME))
+        val head = HejjeJson.encodeToString(BackupFile.serializer(), meta().copy(exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME, views = views()))
         val at = head.indexOf(NO_TRIPS) + NO_TRIPS.length - 1
         var count = 0
         GZIPOutputStream(out).writer().buffered().use { w ->
@@ -149,6 +172,13 @@ class BackupManager(
     @OptIn(ExperimentalSerializationApi::class)
     fun encodeMeta(meta: BackupFile): ByteArray =
         java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { HejjeJson.encodeToStream(BackupFile.serializer(), meta, it) } }.toByteArray()
+
+    @OptIn(ExperimentalSerializationApi::class)
+    fun decodeViews(bytes: ByteArray): ViewsFile = HejjeJson.decodeFromStream(ViewsFile.serializer(), GZIPInputStream(bytes.inputStream()))
+
+    @OptIn(ExperimentalSerializationApi::class)
+    fun encodeViews(views: List<BackupView>): ByteArray =
+        java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { HejjeJson.encodeToStream(ViewsFile.serializer(), ViewsFile(views = views), it) } }.toByteArray()
 
     @OptIn(ExperimentalSerializationApi::class)
     fun decodeTrip(bytes: ByteArray): BackupTrip = HejjeJson.decodeFromStream(BackupTrip.serializer(), GZIPInputStream(bytes.inputStream()))
@@ -284,6 +314,7 @@ class BackupManager(
         file.roadSegments.filter { r -> roads.none { it.aLat == r.aLat && it.aLon == r.aLon && it.bLat == r.bLat && it.bLon == r.bLon } }
             .forEach { db.roadSegments().upsert(RoadSegmentEntity(name = it.name, aLat = it.aLat, aLon = it.aLon, bLat = it.bLat, bLon = it.bLon, createdAt = System.currentTimeMillis())) }
         addSightings(file.sightings)
+        addViews(file.views)
         val zones = db.zones().all()
         file.zones.filter { z -> zones.none { it.lat == z.lat && it.lon == z.lon && it.radiusM == z.radiusM } }
             .forEach { db.zones().upsert(ZoneEntity(0, it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose)) }
@@ -405,6 +436,7 @@ class BackupManager(
 
         /** Paths of the separate-files backup on GitHub: one per trip (trips/<uuid>.json.gz) and one with the rest. */
         const val META_FILE = "meta.json.gz"
+        const val VIEWS_FILE = "views.json.gz"
         /** What tells two places, or two saved segments, apart when syncing. */
         fun zoneKey(lat: Double, lon: Double, radiusM: Double) = "$lat,$lon,$radiusM"
         fun roadKey(aLat: Double, aLon: Double, bLat: Double, bLon: Double) = "$aLat,$aLon,$bLat,$bLon"

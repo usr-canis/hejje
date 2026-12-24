@@ -55,6 +55,13 @@
 - **All roads driven** is one map of every road you took in the chosen time, stronger where you drove more often. Each road counts once. Tap a road to see its drives.
 - Pick a period and step back through earlier ones; every section follows it. Filter by vehicle.
 - Overview compared with the last period, highlights, a calendar, and when, how and where you drive.
+- **Analyse** (the button at the top of Insights) answers your own questions:
+  - Pick up to 6 figures: distance, time moving or standing still, speeds, hard braking, and with an OBD adapter fuel, coolant, RPM and battery.
+  - Any time, or exact dates and hours. Split by trip, day, week, month, year, day of the week, hour, vehicle, place or tag.
+  - Only some trips: by vehicle, days, hours, place, tag or length. **Near a spot** counts only what happened at a junction or on a piece of road, not the rest of each trip. Readings are 5 seconds apart, so a quick pass through a small circle is approximate.
+  - See it as charts or a table, open the trips behind a figure, download a CSV for a spreadsheet, and save the view for next time.
+  - What was not measured is left out, never counted as zero.
+  - **Write a query:** ask in SQL, on a copy of your trips that queries can only read. The answer comes as a chart, a table or raw, and as a CSV; it stops at 5,000 rows or 10 seconds. "See as a query" turns what Analyse shows into one to start from.
 - **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it, to the second. Drag either end on the map to adjust it. Hejje also suggests stretches you've driven three or more times.
 
 ### Car data from an OBD adapter (optional)
@@ -64,6 +71,7 @@
 - The car's wheel speed leads speed and distance, corrected against GPS. If the adapter drops, the drive carries on with GPS.
 - Per trip: fuel used and economy (estimates), idling, RPM, warm-up, battery and the check-engine state. Time by RPM is split into fifths of each vehicle's highest RPM.
 - **The engine** rests at the end of OBD trip pages and of Insights: scroll past everything to meet it. It shows its moods along the drive (tap one to see where) and says a few calm, true lines from the readings. It never appears for drives without the adapter.
+- A sensor that stops answering during a drive has no value after about 15 seconds (up to a minute on a slow adapter), instead of repeating its last one (from 1.47.0 on; earlier trips keep what was recorded).
 - Read-only: Hejje never clears fault codes or changes anything in the car.
 
 ### Extras
@@ -90,9 +98,10 @@
 - **Private places:** add Home, Work and more. Routes near them are always hidden on shared pictures, videos, PDFs and GPX files, and can be hidden in the app too.
 - What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), areas about 22 km wide sent to iNaturalist and GBIF for the wildlife of a trip, and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names (never from inside a private place), and the text of a map search.
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
+- Saved views and queries of Analyse are in the backup file as well. Hejje 1.46 and older ignore them.
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand)
-  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Only what changed is sent. Edits made on two devices are joined; when both changed the same thing, the newest is kept and the older one stays in GitHub's history. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. The access token is stored encrypted on the phone.
+  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Only what changed is sent. Edits made on two devices are joined; when both changed the same thing, the newest is kept and the older one stays in GitHub's history. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. Saved views and queries of Analyse are sent too. The access token is stored encrypted on the phone.
 
 Full details: [Privacy policy](PRIVACY.md).
 
@@ -102,6 +111,8 @@ Full details: [Privacy policy](PRIVACY.md).
 - **Now:** download the APK from [Releases](https://github.com/usr-canis/hejje/releases).
 
 Needs Android 8.0 or newer with Google Play services. During setup, allow location ("Allow all the time") and Bluetooth so drives can start on their own. Works in kilometres or miles, light or dark.
+
+Version 1.47.0 changes the app's database. To go back to 1.46 you would have to clear the app's data, so make a backup first.
 
 ## Build it
 

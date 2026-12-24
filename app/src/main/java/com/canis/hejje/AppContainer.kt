@@ -14,6 +14,7 @@ import com.canis.hejje.notify.Notifier
 import com.canis.hejje.recording.LocationPrompt
 import com.canis.hejje.recording.RecordingController
 import com.canis.hejje.recording.TripFinalizer
+import com.canis.hejje.ui.components.label
 import com.canis.hejje.work.Work
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +65,10 @@ class AppContainer(val app: Application) {
         db.zones().all().filter { it.hide }.map { com.canis.hejje.domain.Zone(it.lat, it.lon, it.radiusM) }
     }
     val backup = BackupManager(app, db, trips, settings)
+    /** The trips unpacked into plain tables, for Analyse and its queries. */
+    val analyse by lazy {
+        com.canis.hejje.data.AnalyseDb(app, db, trips, { settings.current }, { it.label(app) })
+    }
     val github by lazy { com.canis.hejje.data.GithubBackup(app, http, backup, notifier = notifier) }
     val replays by lazy { com.canis.hejje.replay.ReplayJobs(app, this) }
     private val buffer = RawBuffer(File(app.filesDir, "raw"), db.raw())
@@ -125,6 +130,7 @@ class AppContainer(val app: Application) {
             roadTiles.clear()
             weatherDir.deleteRecursively()
             github.deleteCopy()
+            analyse.delete()
             File(app.cacheDir, "shared").deleteRecursively()
             runCatching { http.cache?.evictAll() }
             app.getSharedPreferences("search", android.content.Context.MODE_PRIVATE).edit { clear() }

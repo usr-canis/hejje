@@ -11,9 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         TripEntity::class, SegmentEntity::class, TagEntity::class, TripTagEntity::class,
         ZoneEntity::class, PlaceEntity::class, RawPointEntity::class, LogEntity::class, StopAskEntity::class, ObdPointEntity::class, RoadSegmentEntity::class, SightingEntity::class,
-        TripRawEntity::class, ChangeEntity::class,
+        TripRawEntity::class, ChangeEntity::class, SavedViewEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class HejjeDb : RoomDatabase() {
@@ -28,6 +28,7 @@ abstract class HejjeDb : RoomDatabase() {
     abstract fun sightings(): SightingDao
     abstract fun tripRaw(): TripRawDao
     abstract fun changes(): ChangeDao
+    abstract fun savedViews(): SavedViewDao
 
     companion object {
         val PRESET_TAGS = listOf("Work", "Commute", "Road trip", "Errand")
@@ -144,6 +145,17 @@ abstract class HejjeDb : RoomDatabase() {
             }
         }
 
+        /** 1.47.0: saved views and queries of Analyse. A new table only. */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `saved_views` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `body` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `editedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_views_uuid` ON `saved_views` (`uuid`)")
+            }
+        }
+
         /** Whatever part of the app changes a trip, the database notes it for the next backup. */
         private fun noteChanges(db: SupportSQLiteDatabase) {
             // Taken off and put back: "or replace" does not work inside a trigger, the outer statement's rule counts.
@@ -171,7 +183,7 @@ abstract class HejjeDb : RoomDatabase() {
             } else {
                 Room.databaseBuilder(context, HejjeDb::class.java, "hejje.db")
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).addCallback(object : Callback() {
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) = insertPresetTags(db)
                 override fun onOpen(db: SupportSQLiteDatabase) = noteChanges(db)
             }).build()

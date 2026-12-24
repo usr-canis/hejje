@@ -200,6 +200,11 @@ object HejjeIcons {
         else -> Pin
     }
 
+    /** Three bars with a line under them, told apart from [Insights]. */
+    val Analyse = icon("Analyse") {
+        moveTo(4f, 20f); horizontalLineTo(20f); moveTo(7f, 16f); verticalLineTo(11f); moveTo(12f, 16f); verticalLineTo(4f); moveTo(17f, 16f); verticalLineTo(8f)
+    }
+    val Bookmark = icon("Bookmark") { moveTo(7f, 4f); horizontalLineTo(17f); verticalLineTo(20f); lineTo(12f, 16f); lineTo(7f, 20f); close() }
     val Download = icon("Download") {
         moveTo(12f, 4f); verticalLineTo(15f); moveTo(8f, 11f); lineTo(12f, 15f); lineTo(16f, 11f); moveTo(5f, 19.5f); horizontalLineTo(19f)
     }

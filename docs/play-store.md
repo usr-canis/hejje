@@ -32,6 +32,12 @@ GitHub release), and the privacy policy is published.
 > • Insights by week, month or year; segments to compare every drive on a road
 > • Export a trip as a PDF report
 >
+> ASK YOUR OWN QUESTIONS
+> • Analyse: pick the figures, the time and the trips; see charts or a table
+> • Near a spot: only what happened at one junction
+> • Save a view for next time, or download it for a spreadsheet
+> • Know SQL? Write your own query
+>
 > STOPS YOU REMEMBER
 > • After parking, name the place: food, coffee, fuel or anything you like
 > • Next time you drive that road, Hejje tells you the stop is coming up
@@ -101,8 +107,11 @@ Data types:
 | **Location → Approximate location** | Yes | Yes | Map tile requests (OpenFreeMap, and AWS terrain tiles for trip maps and replay videos) reveal the area being viewed; trip maps and replay videos send the trip's date and rough position (about 10 km) to Open-Meteo for its weather; trip maps ask NASA GIBS for land tiles of the wider area (about 150 km or more) and time of year; trips through wild land ask iNaturalist and GBIF for squares of about 22 km and three months of the year | No (replay videos only when the user makes one; weather, real land and wildlife can be switched off) | App functionality |
 
 Optional GitHub backup: when the user sets it up with their own repository and token, trips
-(with every GPS and OBD reading), the device's model name, places, vehicles and settings are sent to that GitHub repository at the user's request, to an account the user controls.
+(with every GPS and OBD reading), the device's model name, places, vehicles, settings and the views and queries saved in Analyse (which can hold place names and positions) are sent to that GitHub repository at the user's request, to an account the user controls.
 If Play counts this as sharing, declare Location (precise) as shared, optional, for backup.
+
+Analyse and its queries work on the phone, on a copy of the trips kept in the app's private storage. A CSV is written only where the
+user saves it. Neither changes the answers above.
 
 Not collected: personal info, financial info, health, messages, photos, audio, files, calendar,
 contacts, app activity, web history, device IDs, diagnostics. No analytics or crash-reporting

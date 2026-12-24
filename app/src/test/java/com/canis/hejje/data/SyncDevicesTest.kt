@@ -9,6 +9,7 @@ import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.ObdPointEntity
 import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.BackupTrip
+import com.canis.hejje.domain.BackupView
 import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.RawPoint
 import com.canis.hejje.domain.TripRaw
@@ -88,6 +89,70 @@ class SyncDevicesTest {
         d.forEach { it.gh.syncBoth() }
         assertEquals("nothing goes back and forth", head, hub.head)
         d.forEach { assertEquals(it.name, emptyMap<String, Boolean>(), it.list()) }
+    }
+
+    private suspend fun Device.keep(uuid: String, name: String, at: Long, body: String = "{}") =
+        backup.putViews(listOf(BackupView(uuid, "view", name, body, 5, at)))
+    private suspend fun Device.views() = backup.views().associate { it.uuid to it.name }
+    private val viewsPath = "hejje/views.json.gz"
+
+    @Test fun savedViews_travel_joinAndAreAskedAboutBeforeTheyGo() = runBlocking {
+        val (a, b) = pair()
+        assertFalse("nothing saved, no file", viewsPath in hub.files())
+        a.keep("v1", "Fuel at the junction", 10); a.keep("v2", "Speed by hour", 10)
+        b.keep("v3", "Where I go", 11)
+        settled(a, b)
+        val all = mapOf("v1" to "Fuel at the junction", "v2" to "Speed by hour", "v3" to "Where I go")
+        assertEquals(all, a.views()); assertEquals(all, b.views())
+        // Edited on one; on both, the newest stays and the older one is in the history.
+        a.keep("v1", "Renamed", 20)
+        a.keep("v2", "newer", 40); b.keep("v2", "older", 30)
+        a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals("Renamed", b.views()["v1"]); assertEquals("newer", b.views()["v2"])
+        assertTrue("older" in hub.history(viewsPath).flatMap { a.backup.decodeViews(it).views }.map { it.name })
+        assertFalse(b.gh.status.value.kept.single().mine)
+        settled(a, b)
+        // Deleted on one: the other one is asked, and nothing comes back by itself.
+        a.backup.deleteViews(setOf("v1", "v3")); a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals(setOf("v1", "v3"), b.gh.pending.value.views.keys)
+        assertEquals(3, b.views().size)
+        b.gh.confirmDeletes()
+        assertEquals(mapOf("v2" to "newer"), b.views())
+        settled(a, b)
+        assertEquals(mapOf("v2" to "newer"), a.views())
+        // Deleted on one, kept on the other: it comes back.
+        a.backup.deleteViews(setOf("v2")); a.gh.syncBoth(); b.gh.syncBoth(); b.gh.keepDeleted()
+        settled(a, b)
+        assertEquals(mapOf("v2" to "newer"), a.views())
+    }
+
+    @Test fun savedViews_onlySending_neverLosesTheOtherDevices() = runBlocking {
+        val (a, b) = pair()
+        a.keep("v1", "from the phone", 10); a.gh.sync()
+        b.keep("v2", "from the tablet", 11); b.gh.sync()
+        assertEquals(setOf("v1", "v2"), a.backup.decodeViews(hub.bytes(viewsPath)).views.map { it.uuid }.toSet())
+        assertEquals("only sent, nothing taken over", setOf("v2"), b.views().keys)
+        b.keep("v2", "changed", 12); b.gh.sync()
+        assertEquals(setOf("v1", "v2"), a.backup.decodeViews(hub.bytes(viewsPath)).views.map { it.uuid }.toSet())
+        settled(a, b)
+        assertEquals(mapOf("v1" to "from the phone", "v2" to "changed"), a.views()); assertEquals(a.views(), b.views())
+        assertTrue("an older Hejje rewrites this file: no views in it", a.backup.decodeMeta(hub.bytes("hejje/meta.json.gz")).views.isEmpty())
+    }
+
+    @Test fun savedViews_areInTheOneFileBackup_onceAndAsTheyWere() = runBlocking {
+        val a = Device("phone")
+        a.drive("a", 9)
+        a.keep("v1", "Later \"trips\":[]", 10, body = """{"trips":[],"fromTheFuture":true}""")
+        val file = ByteArrayOutputStream().also { a.backup.writeBackup(it) }.toByteArray()
+        val b = Device("tablet")
+        repeat(2) { b.backup.read(ByteArrayInputStream(file)) }
+        assertEquals(a.backup.views(), b.backup.views())
+        assertEquals(1, b.trips.all().size)
+        // A new phone: from GitHub.
+        a.gh.sync()
+        val c = Device("new")
+        c.gh.restore()
+        assertEquals(a.backup.views(), c.backup.views())
     }
 
     @Test fun differentTrips_andDifferentPartsOfOneTrip_areJoined() = runBlocking {

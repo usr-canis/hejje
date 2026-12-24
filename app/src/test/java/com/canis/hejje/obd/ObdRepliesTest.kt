@@ -5,6 +5,7 @@ import com.canis.hejje.domain.Route
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SegmentData
 import kotlinx.coroutines.test.runTest
+import com.canis.hejje.domain.HejjeJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -145,6 +146,47 @@ class ObdRepliesTest {
         car.replace = { cmd -> if (cmd == "010D0C") "410D3205" + "7B" else null }
         val s = poller.cycle()
         assertTrue(s.rpm.isNaN())
+    }
+
+    @Test fun aSensorThatStopsAnswering_hasNoValue_insteadOfItsLastOne() = runTest {
+        val car = FakeElm(supported = FakeElm().supported + Pid.FUEL_LEVEL).apply { speed = 40; coolant = 88; maf = 9.0 }
+        val poller = ObdPoller(ElmSession(car), profile, { testScheduler.currentTime }, { testScheduler.currentTime * 1_000_000 })
+        repeat(8) { poller.cycle() }
+        var s = poller.cycle()
+        assertEquals(88f, s.coolant, 0f)
+        assertEquals(9f, s.maf, .01f)
+        car.replace = { cmd -> if (cmd == "0105" || cmd == "0110") "NO DATA" else null }
+        val from = testScheduler.currentTime
+        while (testScheduler.currentTime - from < 5_000) s = poller.cycle()
+        assertEquals("a reading or two missed changes nothing", 88f, s.coolant, 0f)
+        while (testScheduler.currentTime - from < 30_000) s = poller.cycle()
+        assertTrue("coolant", s.coolant.isNaN())
+        assertTrue("air flow", s.maf.isNaN())
+        assertEquals("what still answers stays", 12.6f, s.volts, .01f)
+        assertEquals(40f, s.speed, 0f)
+    }
+
+    @Test fun distanceWithoutAFuelFigure_doesNotImproveTheEconomy() {
+        // Two minutes at 60 km/h; the air flow is known for the first only.
+        val n = 24
+        val samples = (0 until 480).map { i -> ObdSample(i * 250L, 0, speed = 60f, rpm = 2_000f, maf = if (i < 240) 10f else Float.NaN) }
+        val track = ObdTrack.build(samples, 0, 5_000, n, FuelType.PETROL, 1_200, null)!!
+        fun all(v: Float) = FloatArray(n) { v }
+        val drive = com.canis.hejje.domain.Profile(5_000, all(83.3333f), IntArray(n) { 5_000 }, all(16.7f), all(Float.NaN), all(0f))
+        fun stats(t: ObdTrack) = ObdStats.compute(listOf(com.canis.hejje.domain.Segment(0, 120_000, com.canis.hejje.domain.SegmentData(com.canis.hejje.domain.Route.EMPTY, drive, obd = t))))!!
+        val litres = 10f / 14.7f / 745f * 60f
+        assertEquals(litres, stats(track).fuel!!, litres * .01f)
+        assertEquals(1f / litres, stats(track).economy!!, 1f / litres * .01f)
+        assertTrue("no fuel per hour where it is not known", stats(track).fuelSeries.last().isNaN())
+        // A part of it keeps what was known, and a trip saved before this counts as it did.
+        assertEquals(0, track.slice(12, 24).fuelMs!!.sum())
+        val text = HejjeJson.encodeToString(ObdTrack.serializer(), ObdTrack(covered = track.covered, fuel = track.fuel, hasFuel = true))
+        assertFalse("old trips stay the same in backups", "fuelMs" in text)
+    }
+
+    @Test fun anEngineThatIsOff_doesNotMeanFuelIsKnown() {
+        val samples = (0 until 80).map { i -> ObdSample(i * 250L, 0, speed = 0f, rpm = if (i < 40) 0f else 900f) }
+        assertFalse(ObdTrack.build(samples, 0, 5_000, 4, FuelType.PETROL, 0, null)!!.hasFuel)
     }
 
     // ---- Trips stored before readings were checked ------------------------------------------------

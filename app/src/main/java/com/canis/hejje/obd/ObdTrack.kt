@@ -2,6 +2,8 @@ package com.canis.hejje.obd
 
 import com.canis.hejje.domain.Profile
 import com.canis.hejje.domain.Segment
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -54,6 +56,7 @@ object ObdFuel {
  * moving and ms moving (by wheel speed), ms idling with the engine on, fuel used and of that while
  * idling (thousandths of the fuel's unit), peak coolant °C, last battery voltage, mean OBD speed.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 class ObdTrack(
     val covered: IntArray = IntArray(0),
@@ -85,8 +88,13 @@ class ObdTrack(
     val lugMs: IntArray = IntArray(0),
     /** The car reported engine load, without which labouring can't be told. */
     val hasLoad: Boolean = false,
+    /** Ms in each window with a fuel figure. Null before 1.47.0: then all of [covered], if there was fuel at all. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val fuelMs: IntArray? = null,
 ) {
     val size: Int get() = covered.size
+
+    /** Ms in window [i] whose fuel is known. Without fuel, distance must not count towards economy. */
+    fun fuelSeen(i: Int): Int = if (!hasFuel) 0 else fuelMs?.takeIf { it.size == size }?.get(i) ?: covered[i]
 
     /** The engine's moods were kept for every window. */
     val hasMoods: Boolean get() = lane.size == size && lugMs.size == size && size > 0
@@ -101,6 +109,7 @@ class ObdTrack(
         if (hasMoods) lane.copyOfRange(from, to) else ByteArray(0),
         if (hasMoods) lugMs.copyOfRange(from, to) else IntArray(0),
         hasLoad,
+        fuelMs?.takeIf { it.size == size }?.copyOfRange(from, to),
     )
 
     /**
@@ -114,7 +123,7 @@ class ObdTrack(
             var metres = 0.0
             var used = 0.0
             for (j in max(0, i - around)..kotlin.math.min(size - 1, i + around)) {
-                if (covered[j] < profile.stepMs * .8f) continue
+                if (fuelSeen(j) < profile.stepMs * .8f) continue
                 metres += profile.dist[j]
                 used += fuel[j] / 1000.0
             }
@@ -144,6 +153,7 @@ class ObdTrack(
             val volts = FloatArray(windows) { Float.NaN }
             val speedSum = DoubleArray(windows)
             val speedMs = IntArray(windows)
+            val fuelMs = IntArray(windows)
             var hasFuel = false
             // The engine's moods, by the rules it lived by on the car screen.
             val lanes = com.canis.hejje.engine.Lane.entries.size
@@ -183,9 +193,11 @@ class ObdTrack(
                 if (!a.speed.isNaN()) { speedSum[w] += a.speed.toDouble() * dt; speedMs[w] += dt }
                 val perHour = ObdFuel.perHour(a, fuel, engineCc)
                 if (!perHour.isNaN()) {
-                    hasFuel = true
+                    // An engine that is off burns nothing in any car: that alone does not mean fuel can be told.
+                    if (on || a.rpm.isNaN()) hasFuel = true
                     val used = perHour * dt / 3600f // thousandths of a unit
                     fuelUsed[w] += used
+                    fuelMs[w] += dt
                     if (on && !moving && !a.speed.isNaN()) idleFuel[w] += used
                 }
                 if (!a.coolant.isNaN()) coolant[w] = if (coolant[w].isNaN()) a.coolant else max(coolant[w], a.coolant)
@@ -210,6 +222,7 @@ class ObdTrack(
                 },
                 lugMs,
                 pts.any { !it.load.isNaN() },
+                fuelMs,
             )
         }
 
@@ -272,7 +285,20 @@ data class ObdStats(
     /** Time in each RPM band (edges [rpmEdges]); null without RPM readings. */
     val rpmBandsMs: LongArray? = null,
     val rpmEdges: IntArray = rpmEdges(RpmLimit.TYPICAL_TOP),
+    val sums: Sums = Sums(),
 ) {
+    /**
+     * What the figures above were divided from, unrounded: to put several trips together, their sums are
+     * added and divided once. Never an average of averages.
+     */
+    data class Sums(
+        val fuel: Double = 0.0, val idleFuel: Double = 0.0,
+        /** Distance with a known fuel figure, and the fuel in it ([economy]). */
+        val economyM: Double = 0.0, val economyFuel: Double = 0.0,
+        /** RPM × ms while moving, and those ms ([rpmAvg]). */
+        val rpmMs: Double = 0.0, val rpmMovingMs: Long = 0, val coveredMs: Long = 0,
+    )
+
     companion object {
         /** Warm: the coolant at which the engine counts as warmed up. */
         const val WARM_C = 70f
@@ -348,8 +374,8 @@ data class ObdStats(
                     }
                     if (!t.coolant[i].isNaN()) coolantMax = if (coolantMax.isNaN()) t.coolant[i] else max(coolantMax, t.coolant[i])
                     covered += t.covered[i]
-                    // Economy only over windows OBD saw for most of their time.
-                    if (t.covered[i] >= p.stepMs * 0.8f) { coveredDist += p.dist[i]; coveredFuel += t.fuel[i] / 1000.0 }
+                    // Economy only over windows whose fuel is known for most of their time.
+                    if (t.fuelSeen(i) >= p.stepMs * 0.8f) { coveredDist += p.dist[i]; coveredFuel += t.fuel[i] / 1000.0 }
                 }
                 hasFuel = hasFuel || t.hasFuel
                 mil = mil || t.mil
@@ -373,7 +399,7 @@ data class ObdStats(
                 val t = s.data.obd
                 val stepMs = s.data.profile.stepMs
                 if (t == null || t.size != s.data.profile.size || !t.hasFuel) List(s.data.profile.size) { Float.NaN }
-                else List(t.size) { i -> if (t.covered[i] >= stepMs / 2) t.fuel[i] / 1000f / (t.covered[i] / 3_600_000f) else Float.NaN }
+                else List(t.size) { i -> if (t.fuelSeen(i) >= stepMs / 2) t.fuel[i] / 1000f / (t.fuelSeen(i) / 3_600_000f) else Float.NaN }
             }.toFloatArray()
             return ObdStats(
                 fuel = if (hasFuel) fuel.toFloat() else null,
@@ -398,6 +424,7 @@ data class ObdStats(
                 rpmBandsMs = rpmBands(segments, rpmLimit, edges),
                 rpmEdges = edges,
                 fuelSeries = fuelSeries,
+                sums = Sums(fuel, idleFuel, coveredDist, coveredFuel, rpmMovSum, movMs, covered),
             )
         }
     }

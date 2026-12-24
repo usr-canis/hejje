@@ -28,6 +28,8 @@ data class BackupFile(
     val sightings: List<BackupSighting> = emptyList(),
     /** When each place, saved segment, sighting, vehicle and setting was last changed (see [SyncMeta]); only in a GitHub backup. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val edits: Map<String, Long> = emptyMap(),
+    /** Saved views and queries of Analyse (since 1.47.0); on GitHub they are in a file of their own, see [ViewsFile]. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val views: List<BackupView> = emptyList(),
 ) {
     companion object {
         const val FORMAT = "hejje-backup"
@@ -82,6 +84,21 @@ object TripsOneByOne : KSerializer<List<BackupTrip>> {
         }
         c.endStructure(descriptor)
         return emptyList()
+    }
+}
+
+/** A saved view or query. [body] is passed on as it is, also when a newer Hejje wrote it. */
+@Serializable
+data class BackupView(val uuid: String, val kind: String, val name: String, val body: String, val createdAt: Long, val editedAt: Long)
+
+/**
+ * The saved views on GitHub. Not in the file with the places: an older Hejje would leave out what it does
+ * not know when it writes that one, and the views would seem deleted.
+ */
+@Serializable
+class ViewsFile(val version: Int = VERSION, val views: List<BackupView> = emptyList()) {
+    companion object {
+        const val VERSION = 1
     }
 }
 

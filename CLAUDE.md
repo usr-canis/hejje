@@ -54,6 +54,19 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - All roads driven (`RoadsScreen`): each road is drawn once (`DrivenRoads`), in three strengths: once, 2 to 4 drives, 5 or more. It takes over the time and vehicle chosen in Insights.
 - The card in Insights is drawn without a map under it: no map engine inside a page that scrolls.
 
+## Analyse
+- What to show, when, split by, only: one `AnalyseView`. `Analyse` works it out in Kotlin, `AnalyseSql` writes the same view as a query. The two must agree: `AnalyseTest` compares them on hundreds of random views. A new figure or filter goes into both.
+- Both read `analyse.db` (`AnalyseDb`), a copy unpacked from the trips, one row for every 5 seconds. Only changed trips are read again. Nothing is written back, nothing is kept only there, and it may be thrown away at any time.
+- Raise `AnalyseDb.VERSION` when its tables, its rows or how they are worked out change; the copy is then made again.
+- Add up unrounded and round once, when shown. A ratio (speed, economy, RPM) is all of one divided by all of the other, never an average of averages.
+- Missing is not zero: not known stays null, is left out, and the page says for how many trips a figure is known.
+- Litres and kilograms are never added. An average of fewer than 5 trips is shown pale and never called highest or lowest; a tie has no winner.
+- Near a spot counts only what happened inside the circle. Figures that belong to a whole trip are not offered there.
+- Queries only read: one statement, `analyse.db` opened read-only, stopped after 10 seconds or 5,000 rows. The tables and columns people use are listed in `SqlText.TABLES`: saved queries depend on their names.
+- Saved views are kept as text: never rename a `Measure`, `Way` or `Split`, never change a default, only add. A view with something this version does not know is not opened, for its figures would be wrong.
+- On GitHub they have their own file (`views.json.gz`), because an older Hejje rewrites `meta.json.gz` without what it does not know.
+- A sensor that stopped answering has no value (`ObdPoller.MAX_AGE_NS`), and distance without a fuel figure does not count towards economy (`ObdTrack.fuelSeen`).
+
 ## Live map
 - It comes up by itself when a drive starts, and when the app is opened during one. Back goes to the trips, and it stays closed until the app is opened anew.
 - The recording card on Trips has a map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording line, bar or dot anywhere else.

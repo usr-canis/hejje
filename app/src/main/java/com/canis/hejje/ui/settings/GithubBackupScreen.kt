@@ -243,7 +243,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     }
                 }
                 if (pending.count > 0) {
-                    val names = (pending.trips.values + pending.zones.values + pending.roads.values + pending.sightings.values).filter { it.isNotBlank() }
+                    val names = (pending.trips.values + pending.zones.values + pending.roads.values + pending.sightings.values + pending.views.values).filter { it.isNotBlank() }
                     Question(
                         stringResource(R.string.github_pending_title), pluralStringResource(R.plurals.github_pending_text, pending.count, pending.count),
                         names.take(3).joinToString(" · ") + if (names.size > 3) " …" else "", !busy,

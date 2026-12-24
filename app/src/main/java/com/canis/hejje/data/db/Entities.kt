@@ -265,3 +265,15 @@ data class RoadSegmentEntity(
     val bLon: Double,
     val createdAt: Long,
 )
+
+/** A view of Analyse, or a query, that was kept. [body] is an [com.canis.hejje.domain.AnalyseView] as JSON, or the SQL; [uuid] is the same on every device. */
+@Entity(tableName = "saved_views", indices = [Index("uuid", unique = true)])
+data class SavedViewEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val uuid: String,
+    val kind: String,
+    val name: String,
+    val body: String,
+    val createdAt: Long,
+    val editedAt: Long,
+)

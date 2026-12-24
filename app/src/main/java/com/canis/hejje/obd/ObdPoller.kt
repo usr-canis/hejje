@@ -74,7 +74,10 @@ class ObdPoller(
     }
     private val misses = HashMap<Int, Int>()
     private var nextSlow = 0
-    private var last = ObdSample(0, 0)
+    /** The latest value of each slower reading, and when it came. */
+    private val latest = HashMap<Int, Latest>()
+    private class Latest(val value: Float, val at: Long, val cycle: Long)
+    private var cycles = 0L
     private var failures = 0
 
     /** Reads the check-engine lamp and, when it says there are any, the stored codes. */
@@ -128,23 +131,28 @@ class ObdPoller(
                 onLeftOut("%,d rpm".format(rpm.toInt()))
             }
         }
-        val p = last
+        val now = elapsed()
+        cycles++
+        for ((pid, v) in values) latest[pid] = Latest(v, now, cycles)
+        // A sensor that stopped answering has no value: its last one is not repeated for the rest of the drive.
+        // On a slow adapter a turn takes long: there it may miss one before it counts as silent.
+        val turns = 2L * slow.size + 1
+        fun known(pid: Int) = latest[pid]?.takeIf { now - it.at <= MAX_AGE_NS || cycles - it.cycle <= turns && now - it.at <= SLOW_AGE_NS }?.value ?: Float.NaN
         val s = ObdSample(
             t = wall(),
-            elapsedNs = elapsed(),
+            elapsedNs = now,
             speed = values[Pid.SPEED] ?: Float.NaN,
             rpm = values[Pid.RPM] ?: Float.NaN,
-            coolant = values[Pid.COOLANT] ?: p.coolant,
-            load = values[Pid.LOAD] ?: p.load,
-            throttle = values[Pid.THROTTLE] ?: p.throttle,
-            maf = values[Pid.MAF] ?: p.maf,
-            map = values[Pid.MAP] ?: p.map,
-            iat = values[Pid.IAT] ?: p.iat,
-            fuelRate = values[Pid.FUEL_RATE] ?: p.fuelRate,
-            fuelLevel = values[Pid.FUEL_LEVEL] ?: p.fuelLevel,
-            volts = values[Pid.VOLTS] ?: p.volts,
+            coolant = known(Pid.COOLANT),
+            load = known(Pid.LOAD),
+            throttle = known(Pid.THROTTLE),
+            maf = known(Pid.MAF),
+            map = known(Pid.MAP),
+            iat = known(Pid.IAT),
+            fuelRate = known(Pid.FUEL_RATE),
+            fuelLevel = known(Pid.FUEL_LEVEL),
+            volts = known(Pid.VOLTS),
         )
-        last = s
         if (!fastOk) delay(RETRY_PAUSE_MS)
         return s
     }
@@ -173,6 +181,13 @@ class ObdPoller(
         /** Stands for "ATRV" in the slow rotation, for cars without PID 42. */
         private const val VOLTS_AT = -1
         const val MAX_FAILURES = 8
+        /**
+         * How long a slower reading stands for the moments after it. They come one per cycle, in turn: up to
+         * eight cycles, of about a second on a slow adapter.
+         */
+        const val MAX_AGE_NS = 15_000_000_000L
+        /** The same for an adapter so slow that two rounds of all of them take longer. */
+        const val SLOW_AGE_NS = 60_000_000_000L
         /** PIDs per request an ELM327 allows on CAN. */
         private const val MAX_PER_REQUEST = 6
         private const val RETRY_PAUSE_MS = 200L
