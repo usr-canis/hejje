@@ -88,7 +88,6 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Unit, onSpot: () -> Unit, onPinned: () -> Unit, onMap: () -> Unit, onAll: (String) -> Unit) {
-    val sql by vm.sql.collectAsStateWithLifecycle()
     val placed by vm.placed.collectAsStateWithLifecycle()
     val asked by vm.asked.collectAsStateWithLifecycle()
     val answers by vm.answers.collectAsStateWithLifecycle()
@@ -107,7 +106,7 @@ fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Unit, 
     // ---- The query being written ----
     val edits = vm.edits
     var steps by remember { mutableIntStateOf(0) }
-    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(sql, TextRange(sql.length))) }
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(vm.sql.value.let { TextFieldValue(it, TextRange(it.length)) }) }
     fun write(new: TextFieldValue) {
         edits.change(SqlEdits.Step(field.text, field.selection.min), new.text)
         steps++
@@ -118,7 +117,11 @@ fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> Unit, 
     fun put(text: String, from: Int = field.selection.min, cursor: Int = text.length) =
         write(TextFieldValue(field.text.substring(0, from) + text + field.text.substring(field.selection.max), TextRange(from + cursor)))
     // Replaced from elsewhere (sent, pinned, an example, a spot): the field follows, and Undo brings back what was there.
-    LaunchedEffect(placed, sql) { if (sql != field.text) { edits.change(SqlEdits.Step(field.text, field.selection.min), sql); steps++; field = TextFieldValue(sql, TextRange(sql.length)) } }
+    // Only then: what is typed comes back a moment later, and would take letters away from a fast hand.
+    LaunchedEffect(placed) {
+        val now = vm.sql.value
+        if (now != field.text) { edits.change(SqlEdits.Step(field.text, field.selection.min), now); steps++; field = TextFieldValue(now, TextRange(now.length)) }
+    }
     var typing by remember { mutableStateOf(false) }
     var large by rememberSaveable { mutableStateOf(false) }
     BackHandler(large) { large = false }
