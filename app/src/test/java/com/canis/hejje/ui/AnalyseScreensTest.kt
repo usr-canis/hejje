@@ -173,6 +173,20 @@ class AnalyseScreensTest {
         assertEquals(0, rule.onAllNodesWithText("3 rows", substring = true).fetchSemanticsNodes().size)
     }
 
+    @Test fun backFromATrip_theChatIsWhereItWas() {
+        open()
+        ask("select month, count(*) as trips, sum(km) as km, sum(moving_min) as moving_min from trips group by month order by month"); await("Chart")
+        ask("select id, km from trips order by km desc limit 3"); await("3 rows")
+        fun top() = rule.onNodeWithText("order by km desc limit 3", substring = true).fetchSemanticsNode().positionInRoot.y
+        rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
+        val before = top()
+        rule.onAllNodes(hasText("km", substring = true) and androidx.compose.ui.test.hasClickAction() and !hasSetTextAction()).onLast().performClick()
+        rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
+        rule.waitUntil("the trip to open", 10_000) { rule.onAllNodesWithText("Schema").fetchSemanticsNodes().isEmpty() }
+        back(); await("3 rows"); rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
+        assertEquals(before, top(), 2f)
+    }
+
     @Test fun editing_aPinnedQuery_offersItsPlace() {
         runBlocking { app.container.db.savedViews().upsert(com.canis.hejje.data.db.SavedViewEntity(0, "p", "query", "Count", "select count(*) as trips from trips", 1, 1)) }
         open(); await("Count"); tap("Count"); assertEquals("select count(*) as trips from trips", written())

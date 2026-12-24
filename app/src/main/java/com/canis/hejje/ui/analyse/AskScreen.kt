@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import com.canis.hejje.ui.LocalFocusRest
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -171,7 +175,11 @@ fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, toTrip: (Long) -> Unit, 
                 items(asked, key = { it.id }) { q ->
                     val state = answers[q.id]
                     LaunchedEffect(q.id, state == null) { if (state == null) vm.load(q.id) }
-                    Column(Modifier.fillMaxWidth()) {
+                    // Back from a trip the answers take a moment to be drawn again: until then each keeps its height, so the chat stays where it was.
+                    var tall by rememberSaveable { mutableIntStateOf(0) }
+                    var drawn by remember { mutableStateOf(false) }
+                    val room = with(LocalDensity.current) { tall.toDp() }
+                    Column(Modifier.fillMaxWidth().onSizeChanged { if (drawn) tall = it.height }.then(if (drawn) Modifier else Modifier.heightIn(min = room))) {
                         val pin = vm.pinOf(q, pins)
                         Question(
                             q, (state as? QueryState.Failed)?.let { badWord(it.error) }, pin?.e?.name,
@@ -184,6 +192,7 @@ fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, toTrip: (Long) -> Unit, 
                         LaunchedEffect(Unit) { if (!seen) { if (!still) delay(TALK_MS); seen = true } }
                         val answer = rememberAnswer(state as? QueryState.Done, links[q.id], all, f)
                         val here = seen && (answer != null || state is QueryState.Failed) || state is QueryState.Stopped
+                        SideEffect { drawn = here }
                         LaunchedEffect(here) {
                             if (!here || q.id <= settled || q.id != asked.lastOrNull()?.id) return@LaunchedEffect
                             settled = q.id
