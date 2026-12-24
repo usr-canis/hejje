@@ -72,12 +72,12 @@ internal enum class LiveKind { PAGE, DRIVE, PARKED }
  * until the user pans; it then stays put until [recenter]. It also reads which road and area the vehicle is
  * on from the map's own data, so no address lookups are needed.
  *
- * Everything that moves is moved together, frame by frame, by [frame]: the vehicle ([Glide]), the [tiger]
- * in its place, the camera behind it and the end of the drive line. It stops when nothing moves any more,
+ * Everything that moves is moved together, frame by frame, by [frame]: the vehicle ([Glide]), the arrow
+ * or the [tiger] in its place, the camera behind it and the end of the drive line. It stops when nothing moves any more,
  * and while the page is not looked at ([running] false between [stop] and [start]).
  */
 internal class LiveMap(
-    private val view: MapView, private val tiger: TigerView, /** Instead of the tiger, on a phone that cannot draw it. */ private val puckView: PuckView,
+    private val view: MapView, /** Null: the vehicle is the arrow. */ private val tiger: TigerView?, /** The arrow: also instead of a tiger the phone cannot draw. */ private val puckView: PuckView,
     private val density: Float, private val kind: LiveKind = LiveKind.PAGE,
 ) {
     /** A small picture that takes no fingers. */
@@ -202,17 +202,17 @@ internal class LiveMap(
     }
 
     /** The page is looked at: things move. */
-    fun start() { looked = true; tiger.awake = true; wake() }
+    fun start() { looked = true; tiger?.awake = true; wake() }
 
     /** Out of sight, or on the way out: nothing is drawn. */
     fun stop() {
         looked = false
-        tiger.awake = false
+        tiger?.awake = false
         Choreographer.getInstance().removeFrameCallback(ticker)
         running = false; camera = null
     }
 
-    fun detach() { stop(); tiger.close(); view.setOnTouchListener(null); map = null; style = null; styleKey = null }
+    fun detach() { stop(); tiger?.close(); view.setOnTouchListener(null); map = null; style = null; styleKey = null }
 
     private var pending: Pair<String, String>? = null
 
@@ -271,9 +271,9 @@ internal class LiveMap(
 
     private fun pushRoute() = pushLine(LiveMapStyle.ROUTE, route)
 
-    /** How far behind the vehicle the line ends, metres: clear of the tiger and its tail. */
+    /** How far behind the vehicle the line ends, metres: clear of the tiger and its tail; it runs on under the arrow. */
     private fun behind(): Double {
-        if (tiger.failed || !glide.placed) return 0.0
+        if (tiger == null || tiger.failed || !glide.placed) return 0.0
         val scale = scale() ?: return 0.0
         return ROOM * Tiger.size(scale) / scale
     }
@@ -404,9 +404,9 @@ internal class LiveMap(
                 .zoom(PARKED_ZOOM).tilt(MAX_TILT).bearing(PARKED_TURN).padding(0.0, 36.0 * density, 0.0, 0.0).build()))
             LiveKind.PAGE -> if (!browsing) moving = moveCamera(m, dt.coerceAtMost(0.25)) || moving
         }
-        tiger.speed = glide.pace.toFloat()
+        tiger?.speed = glide.pace.toFloat()
         showPuck()
-        // Ten times a second is enough for the line: the tiger is ahead of its end.
+        // Ten times a second is enough for the line: the vehicle is on or ahead of its end.
         if (tail.isNotEmpty() && (now - tipAt >= TIP_NS || !moving)) { tipAt = now; pushTip() }
         if (moving) Choreographer.getInstance().postFrameCallback(ticker) else running = false
     }
@@ -454,7 +454,8 @@ internal class LiveMap(
 
     private fun showPuck() {
         val p = puck()
-        if (tiger.failed) { puckView.set(p?.first, p?.second ?: 0f); return }
+        // Parked, which way it faces is not known: the arrow points up.
+        if (tiger == null || tiger.failed) { puckView.set(p?.first, if (kind == LiveKind.PARKED) 0f else p?.second ?: 0f); return }
         tiger.place(p?.first, p?.second?.toDouble() ?: 0.0, map?.cameraPosition?.tilt ?: 0.0, scale() ?: return)
     }
 
@@ -698,7 +699,7 @@ internal object Overview {
 private const val TAIL_M = 80.0
 private const val TAIL_STEP_M = 100.0
 
-/** The vehicle on a phone that cannot draw the tiger: an arrow in a soft halo, grey when the position is old. */
+/** The vehicle, unless the tiger is chosen and the phone can draw it: an arrow in a soft halo, grey when the position is old. */
 internal class PuckView(context: Context) : View(context) {
     private var at: PointF? = null
     private var angle = 0f

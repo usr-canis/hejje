@@ -280,12 +280,12 @@ class DataTest {
 
     @Test fun everySettingWorthKeeping_isInTheBackup() = runBlocking {
         val settings = app.container.settings
-        settings.update { it.copy(followRoads = false, stopReminders = 0, live3d = false, obdEnabled = true, obdAuto = false) }
+        settings.update { it.copy(followRoads = false, stopReminders = 0, live3d = false, liveTiger = true, obdEnabled = true, obdAuto = false) }
         val out = settings.export(settings.current)
         settings.reset()
         settings.import(out)
         val s = settings.current
-        assertEquals(listOf(false, 0, false, true, false), listOf(s.followRoads, s.stopReminders, s.live3d, s.obdEnabled, s.obdAuto))
+        assertEquals(listOf(false, 0, false, true, true, false), listOf(s.followRoads, s.stopReminders, s.live3d, s.liveTiger, s.obdEnabled, s.obdAuto))
     }
 
     @Test fun deletingEverything_leavesNoSavedSegments() = runBlocking {

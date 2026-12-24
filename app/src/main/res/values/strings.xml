@@ -185,11 +185,13 @@
     <string name="drive_alert_lost">OBD adapter lost, reconnecting</string>
     <string name="drive_alert_missing">OBD adapter not found. Is it switched on?</string>
     <string name="drive_signal_said">%1$s signal %2$d of 4</string>
-    <string name="live_map_row_summary">3D buildings and places</string>
+    <string name="live_map_row_summary">3D buildings, tiger and places</string>
     <string name="live_map_title">Live map</string>
     <string name="live_map_view">Map</string>
     <string name="live_map_3d">3D buildings</string>
     <string name="live_map_3d_summary">Raised buildings when zoomed in. Uses a little more data.</string>
+    <string name="live_map_tiger">Tiger instead of the arrow</string>
+    <string name="live_map_tiger_summary">Walks and runs at your speed, and sleeps where you park. Uses more battery.</string>
     <string name="live_map_places">Places on the map</string>
     <string name="live_map_places_none">Add places in Settings › Places and privacy › Places to see them on the live map.</string>
     <string name="live_credit">© OpenMapTiles © OpenStreetMap</string>

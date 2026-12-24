@@ -1,6 +1,6 @@
 # The tiger: how it is made, and what was learnt
 
-It is the vehicle on the live map, the recording card and the parked card. The rules to keep are in
+If chosen in Settings › Maps › Live map, it is the vehicle on the live map, the recording card and the parked card; the arrow is the usual one. The rules to keep are in
 `CLAUDE.md`; this is the why, for the next time it is tuned.
 
 ## Making it again

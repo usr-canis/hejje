@@ -35,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -292,14 +293,16 @@ internal fun LivePreview(modifier: Modifier = Modifier, place: LivePlaceNames = 
     LiveMapView(vm, modifier, LiveKind.DRIVE, place = place)
 }
 
-/** Where the vehicle is parked, with the tiger asleep on it; [justNow] it still has to lie down. */
+/** Where the vehicle is parked, with the arrow on it, or the tiger asleep; [justNow] it still has to lie down. */
 @Composable
 internal fun ParkedPreview(justNow: Boolean, modifier: Modifier = Modifier) {
     val vm = hejjeViewModel { LiveViewModel(it) }
     // Only once the map engine is there: the app opens without waiting for it.
     var ready by remember { mutableStateOf(MapEngine.ready) }
     var dark by remember { mutableStateOf(false) }
-    var head by remember { mutableStateOf<PointF?>(null) }
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    // Only a tiger has a head, and snores.
+    var head by remember(settings.liveTiger) { mutableStateOf<PointF?>(null) }
     LaunchedEffect(Unit) {
         if (!ready) { withTimeoutOrNull(4_000) { snapshotFlow { MapEngine.ready }.first { it } }; ready = true }
     }
@@ -363,106 +366,109 @@ private fun LiveMapView(
     LaunchedEffect(dark) { onDark(dark) }
     val colors = LiveColors.of(dark)
     val described = stringResource(R.string.live_map_description)
-    BoxWithConstraints(modifier.semantics { contentDescription = described }) {
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        // The map slides half as far as the sheet: what of it is free moves with it.
-        fun free(top: Float?): Rect {
-            if (top == null) return Rect(0, 0, width, height)
-            val off = (height - top) / 2
-            return with(density) { Rect(0, (off + frame.top.toPx()).roundToInt(), width, (off + top - 12.dp.toPx()).roundToInt()) }
-        }
-        val mapView = remember {
-            try {
-                MapEngine.init(context, container)
-                MapView(
-                    context,
-                    MapLibreMapOptions.createFromAttributes(context).logoEnabled(false).compassEnabled(false).textureMode(true)
-                        .attributionGravity(android.view.Gravity.BOTTOM or android.view.Gravity.END).attributionMargins(MapStyle.creditMargins(context, frame))
-                        .foregroundLoadColor(colors.background.toColorInt())
-                        // Where the vehicle was last parked, until the first position.
-                        .apply { val la = settings.parkedLat; val lo = settings.parkedLon; if (la != null && lo != null) camera(CameraPosition.Builder().target(LatLng(la, lo)).zoom(15.0).build()) },
-                )
-            } catch (_: Throwable) {
-                null
+    // Another vehicle on the map: a map made anew.
+    key(settings.liveTiger) {
+        BoxWithConstraints(modifier.semantics { contentDescription = described }) {
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            // The map slides half as far as the sheet: what of it is free moves with it.
+            fun free(top: Float?): Rect {
+                if (top == null) return Rect(0, 0, width, height)
+                val off = (height - top) / 2
+                return with(density) { Rect(0, (off + frame.top.toPx()).roundToInt(), width, (off + top - 12.dp.toPx()).roundToInt()) }
             }
-        }
-        if (mapView == null) {
-            LiveCanvas(if (kind == LiveKind.PARKED) emptyList() else line, if (kind == LiveKind.PARKED) spot?.let { LiveFix(it.first, it.second, null, 0f, 0) } else fix, colors, free(sheet?.top), overview, Modifier.fillMaxSize())
-            return@BoxWithConstraints
-        }
-        val puck = remember { PuckView(context) }
-        val tiger = remember { TigerView(context, if (overview) 150 else 390, calm).also { it.overview = kind == LiveKind.DRIVE; it.parked = kind == LiveKind.PARKED; it.asleep = asleep; it.onHead = onHead } }
-        val map = remember { LiveMap(mapView, tiger, puck, density.density, kind) }
-        // A card scrolled away is kept, so that it need not be made again, but nothing in it moves.
-        var seen by remember { mutableStateOf(true) }
-        if (overview) {
-            val list = LocalPinnableContainer.current
-            DisposableEffect(list) { val pin = list?.pin(); onDispose { pin?.release() } }
-        }
-        val names by rememberUpdatedState(place)
-        val lifecycle = LocalLifecycleOwner.current.lifecycle
-        DisposableEffect(mapView, lifecycle) {
-            var started = false
-            var resumed = false
-            tiger.onFailed = { if (started && seen) map.start() }
-            mapView.onCreate(null)
-            val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_START -> { mapView.onStart(); started = true; if (seen) map.start() }
-                    Lifecycle.Event.ON_RESUME -> { mapView.onResume(); resumed = true }
-                    Lifecycle.Event.ON_PAUSE -> { mapView.onPause(); resumed = false }
-                    Lifecycle.Event.ON_STOP -> { map.stop(); mapView.onStop(); started = false }
-                    else -> Unit
+            val mapView = remember {
+                try {
+                    MapEngine.init(context, container)
+                    MapView(
+                        context,
+                        MapLibreMapOptions.createFromAttributes(context).logoEnabled(false).compassEnabled(false).textureMode(true)
+                            .attributionGravity(android.view.Gravity.BOTTOM or android.view.Gravity.END).attributionMargins(MapStyle.creditMargins(context, frame))
+                            .foregroundLoadColor(colors.background.toColorInt())
+                            // Where the vehicle was last parked, until the first position.
+                            .apply { val la = settings.parkedLat; val lo = settings.parkedLon; if (la != null && lo != null) camera(CameraPosition.Builder().target(LatLng(la, lo)).zoom(15.0).build()) },
+                    )
+                } catch (_: Throwable) {
+                    null
                 }
             }
-            map.onMoved = { centre.moved = it }
-            map.onChanged = { if (kind == LiveKind.PAGE) names.road = map.road; names.area = map.area }
-            lifecycle.addObserver(observer)
-            mapView.getMapAsync(map::attach)
-            onDispose {
-                lifecycle.removeObserver(observer)
-                map.detach()
-                if (resumed) mapView.onPause()
-                if (started) mapView.onStop()
-                mapView.onDestroy()
+            if (mapView == null) {
+                LiveCanvas(if (kind == LiveKind.PARKED) emptyList() else line, if (kind == LiveKind.PARKED) spot?.let { LiveFix(it.first, it.second, null, 0f, 0) } else fix, colors, free(sheet?.top), overview, Modifier.fillMaxSize())
+                return@BoxWithConstraints
             }
-        }
-        LaunchedEffect(map, width, height, frame.top) { snapshotFlow { sheet?.top }.collect { map.visible = free(it) } }
-        LaunchedEffect(map, dark, settings.live3d) {
-            puck.colors = colors
-            tiger.dark = dark
-            map.setStyle("$dark:${settings.live3d}", LiveMapStyle.json(colors, settings.live3d && !overview))
-        }
-        LaunchedEffect(map, seen) { if (!seen) map.stop() else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) map.start() }
-        if (!overview) LaunchedEffect(map, frame) {
-            mapView.getMapAsync { m ->
-                val (l, t, r, b) = MapStyle.creditMargins(context, frame)
-                m.uiSettings.setAttributionMargins(l, t, r, b)
-                m.uiSettings.setAttributionTintColor(colors.labelMinor.toColorInt())
+            val puck = remember { PuckView(context) }
+            val tiger = if (!settings.liveTiger) null else remember { TigerView(context, if (overview) 150 else 390, calm).also { it.overview = kind == LiveKind.DRIVE; it.parked = kind == LiveKind.PARKED; it.asleep = asleep; it.onHead = onHead } }
+            val map = remember { LiveMap(mapView, tiger, puck, density.density, kind) }
+            // A card scrolled away is kept, so that it need not be made again, but nothing in it moves.
+            var seen by remember { mutableStateOf(true) }
+            if (overview) {
+                val list = LocalPinnableContainer.current
+                DisposableEffect(list) { val pin = list?.pin(); onDispose { pin?.release() } }
             }
-        }
-        if (kind == LiveKind.PARKED) LaunchedEffect(map, spot) { spot?.let { (la, lo) -> map.park(la, lo) } }
-        else {
-            LaunchedEffect(map, places) { map.setPlaces(places) }
-            LaunchedEffect(map, line) { map.setRoute(line) }
-            LaunchedEffect(map, fix) { fix?.let(map::setFix) }
-            if (kind == LiveKind.PAGE) LaunchedEffect(map) { combine(vm.road, vm.roadKnown) { r, k -> r to k }.collect { (r, k) -> map.tellRoad(r, k) } }
-            LaunchedEffect(map, centre.asked) { if (centre.asked > 0) map.recenter() }
-            LaunchedEffect(map, look) { look?.let(map::look) }
-            // The speed comes more often than the position.
-            LaunchedEffect(map) {
-                vm.live.collect { l ->
-                    val time = System.currentTimeMillis()
-                    l?.let { LiveViewModel.liveSpeed(it, time) }?.let(map::setSpeed)
-                    puck.fresh = l != null && time - l.lastFixAt <= LiveViewModel.FRESH_MS
+            val names by rememberUpdatedState(place)
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            DisposableEffect(mapView, lifecycle) {
+                var started = false
+                var resumed = false
+                tiger?.onFailed = { if (started && seen) map.start() }
+                mapView.onCreate(null)
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_START -> { mapView.onStart(); started = true; if (seen) map.start() }
+                        Lifecycle.Event.ON_RESUME -> { mapView.onResume(); resumed = true }
+                        Lifecycle.Event.ON_PAUSE -> { mapView.onPause(); resumed = false }
+                        Lifecycle.Event.ON_STOP -> { map.stop(); mapView.onStop(); started = false }
+                        else -> Unit
+                    }
+                }
+                map.onMoved = { centre.moved = it }
+                map.onChanged = { if (kind == LiveKind.PAGE) names.road = map.road; names.area = map.area }
+                lifecycle.addObserver(observer)
+                mapView.getMapAsync(map::attach)
+                onDispose {
+                    lifecycle.removeObserver(observer)
+                    map.detach()
+                    if (resumed) mapView.onPause()
+                    if (started) mapView.onStop()
+                    mapView.onDestroy()
                 }
             }
+            LaunchedEffect(map, width, height, frame.top) { snapshotFlow { sheet?.top }.collect { map.visible = free(it) } }
+            LaunchedEffect(map, dark, settings.live3d) {
+                puck.colors = colors
+                tiger?.dark = dark
+                map.setStyle("$dark:${settings.live3d}", LiveMapStyle.json(colors, settings.live3d && !overview))
+            }
+            LaunchedEffect(map, seen) { if (!seen) map.stop() else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) map.start() }
+            if (!overview) LaunchedEffect(map, frame) {
+                mapView.getMapAsync { m ->
+                    val (l, t, r, b) = MapStyle.creditMargins(context, frame)
+                    m.uiSettings.setAttributionMargins(l, t, r, b)
+                    m.uiSettings.setAttributionTintColor(colors.labelMinor.toColorInt())
+                }
+            }
+            if (kind == LiveKind.PARKED) LaunchedEffect(map, spot) { spot?.let { (la, lo) -> map.park(la, lo) } }
+            else {
+                LaunchedEffect(map, places) { map.setPlaces(places) }
+                LaunchedEffect(map, line) { map.setRoute(line) }
+                LaunchedEffect(map, fix) { fix?.let(map::setFix) }
+                if (kind == LiveKind.PAGE) LaunchedEffect(map) { combine(vm.road, vm.roadKnown) { r, k -> r to k }.collect { (r, k) -> map.tellRoad(r, k) } }
+                LaunchedEffect(map, centre.asked) { if (centre.asked > 0) map.recenter() }
+                LaunchedEffect(map, look) { look?.let(map::look) }
+                // The speed comes more often than the position.
+                LaunchedEffect(map) {
+                    vm.live.collect { l ->
+                        val time = System.currentTimeMillis()
+                        l?.let { LiveViewModel.liveSpeed(it, time) }?.let(map::setSpeed)
+                        puck.fresh = l != null && time - l.lastFixAt <= LiveViewModel.FRESH_MS
+                    }
+                }
+            }
+            AndroidView(
+                { FrameLayout(it).apply { addView(mapView); addView(puck); tiger?.let { t -> addView(t, FrameLayout.LayoutParams(t.side, t.side)) } } },
+                Modifier.fillMaxSize().then(if (overview) Modifier.onGloballyPositioned { c -> seen = !c.boundsInWindow().isEmpty } else Modifier),
+            )
         }
-        AndroidView(
-            { FrameLayout(it).apply { addView(mapView); addView(puck); addView(tiger, FrameLayout.LayoutParams(tiger.side, tiger.side)) } },
-            Modifier.fillMaxSize().then(if (overview) Modifier.onGloballyPositioned { c -> seen = !c.boundsInWindow().isEmpty } else Modifier),
-        )
     }
 }
 

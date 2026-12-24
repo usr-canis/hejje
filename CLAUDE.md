@@ -61,15 +61,16 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - How well it records is four circles for GPS and four for OBD (`Signals`), wherever a recording shows: page, card, notification, widget. OBD only with an adapter.
 - The page is the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, Stop. Up: the drive so far.
 - No navigation, and no Android Auto: both are gone for good.
+- The vehicle is an arrow (`PuckView`), or the tiger if chosen in Settings › Maps › Live map (`liveTiger`, off at first). The map's look and the striped route are the same for both.
 - One look, the tiger's, by day and by night (`LiveColors`). It turns dark at sunset where the vehicle is, not with the app's theme.
-- Movement is continuous: the tiger, the camera and the end of the drive line move together, never in jumps.
+- Movement is continuous: the vehicle, the camera and the end of the drive line move together, never in jumps.
 - It works only while looked at, and only there the screen stays on. It uses the recording's own positions.
 - No road name lies on the drive's line: not the road driven, nor one that runs with it. The recording card's map has none.
 - Inside a tiger reserve the area line says so, quietly: no sound, no pop-up.
 - The usual view is zoom 17.5, tilted 50°; the tilt belongs to the zoom. The recentre button brings all of it back.
 
 ## The tiger
-- It is the vehicle on the live map, the recording card and, asleep, the parked card. An arrow only where a phone cannot draw it.
+- If chosen, it is the vehicle on the live map, the recording card and, asleep, the parked card. Otherwise it is never made: no drawing, no thread. Where a phone cannot draw it, the arrow stands in.
 - Its steps come from the real speed: walk, trot, run, one gait at a time. Standing it sits, grooms, looks round; parked it lies down and sleeps.
 - One rule for its size on every map: `Tiger.size`. Never a size per screen.
 - Its tail is its own. The route is plain tiger stripes, fixed to the road, that end a little behind it.

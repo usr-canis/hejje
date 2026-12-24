@@ -44,7 +44,7 @@ GitHub release), and the privacy policy is published.
 > • Made on your phone; share it or save it to your gallery
 >
 > WATCH THE DRIVE AS IT HAPPENS
-> • A live map that turns with you, with a tiger that walks and runs at your speed
+> • A live map that turns with you, with an arrow, or a tiger that walks and runs at your speed
 > • The road and area you're on, your speed, distance and time
 > • Seven map styles with light and dark looks, 3D buildings, heading-up or north-up
 >

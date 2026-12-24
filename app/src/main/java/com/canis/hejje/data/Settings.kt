@@ -100,6 +100,8 @@ data class SettingsData(
     val maxRpm: Int = 0,
     /** Raised buildings on the live map. */
     val live3d: Boolean = true,
+    /** The vehicle on the live maps is a tiger that walks and runs with it; off: an arrow. */
+    val liveTiger: Boolean = false,
     /** Places (ids) not shown on the live map. */
     val liveHiddenPlaces: Set<Long> = emptySet(),
     /** Trip lines follow the roads (and distances are measured along them); off: raw GPS. */
@@ -257,6 +259,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val maxRpm = intPreferencesKey("maxRpm")
         // Named for the car screen they were first made for; kept, so nobody's choice is lost.
         val live3d = booleanPreferencesKey("car3d")
+        val liveTiger = booleanPreferencesKey("liveTiger")
         val liveHiddenPlaces = stringSetPreferencesKey("carHiddenPlaces")
         val followRoads = booleanPreferencesKey("followRoads")
         val roadsNote = intPreferencesKey("roadsNote")
@@ -304,7 +307,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             obdAddress = p[K.obdAddress], obdName = p[K.obdName], obdTransport = p[K.obdTransport],
             obdProfile = p[K.obdProfile], obdCheckedAt = p[K.obdCheckedAt] ?: 0,
             fuelType = p[K.fuelType] ?: d.fuelType, engineCc = p[K.engineCc] ?: d.engineCc, cylinders = p[K.cylinders] ?: d.cylinders, maxRpm = p[K.maxRpm] ?: d.maxRpm,
-            live3d = p[K.live3d] ?: d.live3d,
+            live3d = p[K.live3d] ?: d.live3d, liveTiger = p[K.liveTiger] ?: d.liveTiger,
             liveHiddenPlaces = p[K.liveHiddenPlaces]?.mapNotNull(String::toLongOrNull)?.toSet() ?: emptySet(),
             followRoads = p[K.followRoads] ?: d.followRoads, roadsNote = p[K.roadsNote] ?: d.roadsNote,
             obdScale = p[K.obdScale] ?: d.obdScale, obdScaleCount = p[K.obdScaleCount] ?: 0,
@@ -332,7 +335,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.obdEnabled, s.obdEnabled); set(K.obdAuto, s.obdAuto); set(K.obdAddress, s.obdAddress); set(K.obdName, s.obdName)
         set(K.obdTransport, s.obdTransport); set(K.obdProfile, s.obdProfile); set(K.obdCheckedAt, s.obdCheckedAt)
         set(K.fuelType, s.fuelType); set(K.engineCc, s.engineCc); set(K.cylinders, s.cylinders); set(K.maxRpm, s.maxRpm); set(K.obdScale, s.obdScale); set(K.obdScaleCount, s.obdScaleCount)
-        set(K.live3d, s.live3d)
+        set(K.live3d, s.live3d); set(K.liveTiger, s.liveTiger)
         set(K.liveHiddenPlaces, s.liveHiddenPlaces.takeIf { it.isNotEmpty() }?.map(Long::toString)?.toSet())
         set(K.followRoads, s.followRoads); set(K.roadsNote, s.roadsNote)
         set(K.vehicles, s.vehiclesJson); set(K.lastVehicleId, s.lastVehicleId); set(K.obdAdapters, s.obdAdaptersJson)
@@ -371,7 +374,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         "routeBySpeed" to s.routeBySpeed.toString(), "routeByFuel" to s.routeByFuel.toString(), "fuelLearned" to s.fuelLearned.toString(),
         "fuelGreen" to s.fuelGreen.toString(), "fuelRed" to s.fuelRed.toString(), "backupKeep" to s.backupKeep.toString(),
         "backupEvery" to s.backupEvery.toString(),
-        "followRoads" to s.followRoads.toString(), "stopReminders" to s.stopReminders.toString(), "live3d" to s.live3d.toString(),
+        "followRoads" to s.followRoads.toString(), "stopReminders" to s.stopReminders.toString(), "live3d" to s.live3d.toString(), "liveTiger" to s.liveTiger.toString(),
         "obdEnabled" to s.obdEnabled.toString(), "obdAuto" to s.obdAuto.toString(),
         "vehicles" to com.canis.hejje.domain.Garage.encode(s.vehicles),
         "obdAdapters" to com.canis.hejje.obd.ObdAdapters.encode(s.adapters),
@@ -395,7 +398,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             routeBySpeed = b("routeBySpeed", s.routeBySpeed), routeByFuel = b("routeByFuel", s.routeByFuel), fuelLearned = b("fuelLearned", s.fuelLearned),
             fuelGreen = i("fuelGreen", s.fuelGreen), fuelRed = i("fuelRed", s.fuelRed), backupKeep = i("backupKeep", s.backupKeep),
             backupEvery = i("backupEvery", s.backupEvery),
-            followRoads = b("followRoads", s.followRoads), stopReminders = i("stopReminders", s.stopReminders), live3d = b("live3d", s.live3d),
+            followRoads = b("followRoads", s.followRoads), stopReminders = i("stopReminders", s.stopReminders), live3d = b("live3d", s.live3d), liveTiger = b("liveTiger", s.liveTiger),
             obdEnabled = b("obdEnabled", s.obdEnabled), obdAuto = b("obdAuto", s.obdAuto),
             vehiclesJson = m["vehicles"]?.takeIf { com.canis.hejje.domain.Garage.decode(it) != null } ?: s.vehiclesJson,
             // The adapters the restored cars point to (kept when this phone already has some).

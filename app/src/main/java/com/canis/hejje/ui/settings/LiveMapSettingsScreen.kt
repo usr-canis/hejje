@@ -37,6 +37,7 @@ fun LiveMapSettingsScreen(onBack: () -> Unit) {
             item {
                 SectionLabel(R.string.live_map_view)
                 SwitchRow(stringResource(R.string.live_map_3d), stringResource(R.string.live_map_3d_summary), s.live3d) { v -> set { it.copy(live3d = v) } }
+                SwitchRow(stringResource(R.string.live_map_tiger), stringResource(R.string.live_map_tiger_summary), s.liveTiger) { v -> set { it.copy(liveTiger = v) } }
                 SectionLabel(R.string.live_map_places)
                 if (zones.isEmpty()) {
                     Text(
