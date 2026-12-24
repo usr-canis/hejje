@@ -1,6 +1,7 @@
 package com.canis.hejje.ui.map
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.view.Gravity
@@ -76,8 +77,9 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import org.maplibre.android.LibraryLoader
 import org.maplibre.android.MapLibre
+import org.maplibre.android.RenderingEngine
+import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -165,10 +167,23 @@ object MapEngine {
     var ready by mutableStateOf(false)
         private set
 
+    /**
+     * What draws the maps. The library carries both, as phones without Vulkan (many on Android 8 and 9)
+     * can only use OpenGL. The same rule as the library's own, 4194307 being Vulkan 1.0.3.
+     */
+    private fun engine(context: Context) =
+        if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 4194307)) RenderingEngine.Type.VULKAN else RenderingEngine.Type.OPENGL
+
+    /** Comes before anything else of MapLibre: its first use loads the engine chosen by then, for good. */
+    private fun start(context: Context) {
+        val app = context.applicationContext
+        MapLibre.getInstance(app, null, WellKnownTileServer.MapLibre, engine(app))
+    }
+
     /** One-time setup: our HTTP client (with the app's User-Agent) and the tile cache size limit. */
     fun init(context: Context, container: AppContainer) {
         if (ready) return
-        MapLibre.getInstance(context.applicationContext)
+        start(context)
         // MapLibre keeps its own tile cache on disk, so its HTTP client needs none.
         HttpRequestUtil.setOkHttpClient(container.http.newBuilder().cache(null).build())
         setCacheSize(context, container.settings.current.tileCacheMb)
@@ -182,19 +197,24 @@ object MapEngine {
     suspend fun warmUp(context: Context, container: AppContainer) {
         if (ready) return
         runCatching {
-            withContext(Dispatchers.IO) { LibraryLoader.load() }
+            // Not LibraryLoader.load(): before start() that is always the Vulkan one.
+            withContext(Dispatchers.IO) { System.loadLibrary(if (engine(context) == RenderingEngine.Type.OPENGL) "maplibre-opengl" else "maplibre") }
             init(context, container)
         }
     }
 
     fun setCacheSize(context: Context, megabytes: Int) {
         runCatching {
+            start(context)
             OfflineManager.getInstance(context.applicationContext).setMaximumAmbientCacheSize(megabytes.coerceAtLeast(10) * 1024L * 1024L, null)
         }
     }
 
     fun clearCache(context: Context) {
-        runCatching { OfflineManager.getInstance(context.applicationContext).clearAmbientCache(null) }
+        runCatching {
+            start(context)
+            OfflineManager.getInstance(context.applicationContext).clearAmbientCache(null)
+        }
     }
 }
 
