@@ -24,6 +24,19 @@ data class Period(val kind: PeriodKind, val from: LocalDate, val to: LocalDate, 
 /** One bar of the overview chart: the distance driven [from]..[to]. */
 data class Bucket(val from: LocalDate, val to: LocalDate, val distanceM: Double)
 
+/** How a list of parts of a whole is told: any number of them, and no crowd of slivers. */
+object Parts {
+    /**
+     * How many of [values], the largest first, stand for themselves; what is left are together "others". Left are those under a 50th of the
+     * whole that are also small beside the largest: of many even parts each is told. One alone is never "others".
+     */
+    fun alone(values: List<Double>): Int {
+        val total = values.sum()
+        val n = values.indexOfFirst { it < total / 50 && it < values.first() / 10 }
+        return if (n < 0 || values.size - n < 2) values.size else n
+    }
+}
+
 /** Places or tags: a name, the trips, and their distance. */
 data class Group(val name: String, val ids: List<Long>, val distanceM: Double)
 
@@ -104,7 +117,7 @@ object Periods {
                 val knownKm = known.sumOf { it.distanceM } / 1000
                 if (knownKm < 10) Float.NaN else (known.sumOf { it.hardEvents } / knownKm * 100).toFloat()
             },
-            places = groups { listOfNotNull(it.endPlace?.takeIf(String::isNotBlank)) }.take(5),
+            places = groups { listOfNotNull(it.endPlace?.takeIf(String::isNotBlank)) },
             tags = groups { it.tags },
             circuity = if (circuities.isEmpty()) null else (circuities[(circuities.size - 1) / 2] + circuities[circuities.size / 2]) / 2,
             mostWinding = trips.filter { it.distanceM >= 2_000 && (it.twistiness ?: 0.0) >= RouteShape.STRAIGHT_MAX }.maxByOrNull { it.twistiness!! },

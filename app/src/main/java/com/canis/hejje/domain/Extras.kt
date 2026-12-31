@@ -2,11 +2,10 @@ package com.canis.hejje.domain
 
 import com.canis.hejje.domain.roads.RoadNet
 import com.canis.hejje.domain.roads.TileKey
-import kotlinx.serialization.Serializable
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.serialization.Serializable
 
 /**
  * What is known of a drive beyond its recording: the kinds of road, the landscapes, what others recorded along it,
@@ -252,7 +251,7 @@ class SavedWild(val month: Int, val places: List<Place>) {
 /** How kinds of road, landscapes and wild land add up over many drives, for Insights. */
 class ExtraSums(
     /** Metres of each of [Extras.ROADS]. */ val roads: Map<String, Double>,
-    val lands: List<Entry>, val wild: List<Entry>,
+    /** With what has no name on that map ([Extras.UNKNOWN]), if anything has one. */ val lands: List<Entry>, val wild: List<Entry>,
     /** Trips whose roads are known, and those still waiting. */ val known: Int, val waiting: Int,
 ) {
     /** A landscape, a reserve or a kind of wild land ([reserve] false), with the drives through it. */
@@ -268,7 +267,7 @@ class ExtraSums(
             trips.forEach { t -> t.roads?.forEach { if (it.v in roads) roads.merge(it.v, it.m, Double::plus) } }
             fun entries(all: List<Triple<Pair<String, Boolean>, Double, Long>>) = all.groupBy { it.first }.map { (k, l) -> Entry(k.first, l.sumOf { it.second }, l.map { it.third }.toSet(), k.second) }.sortedByDescending { it.m }
             return ExtraSums(
-                roads, entries(trips.flatMap { t -> t.lands.filter { it.v != Extras.UNKNOWN }.map { Triple(it.v to true, it.m, t.id) } }),
+                roads, entries(trips.flatMap { t -> t.lands.map { Triple(it.v to true, it.m, t.id) } }).takeIf { l -> l.any { it.name != Extras.UNKNOWN } }.orEmpty(),
                 entries(trips.flatMap { t -> t.wild.map { p -> Triple((p.reserve ?: p.land) to (p.reserve != null), p.km * 1000, t.id) } }),
                 trips.count { it.roads != null }, trips.count { it.roads == null },
             )

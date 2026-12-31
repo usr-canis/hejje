@@ -23,17 +23,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
+import com.canis.hejje.domain.Parts
 import com.canis.hejje.ui.theme.LocalPalette
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -88,32 +96,85 @@ fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Mod
  */
 @Composable
 fun ShareBars(shares: List<Float>, value: @Composable (Int) -> String, label: @Composable (Int) -> String, modifier: Modifier = Modifier, colours: List<Color> = LocalPalette.current.steps(shares.size)) {
+    Column(modifier.fillMaxWidth()) {
+        ShareBar(shares, colours)
+        shares.forEachIndexed { i, share -> ShareRow(colours[i % colours.size], label(i), share, value(i), last = i == shares.lastIndex) }
+    }
+}
+
+@Composable
+private fun ShareBar(shares: List<Float>, colours: List<Color>) {
+    Row(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(17.dp)).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        shares.forEachIndexed { i, share -> if (share > 0f) Box(Modifier.weight(share.coerceAtLeast(.008f)).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(colours[i % colours.size])) }
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+/** One part under its bar. With [onClick] an arrow says that there is more, and whether it is [open]. */
+@Composable
+private fun ShareRow(colour: Color, name: String, share: Float, value: String, last: Boolean, detail: String? = null, open: Boolean = false, onClick: (() -> Unit)? = null) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val line = MaterialTheme.colorScheme.outlineVariant
-    Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(17.dp)).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            shares.forEachIndexed { i, share -> if (share > 0f) Box(Modifier.weight(share.coerceAtLeast(.008f)).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(colours[i % colours.size])) }
+    val percent = (share * 100).roundToInt()
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .heightIn(min = if (onClick != null) 48.dp else 44.dp).drawBehind { if (!last) drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).background(colour))
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp, top = if (detail != null) 8.dp else 0.dp, bottom = if (detail != null) 8.dp else 0.dp)) {
+            Text(name, style = MaterialTheme.typography.bodyMedium, color = if (share > 0f) MaterialTheme.colorScheme.onSurface else muted)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = muted)
         }
-        Spacer(Modifier.height(8.dp))
-        shares.forEachIndexed { i, share ->
-            val percent = (share * 100).roundToInt()
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp).drawBehind { if (i < shares.lastIndex) drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
-                    .semantics(mergeDescendants = true) {},
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).background(colours[i % colours.size]))
-                Text(label(i), Modifier.weight(1f).padding(start = 12.dp, end = 8.dp), style = MaterialTheme.typography.bodyMedium, color = if (share > 0f) MaterialTheme.colorScheme.onSurface else muted)
-                Text(
-                    if (percent == 0 && share > 0f) stringResource(R.string.percent_under, 1) else stringResource(R.string.percent, percent),
-                    style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1,
-                )
-                Text(
-                    value(i), Modifier.widthIn(min = 88.dp).padding(start = 12.dp), textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.titleSmall, color = if (share > 0f) MaterialTheme.colorScheme.onSurface else muted, maxLines = 1,
-                )
-            }
+        Text(
+            if (percent == 0 && share > 0f) stringResource(R.string.percent_under, 1) else stringResource(R.string.percent, percent),
+            style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1,
+        )
+        Text(
+            value, Modifier.widthIn(min = 88.dp).padding(start = 12.dp), textAlign = TextAlign.End,
+            style = MaterialTheme.typography.titleSmall, color = if (share > 0f) MaterialTheme.colorScheme.onSurface else muted, maxLines = 1,
+        )
+        if (onClick != null) Box(Modifier.padding(start = 4.dp).rotate(if (open) 270f else 90f)) { Chevron() }
+    }
+}
+
+/** One part of a whole that leads somewhere. [blank]: what has no name of its own; it stands last, without a colour. */
+class SharePart(val key: String, val name: String, val size: Double, val value: String, val detail: String? = null, val blank: Boolean = false)
+
+/**
+ * [ShareBars] for different things, however many: the largest first, each with a colour, and the small ones together as "others"
+ * ([Parts]), which opens to them. A tap on a part shows [opened] under it; [open] is the one that is, or null.
+ */
+@Composable
+fun ShareList(key: String, parts: List<SharePart>, others: @Composable (List<SharePart>) -> String, open: String?, onOpen: (String) -> Unit, opened: @Composable (SharePart) -> Unit) {
+    val named = remember(parts) { parts.filter { !it.blank && it.size > 0 }.sortedByDescending { it.size } }
+    val blank = parts.filter { it.blank && it.size > 0 }
+    val total = parts.sumOf { it.size }
+    if (total <= 0) return
+    val alone = Parts.alone(named.map { it.size })
+    val rest = named.drop(alone)
+    var unfolded by rememberSaveable(key) { mutableStateOf(false) }
+    val colours = LocalPalette.current.kinds(alone)
+    val none = MaterialTheme.colorScheme.surfaceContainerHighest
+    val few = MaterialTheme.colorScheme.outline
+    fun share(size: Double) = (size / total).toFloat()
+
+    @Composable
+    fun row(p: SharePart, colour: Color, last: Boolean) {
+        val id = "$key:${p.key}"
+        ShareRow(colour, p.name, share(p.size), p.value, last, p.detail, open == id) { onOpen(id) }
+        if (open == id) opened(p)
+    }
+    Column(Modifier.fillMaxWidth()) {
+        val sum = rest.sumOf { it.size }
+        ShareBar(named.take(alone).map { share(it.size) } + (if (rest.isEmpty()) emptyList() else listOf(share(sum))) + blank.map { share(it.size) }, colours + (if (rest.isEmpty()) emptyList() else listOf(few)) + blank.map { none })
+        named.take(alone).forEachIndexed { i, p -> row(p, colours[i], i == alone - 1 && rest.isEmpty() && blank.isEmpty()) }
+        if (rest.isNotEmpty()) {
+            ShareRow(few, pluralStringResource(R.plurals.share_others, rest.size, rest.size), share(sum), others(rest), blank.isEmpty() && !unfolded, null, unfolded) { unfolded = !unfolded }
+            if (unfolded) rest.forEachIndexed { i, p -> row(p, few, i == rest.lastIndex && blank.isEmpty()) }
         }
+        blank.forEachIndexed { i, p -> row(p, none, i == blank.lastIndex) }
     }
 }
 

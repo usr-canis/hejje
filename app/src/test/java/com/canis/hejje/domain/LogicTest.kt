@@ -161,6 +161,8 @@ class LogicTest {
         assertEquals(4, all.longestStreak)
         assertEquals("Office", all.places.first().name)
         assertEquals(3, all.places.first().ids.size)
+        // None is left out without a word: the page gathers what is small itself.
+        assertEquals(trips.mapNotNull { it.endPlace }.filter(String::isNotBlank).distinct().size, all.places.size)
         assertEquals(Group("Work", listOf(1L, 2L), 30_000.0), all.tags.first())
         // A day without driving keeps yesterday's streak alive until the day is over.
         assertEquals(4, Periods.compute(trips, Period.of(PeriodKind.WEEK, today.plusDays(1), 0, null), today.plusDays(1), zone).currentStreak)

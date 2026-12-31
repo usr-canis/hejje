@@ -51,7 +51,14 @@ class Palette(
     val kinds: List<Color>,
     /** Behind the night in a graph. */
     val night: Color,
+    /** What comes after [kinds] where there are more things. */
+    val more: List<Color>,
 ) {
+    /** A colour for each of [n] different things, however many they are: past the last one the first come again, each time paler. */
+    fun kinds(n: Int): List<Color> = (kinds + more).let { all ->
+        List(n) { lerp(all[it % all.size], if (isDark) Color(0xFF3A342E) else Color(0xFFE4DDD5), 1f - 1f / (1f + it / all.size * .6f)) }
+    }
+
     /** [n] colours along [steps]. */
     fun steps(n: Int): List<Color> = if (n == steps.size) steps else List(n) {
         val f = it.toFloat() / (n - 1).coerceAtLeast(1) * (steps.size - 1)
@@ -99,6 +106,7 @@ val LightPalette = Palette(
     steps = listOf(Color(0xFFF4C89D), Color(0xFFF29E5B), Color(0xFFEA630C), Color(0xFFAB3D09), Color(0xFF5D2311)),
     kinds = listOf(Color(0xFFED6714), Color(0xFF1C1711), Color(0xFF2F7F80), Color(0xFFB9A98F)),
     night = Color(0xFF3C4F8A),
+    more = listOf(Color(0xFF3C4F8A), Color(0xFFE0A92E), Color(0xFF8A2F1B), Color(0xFF86C5C4), Color(0xFF9A8FD0), Color(0xFF6F7F3E), Color(0xFFF4BE92), Color(0xFF7A5A48)),
 )
 
 val DarkPalette = Palette(
@@ -113,6 +121,7 @@ val DarkPalette = Palette(
     steps = listOf(Color(0xFF5B301C), Color(0xFF93421D), Color(0xFFDB5D0F), Color(0xFFF4A25C), Color(0xFFF9DCB6)),
     kinds = listOf(Color(0xFFFC7F41), Color(0xFFEFEAE6), Color(0xFF5FB0B0), Color(0xFF6B6053)),
     night = Color(0xFF6E8AD6),
+    more = listOf(Color(0xFF6E8AD6), Color(0xFFE9C44A), Color(0xFFB4482E), Color(0xFF2F7F80), Color(0xFFB3A7EE), Color(0xFFA3B568), Color(0xFFF7C9A4), Color(0xFF9C7763)),
 )
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }

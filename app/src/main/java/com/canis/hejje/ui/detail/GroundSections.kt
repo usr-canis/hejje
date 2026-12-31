@@ -70,12 +70,12 @@ internal fun LandSection(lands: List<Extras.Crossed>, whole: Double, f: Formatte
     val parts = remember(lands, whole) { withGaps(lands, whole) }
     // The same landscape crossed twice keeps its colour.
     val names = lands.map { it.name }.distinct()
-    val colours = LocalPalette.current.let { listOf(it.steps[3], it.kinds[2], it.steps[1], it.night, it.kinds[3]) }
+    val colours = LocalPalette.current.kinds(names.size)
     val blank = MaterialTheme.colorScheme.surfaceContainerHighest
     val total = parts.sumOf { it.toM - it.fromM }.coerceAtLeast(1.0)
     ShareBars(
         parts.map { ((it.toM - it.fromM) / total).toFloat() }, label = { parts[it].name.ifEmpty { stringResource(R.string.land_unnamed) } },
-        colours = parts.map { if (it.name.isEmpty()) blank else colours[names.indexOf(it.name) % colours.size] },
+        colours = parts.map { if (it.name.isEmpty()) blank else colours[names.indexOf(it.name)] },
         value = { stringResource(R.string.land_range, f.whole(parts[it].fromM), f.whole(parts[it].toM), f.distanceUnit) },
     )
 }

@@ -49,5 +49,10 @@ class SharedPiecesTest {
         assertEquals(listOf("50 m", "100 m", "250 m", "300 m"), listOf(50.0, 100.0, 250.0, 300.0).map { metres(it, f) })
     }
 
+    @Test fun largeFigures_areReadInThrees() {
+        val f = Formatter(false, locale = Locale.UK)
+        assertEquals(listOf("2,100 km", "20.7 km", "1,158 m", "930 m"), listOf(f.distance(2_100_000.0), f.distance(20_700.0), f.height(1_158f), f.height(930f)))
+    }
+
     @Test fun aFigureAndItsUnit_stayTogether() = assertEquals("50\u00A0km/\u2060h", "50 km/h".together())
 }

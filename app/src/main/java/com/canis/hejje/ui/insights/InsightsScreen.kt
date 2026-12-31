@@ -34,8 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,6 +57,7 @@ import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.ExtraSums
+import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Insights
@@ -87,11 +86,12 @@ import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.RowGroup
-import com.canis.hejje.ui.components.RowOf
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.ShareList
+import com.canis.hejje.ui.components.SharePart
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.components.TextAction
@@ -115,7 +115,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -496,22 +495,23 @@ fun InsightsScreen(
                         ground?.let { g -> GroundParts(g, f, open, ::toggle) { TripList(null, tripsOf(it), f, onTrip) } }
                         if (data.places.isNotEmpty()) {
                             SectionTitle(stringResource(R.string.insights_places))
-                            val top = data.places.maxOf { it.ids.size }
-                            data.places.forEachIndexed { i, g ->
-                                BarRow(i, data.places.size, g.name, pluralStringResource(R.plurals.trip_count, g.ids.size, g.ids.size), g.ids.size.toFloat() / top, open == "place:${g.name}") { toggle("place:${g.name}") }
-                                if (open == "place:${g.name}") TripList(null, tripsOf(g.ids), f, onTrip)
-                            }
+                            @Composable
+                            fun trips(n: Int) = pluralStringResource(R.plurals.trip_count, n, n)
+                            ShareList(
+                                "place", data.places.map { SharePart(it.name, it.name, it.ids.size.toDouble(), trips(it.ids.size)) },
+                                others = { l -> trips(l.sumOf { it.size }.toInt()) }, open, ::toggle,
+                            ) { p -> data.places.firstOrNull { it.name == p.key }?.let { TripList(null, tripsOf(it.ids), f, onTrip) } }
                         }
                         if (data.tags.isNotEmpty()) {
                             SectionTitle(stringResource(R.string.insights_tags))
-                            val top = max(1.0, data.tags.maxOf { it.distanceM })
-                            data.tags.forEachIndexed { i, g ->
-                                BarRow(
-                                    i, data.tags.size, g.name, pluralStringResource(R.plurals.trip_count, g.ids.size, g.ids.size) + "  ·  " + f.distance(g.distanceM),
-                                    (g.distanceM / top).toFloat(), open == "tag:${g.name}",
-                                ) { toggle("tag:${g.name}") }
-                                if (open == "tag:${g.name}") TripList(null, tripsOf(g.ids), f, onTrip)
-                            }
+                            ShareList(
+                                "tag", data.tags.map { SharePart(it.name, it.name, it.distanceM, f.distance(it.distanceM), pluralStringResource(R.plurals.trip_count, it.ids.size, it.ids.size)) },
+                                others = { l -> f.distance(l.sumOf { it.size }) }, open, ::toggle,
+                            ) { p -> data.tags.firstOrNull { it.name == p.key }?.let { TripList(null, tripsOf(it.ids), f, onTrip) } }
+                            if (data.tags.sumOf { it.ids.size } > data.tags.flatMap { it.ids }.distinct().size) Text(
+                                stringResource(R.string.insights_tags_both), Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         if (data.circuity != null || data.mostWinding != null) {
                             SectionTitle(stringResource(R.string.insights_shape))
@@ -731,21 +731,16 @@ private fun GroundParts(g: ExtraSums, f: Formatter, open: String?, toggle: (Stri
     fun head(text: Int) = SectionTitle(stringResource(text))
 
     @Composable
-    fun rows(key: String, list: List<ExtraSums.Entry>, name: @Composable (ExtraSums.Entry) -> String) {
-        val top = max(1.0, list.maxOf { it.m })
-        val shown = list.take(MOST_ROWS)
-        shown.forEachIndexed { i, e ->
-            val id = "$key:${e.name}"
-            BarRow(i, shown.size, name(e), pluralStringResource(R.plurals.trip_count, e.ids.size, e.ids.size) + "  ·  " + f.distance(e.m), (e.m / top).toFloat(), open == id) { toggle(id) }
-            if (open == id) trips(e.ids)
-        }
-    }
+    fun rows(key: String, list: List<ExtraSums.Entry>, name: @Composable (ExtraSums.Entry) -> String) = ShareList(
+        key, list.map { SharePart("${it.reserve}:${it.name}", name(it), it.m, f.distance(it.m), pluralStringResource(R.plurals.trip_count, it.ids.size, it.ids.size), blank = it.name == Extras.UNKNOWN) },
+        others = { l -> f.distance(l.sumOf { it.size }) }, open, toggle,
+    ) { p -> list.firstOrNull { "${it.reserve}:${it.name}" == p.key }?.let { trips(it.ids) } }
     if (g.roads.values.sum() > 0) { head(R.string.insights_roads); RoadBars(g.roads, f) }
     if (g.wild.isNotEmpty()) {
         head(R.string.insights_wild)
         rows("wild", g.wild) { e -> if (e.reserve) stringResource(R.string.wild_reserve, e.name) else landName(LandCover.Kind.entries.firstOrNull { it.name == e.name } ?: LandCover.Kind.MIXED) }
     }
-    if (g.lands.isNotEmpty()) { head(R.string.insights_lands); rows("land", g.lands) { it.name } }
+    if (g.lands.isNotEmpty()) { head(R.string.insights_lands); rows("land", g.lands) { it.name.ifEmpty { stringResource(R.string.land_unnamed) } } }
     // Said as long as it is not all of them: the figures above are of the known ones only.
     if (g.waiting > 0) Text(
         pluralStringResource(R.plurals.insights_known, g.known + g.waiting, g.known, g.known + g.waiting), Modifier.padding(top = 16.dp),
@@ -753,31 +748,9 @@ private fun GroundParts(g: ExtraSums, f: Formatter, open: String?, toggle: (Stri
     )
 }
 
-private const val MOST_ROWS = 6
-
 /** The page's one large figure, its unit small beside it. */
 @Composable
 private fun BigFigure(value: String, unit: String) = Row(Modifier.semantics(mergeDescendants = true) {}) {
     Text(value, Modifier.alignByBaseline(), style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, lineHeight = 68.sp), maxLines = 1)
     Text(unit, Modifier.alignByBaseline().padding(start = 6.dp), style = MaterialTheme.typography.titleLarge)
-}
-
-/** One of a group of rows: a name, its value and how it stands beside the most of them. A tap shows its trips. */
-@Composable
-private fun BarRow(i: Int, n: Int, title: String, value: String, share: Float, expanded: Boolean, onClick: () -> Unit) = RowOf(i, n, 0.dp) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHigh
-    val color = MaterialTheme.colorScheme.primary
-    ListRow(
-        title, value, inset = 0.dp, onClick = onClick,
-        below = {
-            Spacer(
-                Modifier.padding(top = 8.dp).fillMaxWidth().height(8.dp).drawBehind {
-                    val r = CornerRadius(size.height / 2)
-                    drawRoundRect(track, cornerRadius = r)
-                    drawRoundRect(color, size = Size(max(size.height, size.width * share.coerceIn(0f, 1f)), size.height), cornerRadius = r)
-                },
-            )
-        },
-        end = { Box(Modifier.rotate(if (expanded) 270f else 90f)) { Chevron() } },
-    )
 }

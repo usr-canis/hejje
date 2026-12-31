@@ -27,7 +27,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - One field to write in (`Field`), filled.
 - One word button (`TextAction`), one dialog (`HejjeDialog`), one title for a sheet (`SheetTitle`), one bar for progress (`ProgressBar`), one look for sliders (`sliderColors`). Never Material's own beside them.
 - A figure is never parted from its unit where it fits on a line (`together`). Whatever is tapped is at least 48 dp.
-- Shares of a whole (speed, RPM, roads, land) are one bar and under it a list with colour, name, share and value.
+- Shares of a whole (speed, RPM, roads, land, places, tags) are one bar and under it a list with colour, name, share and value (`ShareBars`; `ShareList` where a part leads to its trips). Never a bar for each. No fixed number of parts: every one has its colour (`Palette.kinds`), slivers are together as "others", which opens (`Parts`).
 
 ## Trip maps
 - The whole trip follows the app's theme. Only a part of it, one of its days or nights, shows the light and weather it had (`DriveLight`). No time or weather pill on it.

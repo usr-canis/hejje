@@ -301,6 +301,11 @@
     <string name="place_icon_coffee">Coffee</string>
     <string name="tl_name">Name</string>
     <string name="share_avg_speed">Avg moving</string>
+    <string name="insights_tags_both">A trip with two tags counts in both.</string>
+    <plurals name="share_others">
+        <item quantity="one">%d other</item>
+        <item quantity="other">%d others</item>
+    </plurals>
     <string name="insights_shape">Shape of the roads</string>
     <string name="insights_most_winding">Most winding trip</string>
     <string name="twist_straight">Straight</string>

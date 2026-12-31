@@ -42,7 +42,7 @@ class Formatter(val miles: Boolean = false, val labels: Labels = Labels(), priva
     }
 
     /** Whole kilometres or miles, without the unit: for the ends of a stretch. */
-    fun whole(metres: Double): String = String.format(locale, "%d", (metres / if (miles) 1609.344 else 1000.0).roundToLong())
+    fun whole(metres: Double): String = String.format(locale, "%,d", (metres / if (miles) 1609.344 else 1000.0).roundToLong())
 
     fun distance(metres: Double): String = "${distanceValue(metres)} $distanceUnit"
 
@@ -57,7 +57,7 @@ class Formatter(val miles: Boolean = false, val labels: Labels = Labels(), priva
 
     fun speed(ms: Float): String = "${speedValue(ms)} $speedUnit"
 
-    fun heightValue(metres: Float): String = (if (miles) metres * 3.28084f else metres).roundToInt().toString()
+    fun heightValue(metres: Float): String = String.format(locale, "%,d", (if (miles) metres * 3.28084f else metres).roundToInt())
 
     fun height(metres: Float): String = "${heightValue(metres)} $heightUnit"
 
