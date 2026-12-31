@@ -129,7 +129,7 @@ internal fun TripTimeline(
                         ?: names[PlaceRepository.keyOf(e.lat, e.lon)]
                     PointRow(e, name, first = e.kind == Kind.START, last = i == entries.size - 1, f, nameIt, ongoing) { onFocus(listOf(e.lat to e.lon), e.lat to e.lon, e.time) }
                 }
-                is TimelineEntry.Day -> DayRow(e, first = i == 0, f) { onFocus(line(e.lat, e.lon), null, e.time) }
+                is TimelineEntry.Day -> DayRow(e, f) { onFocus(line(e.lat, e.lon), null, e.time) }
                 is TimelineEntry.Leg -> LegRow(e, f) {
                     onFocus(line(e.lat, e.lon), null, (e.start + e.end) / 2)
                 }
@@ -144,8 +144,8 @@ private fun line(lat: DoubleArray, lon: DoubleArray): List<Pair<Double, Double>>
 
 /** Where a new day of the trip begins: which, how far it went on it and how long that took. */
 @Composable
-private fun DayRow(d: TimelineEntry.Day, first: Boolean, f: Formatter, onClick: () -> Unit) = Column(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) { heading(); role = Role.Button }.heightIn(min = 48.dp).padding(top = if (first) 0.dp else 16.dp, bottom = 8.dp),
+private fun DayRow(d: TimelineEntry.Day, f: Formatter, onClick: () -> Unit) = Column(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) { heading(); role = Role.Button }.heightIn(min = 48.dp).padding(top = 16.dp, bottom = 8.dp),
     verticalArrangement = Arrangement.Center,
 ) {
     Text(f.dayLabel(d.day, LocalDate.now()), style = MaterialTheme.typography.titleMedium)
