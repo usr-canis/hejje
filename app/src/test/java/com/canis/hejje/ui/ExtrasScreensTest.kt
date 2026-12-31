@@ -116,7 +116,8 @@ class ExtrasScreensTest {
         scrollTo("The land you crossed")
         rule.onNodeWithText("Western Ghats").assertExists()
         shot("extras-land$look")
-        scrollTo("P0420")
+        // The code that is new is named under the figures too, so not "P0420" itself.
+        scrollTo("Car health")
         rule.waitUntil(20_000) { rule.mainClock.advanceTimeBy(100); rule.onAllNodesWithText("Catalyst System", substring = true).fetchSemanticsNodes().isNotEmpty() }
         scrollTo("P0ZZZ")
         rule.onNodeWithText("A code of the car’s maker", substring = true).assertExists()
