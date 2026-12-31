@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -833,8 +834,11 @@ class ScreensTest {
         scrollTo("Elevation")
         shot("$name-end")
         if (name == "live") {
-            rule.onNodeWithContentDescription("Full screen map").performClick()
-            rule.waitForIdle()
+            // With the page all the way up there is no room for the map's buttons, as on a trip: its handle brings the map.
+            rule.onNodeWithContentDescription("Full screen map").assertDoesNotExist()
+            rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToIndex(0)
+            rule.onNodeWithContentDescription("Show more of the map").performClick()
+            rule.waitUntil("the map to be shown whole", 20_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Shrink map").fetchSemanticsNodes().isNotEmpty() }
             shot("$name-down")
             // Also from the full map, back is the trips.
             rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }

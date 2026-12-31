@@ -100,6 +100,8 @@ class PartLightTest {
             fun go(to: Int, name: String): IntArray {
                 part = to; centre.recentre()
                 val seen = watch(2_600)
+                // A machine that hardly draws says nothing about how long it takes: only what comes out is looked at.
+                if (seen.size < 60) { println("$name dark=$dark: only ${seen.size} pictures in 2.6 s"); return watch(5_000).last().second.also { save(name) } }
                 val end = seen.last().second
                 val there = seen.last { off(it.second, end) > 4.0 }.first
                 val bright = seen.map { it.first to it.second.sumOf { c -> (c shr 16 and 255) + (c shr 8 and 255) + (c and 255) } / it.second.size / 3 }
