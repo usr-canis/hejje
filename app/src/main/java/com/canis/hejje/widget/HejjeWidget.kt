@@ -39,13 +39,15 @@ abstract class HejjeWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val container = (context.applicationContext as HejjeApp).container
+        val first = container.controller.live.value
+        val drive = shown(container.controller.live)
         provideContent {
             val trips by container.trips.trips.collectAsState(initial = emptyList())
             val settings by container.settings.data.collectAsState()
             val zones by container.db.zones().observe().collectAsState(initial = emptyList())
             // Followed, not only read: while Android keeps the widget at work, an update alone does not
             // draw it anew, and its button went on saying Start during a drive.
-            val live by androidx.compose.runtime.remember { shown(container.controller.live) }.collectAsState(initial = container.controller.live.value)
+            val live by drive.collectAsState(initial = first)
             Look(data(context, container, trips, settings, zones.map { it.toPlace() }, live))
         }
     }
