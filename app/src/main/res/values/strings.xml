@@ -301,6 +301,7 @@
     <string name="place_icon_coffee">Coffee</string>
     <string name="tl_name">Name</string>
     <string name="share_avg_speed">Avg moving</string>
+    <string name="insights_shape">Shape of the roads</string>
     <string name="insights_most_winding">Most winding trip</string>
     <string name="twist_straight">Straight</string>
     <string name="twist_moderate">Moderate</string>

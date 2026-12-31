@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -86,6 +87,7 @@ import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.RowGroup
+import com.canis.hejje.ui.components.RowOf
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
@@ -493,26 +495,27 @@ fun InsightsScreen(
                         RoadsCard(driven, f) { haptics.tick(); onRoads(kind, back, who) }
                         ground?.let { g -> GroundParts(g, f, open, ::toggle) { TripList(null, tripsOf(it), f, onTrip) } }
                         if (data.places.isNotEmpty()) {
-                            PartTitle(stringResource(R.string.insights_places))
+                            SectionTitle(stringResource(R.string.insights_places))
                             val top = data.places.maxOf { it.ids.size }
-                            data.places.forEach { g ->
-                                BarRow(g.name, pluralStringResource(R.plurals.trip_count, g.ids.size, g.ids.size), g.ids.size.toFloat() / top, open == "place:${g.name}") { toggle("place:${g.name}") }
+                            data.places.forEachIndexed { i, g ->
+                                BarRow(i, data.places.size, g.name, pluralStringResource(R.plurals.trip_count, g.ids.size, g.ids.size), g.ids.size.toFloat() / top, open == "place:${g.name}") { toggle("place:${g.name}") }
                                 if (open == "place:${g.name}") TripList(null, tripsOf(g.ids), f, onTrip)
                             }
                         }
                         if (data.tags.isNotEmpty()) {
-                            PartTitle(stringResource(R.string.insights_tags))
+                            SectionTitle(stringResource(R.string.insights_tags))
                             val top = max(1.0, data.tags.maxOf { it.distanceM })
-                            data.tags.forEach { g ->
+                            data.tags.forEachIndexed { i, g ->
                                 BarRow(
-                                    g.name, pluralStringResource(R.plurals.trip_count, g.ids.size, g.ids.size) + "  ·  " + f.distance(g.distanceM),
+                                    i, data.tags.size, g.name, pluralStringResource(R.plurals.trip_count, g.ids.size, g.ids.size) + "  ·  " + f.distance(g.distanceM),
                                     (g.distanceM / top).toFloat(), open == "tag:${g.name}",
                                 ) { toggle("tag:${g.name}") }
                                 if (open == "tag:${g.name}") TripList(null, tripsOf(g.ids), f, onTrip)
                             }
                         }
                         if (data.circuity != null || data.mostWinding != null) {
-                            StatRow(gap = 16.dp) {
+                            SectionTitle(stringResource(R.string.insights_shape))
+                            StatRow {
                                 StatTile(
                                     stringResource(R.string.stat_vs_straight),
                                     data.circuity?.let { stringResource(R.string.times_value, String.format(LocalConfiguration.current.locales[0], "%.1f", it)) } ?: "–",
@@ -725,14 +728,15 @@ private fun SegmentRow(kept: Boolean, name: String, distanceM: Double?, drives: 
 @Composable
 private fun GroundParts(g: ExtraSums, f: Formatter, open: String?, toggle: (String) -> Unit, trips: @Composable (Set<Long>) -> Unit) {
     @Composable
-    fun head(text: Int) = PartTitle(stringResource(text))
+    fun head(text: Int) = SectionTitle(stringResource(text))
 
     @Composable
     fun rows(key: String, list: List<ExtraSums.Entry>, name: @Composable (ExtraSums.Entry) -> String) {
         val top = max(1.0, list.maxOf { it.m })
-        list.take(MOST_ROWS).forEach { e ->
+        val shown = list.take(MOST_ROWS)
+        shown.forEachIndexed { i, e ->
             val id = "$key:${e.name}"
-            BarRow(name(e), pluralStringResource(R.plurals.trip_count, e.ids.size, e.ids.size) + "  ·  " + f.distance(e.m), (e.m / top).toFloat(), open == id) { toggle(id) }
+            BarRow(i, shown.size, name(e), pluralStringResource(R.plurals.trip_count, e.ids.size, e.ids.size) + "  ·  " + f.distance(e.m), (e.m / top).toFloat(), open == id) { toggle(id) }
             if (open == id) trips(e.ids)
         }
     }
@@ -758,21 +762,22 @@ private fun BigFigure(value: String, unit: String) = Row(Modifier.semantics(merg
     Text(unit, Modifier.alignByBaseline().padding(start = 6.dp), style = MaterialTheme.typography.titleLarge)
 }
 
+/** One of a group of rows: a name, its value and how it stands beside the most of them. A tap shows its trips. */
 @Composable
-private fun BarRow(title: String, value: String, share: Float, expanded: Boolean, onClick: () -> Unit) {
+private fun BarRow(i: Int, n: Int, title: String, value: String, share: Float, expanded: Boolean, onClick: () -> Unit) = RowOf(i, n, 0.dp) {
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
-    val color = LocalPalette.current.accentShade(0.3f + 0.7f * share)
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1)
-            Text(value, style = MaterialTheme.typography.bodyMedium, color = if (expanded) LocalPalette.current.accentText else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(
-            Modifier.padding(top = 6.dp).fillMaxWidth().height(8.dp).drawBehind {
-                val r = CornerRadius(size.height / 2)
-                drawRoundRect(track, cornerRadius = r)
-                drawRoundRect(color, size = Size(max(size.height, size.width * share.coerceIn(0f, 1f)), size.height), cornerRadius = r)
-            },
-        )
-    }
+    val color = MaterialTheme.colorScheme.primary
+    ListRow(
+        title, value, inset = 0.dp, onClick = onClick,
+        below = {
+            Spacer(
+                Modifier.padding(top = 8.dp).fillMaxWidth().height(8.dp).drawBehind {
+                    val r = CornerRadius(size.height / 2)
+                    drawRoundRect(track, cornerRadius = r)
+                    drawRoundRect(color, size = Size(max(size.height, size.width * share.coerceIn(0f, 1f)), size.height), cornerRadius = r)
+                },
+            )
+        },
+        end = { Box(Modifier.rotate(if (expanded) 270f else 90f)) { Chevron() } },
+    )
 }

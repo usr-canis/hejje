@@ -38,7 +38,7 @@ class Formatter(val miles: Boolean = false, val labels: Labels = Labels(), priva
 
     fun distanceValue(metres: Double): String {
         val v = metres / if (miles) 1609.344 else 1000.0
-        return if (v >= 100) String.format(locale, "%d", v.roundToLong()) else String.format(locale, "%.1f", v)
+        return if (v >= 100) String.format(locale, "%,d", v.roundToLong()) else String.format(locale, "%.1f", v)
     }
 
     /** Whole kilometres or miles, without the unit: for the ends of a stretch. */

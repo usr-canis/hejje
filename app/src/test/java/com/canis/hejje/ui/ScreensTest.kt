@@ -602,6 +602,14 @@ class ScreensTest {
         await("Since")
         scrollTo("By tag")
         shot("insights-light-2")
+        scrollTo("Shape of the roads"); shot("insights-tags")
+        // A tag opens to its trips, and closes again.
+        val errands = { rule.onAllNodesWithText("Errand").fetchSemanticsNodes().size }
+        val closed = errands()
+        rule.onAllNodesWithText("Errand").onFirst().performClick(); rule.waitForIdle(); shot("insights-tag-open")
+        assertTrue("its trips carry the tag", errands() > closed)
+        rule.onAllNodesWithText("Errand").onFirst().performClick(); rule.waitForIdle()
+        assertEquals(closed, errands())
         scrollTo("Segments")
         shot("insights-light-3")
         // Step back a week, then a month.
