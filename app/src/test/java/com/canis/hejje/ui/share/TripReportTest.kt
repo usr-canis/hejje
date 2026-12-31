@@ -60,6 +60,32 @@ class TripReportTest {
         bitmaps.forEachIndexed { i, b -> File(dir, "pdf-page-${i + 1}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
 
+    @Test fun whatIsSwitchedOff_isNotInIt_andNothingElseGoes() {
+        val c = content()
+        val with = TripReport.Content(
+            title = c.title, date = c.date, stats = c.stats, cruising = c.cruising, routes = c.routes, timeline = c.timeline, speeds = c.speeds, alts = c.alts,
+            events = c.events, obd = c.obd, passenger = c.passenger, unset = c.unset, baro = c.baro, tags = c.tags, note = c.note, gapNote = c.gapNote, cover = c.cover,
+            roads = mapOf(com.canis.hejje.domain.Extras.CITY to 12_000.0),
+        )
+        fun words(parts: TripReport.Parts): List<String> {
+            val said = ArrayList<String>()
+            TripReport.draw(context, with, Formatter(), parts = parts) {
+                object : Canvas(Bitmap.createBitmap(TripReport.WIDTH, TripReport.HEIGHT, Bitmap.Config.ARGB_8888)) {
+                    override fun drawText(text: String, x: Float, y: Float, paint: android.graphics.Paint) { said += text; super.drawText(text, x, y, paint) }
+                }
+            }
+            return said
+        }
+        val roads = context.getString(com.canis.hejje.R.string.road_title)
+        val all = words(TripReport.Parts())
+        assertTrue(roads in all)
+        val less = words(TripReport.Parts(roads = false))
+        assertTrue(roads !in less)
+        val gone = (all.toSet() - less.toSet()).filterNot { it.startsWith("Page ") }
+        assertTrue("$gone", gone.all { it == roads || it.contains("City") || it.contains("12") })
+        assertTrue(words(TripReport.Parts(graphs = false)).size < all.size)
+    }
+
     @Test fun writesAPdf() {
         val out = ByteArrayOutputStream()
         runCatching { TripReport.write(context, content(), Formatter(), out) }

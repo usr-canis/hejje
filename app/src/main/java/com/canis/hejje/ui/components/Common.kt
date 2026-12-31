@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.TripRepository
@@ -230,7 +233,12 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueS
         modifier.fillMaxHeight().clip(TileShape).background(when (tone) { Tone.PLAIN -> colors.surfaceContainerLow; Tone.DISTANCE -> colors.primaryContainer; Tone.TIME -> colors.secondaryContainer }).padding(horizontal = 14.dp, vertical = 12.dp)
             .semantics(mergeDescendants = true) {},
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = if (tone == Tone.PLAIN) colors.onSurfaceVariant else ink, maxLines = 2)
+        // A single word is never broken in two, however large the phone's text: it is written a little smaller.
+        val size = MaterialTheme.typography.labelMedium.fontSize
+        BasicText(
+            label, style = MaterialTheme.typography.labelMedium.copy(color = if (tone == Tone.PLAIN) colors.onSurfaceVariant else ink),
+            maxLines = if (' ' in label) 2 else 1, autoSize = TextAutoSize.StepBased(minFontSize = size * .6f, maxFontSize = size, stepSize = .5.sp),
+        )
         Spacer(Modifier.height(2.dp))
         Text(figure(value, if (tone == Tone.PLAIN) colors.onSurfaceVariant else ink, valueStyle.fontSize), style = valueStyle, color = ink, maxLines = 2)
     }

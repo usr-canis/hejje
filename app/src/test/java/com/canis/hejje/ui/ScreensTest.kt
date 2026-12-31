@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -222,6 +223,8 @@ class ScreensTest {
         shot("share-picture-2")
         rule.onNodeWithText("PDF").performClick()
         rule.waitUntil(60_000) { rule.mainClock.advanceTimeBy(1_000); rule.onAllNodesWithText("could not be fetched", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // Its first page is drawn off the main thread.
+        repeat(30) { Thread.sleep(100); rule.mainClock.advanceTimeBy(100) }
         shot("share-pdf")
         rule.onNodeWithText("Save PDF").performScrollTo().assertIsEnabled()
         rule.onNodeWithText("GPX").performClick()
@@ -671,7 +674,7 @@ class ScreensTest {
             .putString("history", """[{"message":"Add 2 trips, edit 1","at":$now,"here":true,"device":"Phone"},{"message":"Merge 1 trip","at":${now - 7_200_000},"here":false,"device":"Tablet"}]""").commit()
         app.container.github.reload()
         await("Merged changes from your other device")
-        rule.onNodeWithText("me/hejje-backup").performScrollTo()
+        rule.onNodeWithText("Connected", substring = true).performScrollTo()
         shot("github-merged$look")
         rule.onNodeWithText("See all on GitHub").performScrollTo()
         shot("github-history$look")
@@ -679,7 +682,7 @@ class ScreensTest {
         prefs.edit().putBoolean("ok", false).putString("msg", "BAD_TOKEN").commit()
         app.container.github.reload()
         await("Push failed: token expired")
-        rule.onNodeWithText("me/hejje-backup").performScrollTo()
+        rule.onAllNodesWithText("me/hejje-backup").onLast().performScrollTo()
         shot("github-expired$look")
         prefs.edit().putBoolean("ok", true).putString("msg", "PARTIAL:450").putInt("count", 1000).commit()
         app.container.github.reload()
