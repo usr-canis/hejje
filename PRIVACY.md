@@ -139,11 +139,17 @@ place names, notes and exact positions; hidden places are not cut out of it.
 A query you copy or share goes only where you send it. It can hold a place name or a position you wrote into it. What
 you ask and the answers are gone when you leave the page; only queries you pin are stored.
 
+## My routes
+
+Which roads you drive again and again, and the figures of segments, are worked out on the phone. So that they need not be
+worked out at every start, the way each trip went is kept once more in the app's private storage, left out of Android's
+own backup and of Hejje's.
+
 ## Sharing, export and backup
 
 You decide when to share a trip picture, a PDF report, a logbook or a GPX file, or make a backup. A PDF report of a trip
 shows the moments you marked on it; a picture and a GPX file do not. A logbook names the places where trips started
-and ended, except private ones, with your notes. To draw the map of a picture or a PDF, the app asks OpenFreeMap for the tiles of that area. Shared and exported
+and ended, except hidden ones, with your notes. To draw the map of a picture or a PDF, the app asks OpenFreeMap for the tiles of that area. Shared and exported
 files go only where you send them. Automatic backups are written to a folder you choose, with a
 random number in their name that tells this phone's files from another's. Backup files
 also hold the queries you pinned in Ask Engine.
@@ -151,8 +157,8 @@ also hold the queries you pinned in Ask Engine.
 ## Deleting your data
 
 - **Settings → Delete all data** removes all trips, tags, places, saved segments and routes, sightings and
-  the queries you pinned in Ask Engine from the phone, with the copy Ask Engine made of your trips and what was
-  downloaded for them. Your vehicles and settings stay. With the GitHub backup on,
+  the queries you pinned in Ask Engine from the phone, with the copy Ask Engine made of your trips, what was
+  worked out about them for My routes and what was downloaded for them. Your vehicles and settings stay. With the GitHub backup on,
   they stay in your repository until you confirm on the GitHub backup page that they should go there too (its history keeps them).
 - Uninstalling the app removes everything it stored.
 

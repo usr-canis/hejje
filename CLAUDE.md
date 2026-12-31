@@ -106,6 +106,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - 80% of the same roads is the same road. Below that it is another road of the same route, with its own distance, time and figures: never averaged together.
 - "Usually" is the middle drive, from 3 drives on. No best time, no records, no badges, no advice. A drive with a good part missing is left out of the times, and the page says how many.
 - What it is and how it is worked out: `MyRoutes`, `RouteBook`. Only what a person did to a route (marked, named, hidden) is stored, backed up and synced.
+- It is there at once, also right after a start (`WaysTest`): each trip's way is read from its recording once (`Ways`), the names of its roads and the figures of segments are kept as well (`RouteBook`, `SegmentBook`), in `worked-out/` on the phone. Only copies: thrown away whenever they are damaged, gone with "Delete all data", in no backup. Raise their `VERSION` when `Course.of`, `Coverage.patchy`, `SegmentFinder` or `Stretches` come to another result.
 
 ## Trips over several days
 - Both dates on the card and the page, a heading for each day in the timeline, and km and hours for each (`TripDays`).

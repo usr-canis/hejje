@@ -1,9 +1,8 @@
 package com.canis.hejje
 
-import com.canis.hejje.ui.map.MapEngine
-import kotlinx.coroutines.delay
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,13 +10,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.canis.hejje.notify.Notifier
 import com.canis.hejje.ui.HejjeRoot
 import com.canis.hejje.ui.UpgradeStopped
+import com.canis.hejje.ui.map.MapEngine
+import com.canis.hejje.ui.routes.changes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 
 private const val MAP_WARM_UP_MS = 1_000L
+private const val ROUTES_READY_MS = 1_500L
 
 class MainActivity : ComponentActivity() {
     private var openTripId by mutableStateOf<Long?>(null)
@@ -34,6 +43,14 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             delay(MAP_WARM_UP_MS)
             MapEngine.warmUp(this@MainActivity, container)
+        }
+        // My routes is worked out while the app is looked at, not only once the page is opened; never during a drive.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(changes(container).debounce(ROUTES_READY_MS), container.controller.active) { _, driving -> driving }.collectLatest { driving ->
+                    try { if (!driving) container.routes.ready() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Hejje", "routes not ready", e) }
+                }
+            }
         }
     }
 

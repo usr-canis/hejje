@@ -3,13 +3,12 @@ package com.canis.hejje.ui.routes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.canis.hejje.AppContainer
+import com.canis.hejje.data.SegmentFigures
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.MyRoute
 import com.canis.hejje.domain.MyRoutes
 import com.canis.hejje.domain.PrivacyZones
-import com.canis.hejje.domain.SegmentFinder
-import com.canis.hejje.domain.Stretches
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.ui.insights.WHO_MINE
 import com.canis.hejje.ui.insights.WHO_PASSENGER
@@ -17,6 +16,9 @@ import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.stretch.SegmentNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,10 +49,10 @@ internal fun changes(c: AppContainer): Flow<Any> = combine(
     c.settings.data.map { it.vehiclesJson to it.obdEnabled }.distinctUntilChanged(), c.db.routes().observe(),
 ) { a, b, m -> Triple(a, b, m) }.distinctUntilChanged()
 
-/** [route] with its names; those that must be asked for only with [lookUp]. */
+/** [route] with its names: those known already, or with [lookUp] also those that must be looked for. */
 internal suspend fun shown(c: AppContainer, route: MyRoute, lookUp: Boolean): RouteShown {
     val via = MyRoutes.via(route)?.let { (la, lo) -> if (lookUp) c.places.name(la, lo) else c.places.cached(la, lo) }?.substringBefore(", ")
-    return RouteShown(route, route.drives.firstOrNull()?.let { c.trips.trip(it.id) }, c.routes.names(route, lookUp).map { n -> n?.let { RoadName(it.first, it.second) } }, via)
+    return RouteShown(route, route.drives.firstOrNull()?.let { c.trips.trip(it.id) }, c.routes.names(route, lookUp, atOnce = !lookUp).map { n -> n?.let { RoadName(it.first, it.second) } }, via)
 }
 
 class RoutesViewModel(private val container: AppContainer) : ViewModel() {
@@ -76,38 +78,32 @@ class RoutesViewModel(private val container: AppContainer) : ViewModel() {
     val used: StateFlow<Pair<Set<Long>, Boolean>> = container.trips.trips.map { l -> l.filter { !it.trip.passenger }.mapTo(HashSet<Long>()) { container.trips.vehicleOf(it.trip.vehicleId).id } to l.any { it.trip.passenger } }
         .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet<Long>() to false)
     private val own = combine(container.trips.trips, who) { l, w ->
-        l.map { it.trip }.filter { t -> if (w == WHO_PASSENGER) t.passenger else !t.passenger && (w == WHO_MINE || container.trips.vehicleOf(t.vehicleId).id == w.drop(1).toLongOrNull()) }.mapTo(HashSet()) { it.id }
+        l.map { it.trip }.filter { t -> if (w == WHO_PASSENGER) t.passenger else !t.passenger && (w == WHO_MINE || container.trips.vehicleOf(t.vehicleId).id == w.drop(1).toLongOrNull()) }.mapTo(HashSet()) { it.id }.let { w to it }
     }.distinctUntilChanged()
 
     /** Saved segments, each with its usual and best time over every drive that went through it. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val segments: StateFlow<List<SavedSegment>> = combine(container.db.roadSegments().observe(), own) { saved, ids -> saved to ids }
-        .transformLatest { (saved, ids) ->
+    val segments: StateFlow<List<SavedSegment>> = combine(container.db.roadSegments().observe(), own) { saved, of -> saved to of }
+        .transformLatest { (saved, of) ->
             if (saved.isEmpty()) { emit(emptyList()); return@transformLatest }
-            val tracks = container.trips.tracks().filter { it.tripId in ids }
-            emit(saved.map { s ->
-                val summary = Stretches.summarize(Stretches.find(s.aLat, s.aLon, s.bLat, s.bLon, tracks))
-                SavedSegment(s.id, s.name, summary?.passes?.size ?: 0, summary?.typicalMs, summary?.fastest?.durationMs, summary?.distanceM)
-            })
+            container.segments.saved(of.first, of.second, saved.map { doubleArrayOf(it.aLat, it.aLon, it.bLat, it.bLon) }) { seen ->
+                emit(saved.zip(seen.rows) { s, r -> SavedSegment(s.id, s.name, r.drives, r.typicalMs, r.bestMs, r.distanceM) })
+            }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The stretches driven most, found on the phone: first named from saved places and names already known, then looked up. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val found: StateFlow<List<FoundRow>> = combine(container.db.roadSegments().observe(), own) { saved, ids -> saved to ids }
-        .transformLatest { (saved, ids) ->
-            val tracks = container.trips.tracks().filter { it.tripId in ids }
-            val segments = SegmentFinder.find(tracks, saved.map { doubleArrayOf(it.aLat, it.aLon, it.bLat, it.bLon) })
-            if (segments.isEmpty()) { emit(emptyList()); return@transformLatest }
+    val found: StateFlow<List<FoundRow>> = combine(container.db.roadSegments().observe(), own) { saved, of -> saved to of }
+        .transformLatest { (saved, of) ->
             val places = container.db.zones().all().map { it.toPlace() }
-            suspend fun rows(lookUp: Boolean) = segments.mapIndexed { i, s ->
+            suspend fun rows(of: List<SegmentFigures>, lookUp: Boolean) = of.mapIndexedNotNull { i, s ->
                 suspend fun name(lat: Double, lon: Double) = SegmentNames.end(lat, lon, places, container.places, lookUp)
-                FoundRow(
-                    doubleArrayOf(s.aLat, s.aLon, s.bLat, s.bLon), name(s.aLat, s.aLon), name(s.bLat, s.bLon), i + 1,
-                    s.summary.passes.size, s.summary.typicalMs, s.summary.fastest.durationMs, s.summary.distanceM,
-                )
+                FoundRow(s.points, name(s.aLat, s.aLon), name(s.bLat, s.bLon), i + 1, s.drives, s.typicalMs ?: return@mapIndexedNotNull null, s.bestMs ?: return@mapIndexedNotNull null, s.distanceM ?: 0.0)
             }
-            emit(rows(lookUp = false))
-            emit(rows(lookUp = true))
+            container.segments.found(of.first, of.second, saved.map { doubleArrayOf(it.aLat, it.aLon, it.bLat, it.bLon) }) { seen ->
+                emit(rows(seen.rows, lookUp = false))
+                if (seen.now && seen.rows.isNotEmpty()) emit(rows(seen.rows, lookUp = true))
+            }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 }
 
@@ -120,10 +116,11 @@ class RouteViewModel(private val container: AppContainer, private val tripId: Lo
         val route = (if (mine) null else container.routes.all().firstOrNull { r -> r.drives.any { it.id == tripId } }) ?: container.routes.around(tripId)
         if (route == null) { emit(State(false)); return@transformLatest }
         val hidden = if (container.settings.current.zonesInApp) container.db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList()
-        val lines = route.roads.mapIndexed { i, r ->
+        val few = Dispatchers.Default.limitedParallelism(3)
+        val lines = coroutineScope { route.roads.mapIndexed { i, r -> async(few) {
             val lead = r.drives.firstOrNull { mine && i == 0 && it.id == tripId } ?: r.whole.firstOrNull() ?: r.latest
-            container.trips.segments(lead.id).sortedBy { it.start }.flatMap { PrivacyZones.trim(it.data.route, hidden) }.map(MapRoute::of).filter { it.size > 1 }
-        }
+            runCatching { container.trips.segments(lead.id) }.getOrDefault(emptyList()).sortedBy { it.start }.flatMap { PrivacyZones.trim(it.data.route, hidden) }.map(MapRoute::of).filter { it.size > 1 }
+        } }.awaitAll() }
         emit(State(false, shown(container, route, false), lines))
         emit(State(false, shown(container, route, true), lines))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), State())

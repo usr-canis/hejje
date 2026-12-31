@@ -68,9 +68,10 @@ class AppContainer(val desk: Desk, val scope: CoroutineScope) {
     class Backed(val on: Boolean)
     class Github(val config: kotlinx.coroutines.flow.StateFlow<Backed>)
     val github = Github(desk.state.map { Backed(it.connected) }.stateIn(scope, SharingStarted.Eagerly, Backed(false)))
-    val ways = com.canis.hejje.data.Ways(trips)
+    val ways = com.canis.hejje.data.Ways(trips, File(Desk.cache(), "ways.bin"))
     val similar = SimilarDrives(trips, ways)
-    val routes = com.canis.hejje.data.RouteBook(this)
+    val routes = com.canis.hejje.data.RouteBook(this, File(Desk.cache(), "roads.json"))
+    val segments = com.canis.hejje.data.SegmentBook(trips, File(Desk.cache(), "segments.json"))
     /** The roads' names, for telling the roads of a route apart. */
     val roadTiles = com.canis.hejje.data.RoadTiles(http, File(Desk.cache(), "road-tiles"))
     /** The trips unpacked for Ask Engine: only a copy, one for each library. */

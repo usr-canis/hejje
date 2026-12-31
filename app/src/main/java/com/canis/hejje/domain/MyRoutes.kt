@@ -2,6 +2,7 @@ package com.canis.hejje.domain
 
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
 
 /** A trip as [MyRoutes] sees it: where it began and ended, and how it went. Never one as a passenger. */
 class RouteDrive(
@@ -27,7 +28,7 @@ class Went(val course: Course, val patchy: Boolean = false)
  * One of the roads between the two ends: its [drives], latest first, and how it went, told by [whole]: those that were not [patchy].
  * Nothing is ever worked out over two roads together.
  */
-class RouteRoad(val drives: List<RouteDrive>, val course: Course, val patchy: Set<Long> = emptySet()) {
+class RouteRoad(val drives: List<RouteDrive>, val course: Course, val patchy: Set<Long> = emptySet(), /** The drive whose way [course] is. */ val lead: Long = 0) {
     val n get() = drives.size
     val latest get() = drives.first()
     val whole: List<RouteDrive> = drives.filter { it.id !in patchy }
@@ -66,7 +67,10 @@ object MyRoutes {
     /** Shorter than this, a trip is no route by itself: the car was moved. */
     private const val MIN_M = 1_000.0
 
-    internal fun near(aLat: Double, aLon: Double, bLat: Double, bLon: Double) = Geo.distance(aLat, aLon, bLat, bLon) <= Course.ENDS_M
+    // Most trips begin nowhere near each other: that is seen by the latitude alone.
+    internal fun near(aLat: Double, aLon: Double, bLat: Double, bLon: Double) = abs(aLat - bLat) * DEG_M <= Course.ENDS_M && Geo.distance(aLat, aLon, bLat, bLon) <= Course.ENDS_M
+    /** Less than a degree of latitude is on [Geo]'s earth, m. */
+    private const val DEG_M = 111_000.0
 
     private fun RouteDrive.goes(aLat: Double, aLon: Double, bLat: Double, bLon: Double) = near(this.aLat, this.aLon, aLat, aLon) && near(this.bLat, this.bLon, bLat, bLon)
 
@@ -75,18 +79,20 @@ object MyRoutes {
 
     /**
      * Every route in [all]: those the person marked, however rarely driven, and those driven often enough. Hidden ones come too, marked as such.
-     * The most driven first. [way] reads the way a trip went; it is asked only where the ends already fit.
+     * The most driven first. [way] reads the way a trip went; it is asked only where the ends already fit, and [ahead] is told which ones those are.
      */
-    suspend fun find(all: List<RouteDrive>, marks: List<RouteMark>, zone: ZoneId = ZoneId.systemDefault(), check: suspend () -> Unit = {}, way: suspend (Long) -> Went): List<MyRoute> {
+    suspend fun find(all: List<RouteDrive>, marks: List<RouteMark>, zone: ZoneId = ZoneId.systemDefault(), check: suspend () -> Unit = {}, ahead: suspend (Collection<Long>) -> Unit = {}, way: suspend (Long) -> Went): List<MyRoute> {
         val out = ArrayList<MyRoute>()
+        val alike = Alike(way)
         val left = LinkedHashMap<Long, RouteDrive>()
         all.sortedByDescending { it.start }.forEach { left[it.id] = it }
         for (same in together(marks)) {
             val m = same.first()
             val fits = left.values.filter { it.kind == m.kind && it.goes(m.aLat, m.aLon, m.bLat, m.bLon) }
+            ahead(fits.map { it.id })
             val mine = if (m.viaLat == null || m.viaLon == null) fits else fits.filter { way(it.id).course.passes(m.viaLat, m.viaLon, Course.ENDS_M) }
             check()
-            val roads = roads(mine, way)
+            val roads = roads(mine, alike)
             if (same.none { it.marked } && !same.any { it.hidden } && !often(mine.map { Insights.dayOf(it.start, zone) })) continue
             mine.forEach { left.remove(it.id) }
             out += MyRoute(m.aLat, m.aLon, m.bLat, m.bLon, m.kind, roads, same)
@@ -95,6 +101,7 @@ object MyRoutes {
             // The trip most others agree with is the middle of its route.
             val around = drives.associateWith { d -> drives.filter { it.goes(d.aLat, d.aLon, d.bLat, d.bLon) }.toMutableSet() }
             val open = around.filterValues { it.size >= DAYS }.keys.toMutableSet()
+            ahead(open.flatMapTo(HashSet()) { d -> around.getValue(d).map { it.id } })
             while (true) {
                 check()
                 val d = open.maxWithOrNull(compareBy({ around.getValue(it).size }, { it.start })) ?: break
@@ -102,8 +109,10 @@ object MyRoutes {
                 open -= d
                 if (mine.size < DAYS) break
                 if (!often(mine.map { Insights.dayOf(it.start, zone) })) continue
-                val roads = roads(mine.sortedByDescending { it.start }, way)
                 val round = near(d.aLat, d.aLon, d.bLat, d.bLon)
+                // Years of errands from home and back: where no drive has [DAYS] like it, there is no road to look for.
+                if (round && mine.none { a -> alike.to(a, drives).count { it in mine } >= DAYS }) { around.values.forEach { it -= d }; continue }
+                val roads = roads(mine.sortedByDescending { it.start }, alike)
                 // From home and back again, only the road says which way it was.
                 val found = if (round) roads.filter { r -> often(r.drives.map { Insights.dayOf(it.start, zone) }) }.map { listOf(it) } else listOf(roads)
                 found.forEach { out += MyRoute(d.aLat, d.aLon, d.bLat, d.bLon, kind, it) }
@@ -118,13 +127,14 @@ object MyRoutes {
     /** The route [trip] is on, whether or not it is one yet: every drive between its two ends, its own road first. */
     suspend fun around(trip: RouteDrive, all: List<RouteDrive>, marks: List<RouteMark>, way: suspend (Long) -> Went): MyRoute {
         val near = all.filter { it.kind == trip.kind && it.goes(trip.aLat, trip.aLon, trip.bLat, trip.bLon) }.sortedByDescending { it.start }
+        val alike = Alike(way)
         val mine = way(trip.id).course
-        val (same, other) = near.partition { it.id == trip.id || way(it.id).course.common(mine) >= Course.SAME_ROADS }
+        val (same, other) = near.partition { alike.same(trip, it) }
         val round = near(trip.aLat, trip.aLon, trip.bLat, trip.bLon)
         val said = together(marks).firstOrNull { l ->
             l.first().let { m -> m.kind == trip.kind && trip.goes(m.aLat, m.aLon, m.bLat, m.bLon) && (m.viaLat == null || m.viaLon == null || mine.passes(m.viaLat, m.viaLon, Course.ENDS_M)) }
         }.orEmpty()
-        return MyRoute(trip.aLat, trip.aLon, trip.bLat, trip.bLon, trip.kind, listOf(road(same, mine, way)) + if (round) emptyList() else roads(other, way), said)
+        return MyRoute(trip.aLat, trip.aLon, trip.bLat, trip.bLon, trip.kind, listOf(road(same, mine, trip.id, way)) + if (round) emptyList() else roads(other, alike), said)
     }
 
     /** The point that tells [route] from other round trips; null for a way from one place to another. */
@@ -144,17 +154,37 @@ object MyRoutes {
         return out
     }
 
-    private suspend fun road(drives: List<RouteDrive>, course: Course, way: suspend (Long) -> Went) = RouteRoad(drives, course, drives.filter { way(it.id).patchy }.mapTo(HashSet()) { it.id })
+    /** Which drives took the same roads. Every two are held against each other once, however often it is asked. */
+    private class Alike(val way: suspend (Long) -> Went) {
+        private val number = HashMap<Long, Int>()
+        private val told = HashMap<Long, Boolean>()
+        private val like = HashMap<Long, List<RouteDrive>>()
+
+        suspend fun same(a: RouteDrive, b: RouteDrive): Boolean {
+            if (a.id == b.id) return true
+            val i = number.getOrPut(a.id) { number.size }
+            val j = number.getOrPut(b.id) { number.size }
+            val key = (minOf(i, j).toLong() shl 32) or maxOf(i, j).toLong()
+            return told[key] ?: way(a.id).course.same(way(b.id).course).also { told[key] = it }
+        }
+
+        /** Those of [all] on the roads of [d], itself too: any two drives of one route begin, and end, within twice [Course.ENDS_M] of each other. */
+        suspend fun to(d: RouteDrive, all: List<RouteDrive>): List<RouteDrive> = like[d.id] ?: all.filter {
+            Geo.distance(it.aLat, it.aLon, d.aLat, d.aLon) <= 2 * Course.ENDS_M && Geo.distance(it.bLat, it.bLon, d.bLat, d.bLon) <= 2 * Course.ENDS_M && same(d, it)
+        }.also { like[d.id] = it }
+    }
+
+    private suspend fun road(drives: List<RouteDrive>, course: Course, lead: Long, way: suspend (Long) -> Went) =
+        RouteRoad(drives, course, drives.filter { way(it.id).patchy }.mapTo(HashSet()) { it.id }, lead)
 
     /** [drives] by the roads they took. Each road is told by a drive of middling length, so that one with a detour does not stand for the others. */
-    private suspend fun roads(drives: List<RouteDrive>, way: suspend (Long) -> Went): List<RouteRoad> {
+    private suspend fun roads(drives: List<RouteDrive>, alike: Alike): List<RouteRoad> {
         val left = drives.toMutableList()
         val out = ArrayList<RouteRoad>()
         while (left.isNotEmpty()) {
             val lead = left.sortedWith(compareBy({ it.distanceM }, { it.start })).let { it[it.size / 2] }
-            val went = way(lead.id).course
-            val same = left.filter { it.id == lead.id || way(it.id).course.common(went) >= Course.SAME_ROADS }
-            out += road(same, went, way)
+            val same = left.filter { alike.same(lead, it) }
+            out += road(same, alike.way(lead.id).course, lead.id, alike.way)
             left -= same.toSet()
         }
         return out.sortedWith(compareByDescending<RouteRoad> { it.n }.thenByDescending { it.latest.start })

@@ -154,6 +154,10 @@ interface TripRawDao {
     @Query("SELECT * FROM trip_raw WHERE tripId = :tripId ORDER BY startTime")
     suspend fun of(tripId: Long): List<TripRawEntity>
 
+    /** What each trip is made of, by numbers that are never used again: its drive's pieces, and those of its recording as negative ones. */
+    @Query("SELECT id, tripId FROM segments UNION ALL SELECT -id, tripId FROM trip_raw")
+    suspend fun pieces(): List<SegmentKey>
+
     @Insert
     suspend fun insert(rows: List<TripRawEntity>)
 

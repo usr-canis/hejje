@@ -27,7 +27,7 @@ object SegmentFinder {
     /** A stretch ends where fewer than this share of the drives it started with still follow it. */
     private const val KEEP = 0.75
     /** Two stretches whose ends are this close are the same one. */
-    private const val SAME_END_M = 300.0
+    internal const val SAME_END_M = 300.0
     /** A drive is on the road at a point when its route passes this close (under [Stretches.MATCH_M]). */
     private const val NEAR_M = 30.0
     /** A stretch lying on a longer one (within this) with no more drives adds nothing. */

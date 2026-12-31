@@ -234,6 +234,9 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         t.trip.id to partsRead.getOrPut(t.trip.uuid + drive) { segments(t.trip.uuid).map { it.start..it.end } }
     }.filter { it.second.isNotEmpty() }
 
+    /** Another once the trip's drive or its recording is another: both are named by what is in them. */
+    fun pieces(id: String): Long = store.fields(Engine.TRIP, id).let { f -> listOf(f[TripFields.DRIVE], f[TripFields.FIT], f[TripFields.RAW]).fold(0L) { h, x -> h * 1_000_003 + numberOf(x?.value ?: "") } }
+
     /** Its drive alone, as it is shown. */
     fun segments(id: String): List<Segment> = drive(store.fields(Engine.TRIP, id))?.let { store.held(it.body) }?.let(Content::decode)?.filter { it.end > it.start }.orEmpty()
 

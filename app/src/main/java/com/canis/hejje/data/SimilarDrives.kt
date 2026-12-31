@@ -12,7 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Finds the drives a trip can be compared with. Reads only trips that begin and end where it did. */
-class SimilarDrives(private val trips: TripRepository, private val ways: Ways = Ways(trips)) {
+class SimilarDrives(private val trips: TripRepository, private val ways: Ways) {
     /** Another way between the same two places: its drives (latest first) and the place that sets it apart. */
     class OtherRoute(val drives: List<DriveTime>, val lat: Double, val lon: Double)
 
@@ -30,13 +30,16 @@ class SimilarDrives(private val trips: TripRepository, private val ways: Ways = 
                 Geo.distance(it.endLat, it.endLon, trip.endLat, trip.endLon) <= Course.ENDS_M
         }.sortedByDescending { it.startTime }
         if (candidates.isEmpty()) return@withContext Found(trip, null, emptyList())
+        val ways = ways.now()
+        ways.ahead(candidates + trip)
         val mine = ways.of(trip).course
         val (same, other) = candidates.map { it to ways.of(it) }
             // One with a good part of it missing has no time of its own to compare with.
-            .filter { !it.second.patchy }.map { it.first to it.second.course }.partition { it.second.common(mine) >= Course.SAME_ROADS }
+            .filter { !it.second.patchy }.map { it.first to it.second.course }.partition { it.second.same(mine) }
         // The other ways, each named after the drives that share it.
         val routes = ArrayList<MutableList<Pair<TripEntity, Course>>>()
-        for (d in other) (routes.firstOrNull { it.first().second.common(d.second) >= Course.SAME_ROADS } ?: ArrayList<Pair<TripEntity, Course>>().also { routes += it }) += d
+        for (d in other) (routes.firstOrNull { it.first().second.same(d.second) } ?: ArrayList<Pair<TripEntity, Course>>().also { routes += it }) += d
+        ways.keep(all.mapTo(HashSet()) { it.id })
         val me = time(trip)
         val drives = same.map { time(it.first) }
         Found(

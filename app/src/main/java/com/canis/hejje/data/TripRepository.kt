@@ -164,6 +164,9 @@ class TripRepository(
             .keys.sortedDescending()
     }
 
+    /** A number for each trip that is another once any piece of it is. */
+    suspend fun pieces(): Map<Long, Long> = HashMap<Long, Long>().apply { for (k in db.tripRaw().pieces()) merge(k.tripId, (k.id * -7046029254386353131L).let { it xor (it ushr 29) }, Long::plus) }
+
     private fun readable(e: SegmentEntity): Segment? = runCatching { Codec.toSegment(e) }.getOrNull()
 
     private val tracksLock = kotlinx.coroutines.sync.Mutex()

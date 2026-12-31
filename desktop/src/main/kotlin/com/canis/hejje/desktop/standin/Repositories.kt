@@ -11,12 +11,12 @@ import com.canis.hejje.domain.TripTrack
 import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.obd.FuelScale
 import com.canis.hejje.sync.Things
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 /** What an edit replaced. On the desktop each edit offers its own way back. */
 class Undo(val back: suspend () -> Unit)
@@ -42,6 +42,9 @@ class TripRepository(private val container: AppContainer) {
     suspend fun latest(): TripEntity? = trips.first().firstOrNull()?.trip
     suspend fun segments(id: Long): List<Segment> = withContext(Dispatchers.IO) { library.idOf(id)?.let(library::segments).orEmpty() }
     suspend fun raw(id: Long): List<com.canis.hejje.domain.TripRaw> = withContext(Dispatchers.IO) { library.idOf(id)?.let(library::raw).orEmpty() }
+
+    /** A number for each trip that is another once its drive or its recording is. */
+    suspend fun pieces(): Map<Long, Long> = trips.first().associate { it.trip.id to 0L }.let { all -> withContext(Dispatchers.IO) { all.mapValues { (id, _) -> library.idOf(id)?.let(library::pieces) ?: 0 } } }
 
     /** Every drive, each read only when it is asked for: years of them do not fit in memory at once. */
     suspend fun tracks(): List<TripTrack> {

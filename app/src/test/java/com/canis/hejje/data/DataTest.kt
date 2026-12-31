@@ -330,10 +330,10 @@ class DataTest {
     @Test fun similarDrives_areAllOfThem_alsoWhenAnOlderOneIsOpened() = runBlocking {
         val day = 86_400_000L
         val ids = (0..5).map { trips.insertTrip("d$it", listOf(sim(DriveSim.T0 + it * day).segment()), "", null, null, emptyList()) }
-        val found = SimilarDrives(trips).of(ids[1])!!
+        val found = SimilarDrives(trips, Ways(trips, java.io.File(app.cacheDir, "ways.bin"))).of(ids[1])!!
         assertEquals("those after it as well, latest first", listOf(ids[5], ids[4], ids[3], ids[2], ids[0]), found.drives.map { it.tripId })
         assertEquals("compared only with what was before it", listOf(ids[0]), found.usual!!.all.map { it.tripId })
-        val first = SimilarDrives(trips).of(ids[0])!!
+        val first = SimilarDrives(trips, Ways(trips, java.io.File(app.cacheDir, "ways.bin"))).of(ids[0])!!
         assertNull(first.usual); assertEquals(5, first.drives.size)
     }
 

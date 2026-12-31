@@ -80,9 +80,12 @@ class AppContainer(val app: Application) {
     /** Where the weather was kept before trips kept their own (until 1.51). */
     private val weatherDir = File(app.cacheDir, "weather")
 
-    val ways = com.canis.hejje.data.Ways(trips)
+    /** What was worked out about the drives for My routes. */
+    private val workedOut = File(app.noBackupFilesDir, "worked-out")
+    val ways = com.canis.hejje.data.Ways(trips, File(workedOut, "ways.bin"))
     val similar = com.canis.hejje.data.SimilarDrives(trips, ways)
-    val routes = com.canis.hejje.data.RouteBook(this)
+    val routes = com.canis.hejje.data.RouteBook(this, File(workedOut, "roads.json"))
+    val segments = com.canis.hejje.data.SegmentBook(trips, File(workedOut, "segments.json"))
     val places = PlaceRepository(db.places(), http, trips, settings, java.io.File(app.filesDir, "via-names.json")) {
         db.zones().all().filter { it.hide }.map { com.canis.hejje.domain.Zone(it.lat, it.lon, it.radiusM) }
     }
@@ -157,6 +160,9 @@ class AppContainer(val app: Application) {
         trips.deleteEverything()
         places.clearVia()
         settings.update { it.copy(parkedLat = null, parkedLon = null, parkedAt = 0) }
+        routes.delete()
+        ways.delete()
+        segments.delete()
         kotlinx.coroutines.withContext(Dispatchers.IO) {
             wildlife.clear()
             landTiles.clear()

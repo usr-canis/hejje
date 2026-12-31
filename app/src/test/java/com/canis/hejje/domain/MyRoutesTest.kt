@@ -152,4 +152,27 @@ class MyRoutesTest {
         assertEquals(1, find(far + List(5) { drive(it, ring) }).size)
         assertTrue(asked.all { it > 400 })
     }
+
+    /** From home and back by some way of its own, as errands go. */
+    private fun errand(r: java.util.Random): Course = way(home, *Array(3) { home.first + r.nextDouble() * 0.06 - 0.03 to home.second + r.nextDouble() * 0.06 - 0.03 }, home)
+
+    @Test fun sameRoads_isToldAsByTheWholeComparison_butFaster() {
+        val r = java.util.Random(5)
+        val all = List(12) { errand(r) } + List(12) { ring } + ring.let { listOf(way(home, 12.90 to 77.55, 12.905 to 77.555, 12.90 to 77.56, 12.90 to 77.60, office), way(home, 12.90 to 77.58, 12.92 to 77.60, office), nice, way(office, home), way(home, 12.90 to 77.60), Course.of(emptyList())) }
+        var yes = 0
+        for (a in all) for (b in all) assertEquals(a.common(b) >= Course.SAME_ROADS, a.same(b).also { if (it) yes++ })
+        assertTrue("$yes", yes in 200..500)
+    }
+
+    @Test fun yearsOfErrands_areHeldAgainstEachOtherOnce() {
+        val r = java.util.Random(3)
+        val n = 80
+        val errands = List(n) { drive(it, errand(r), b = home, m = 6_000.0) }
+        assertTrue(find(errands).isEmpty())
+        // Every two of them once: not every two again for each of them, which took most of the time in 1.54.
+        assertTrue("${asked.size}", asked.size <= n * n + n)
+        // Among them the one that is driven again and again is found all the same.
+        val round = way(home, 12.93 to 77.53, 12.90 to 77.56, home)
+        assertEquals(6, find(errands + List(6) { drive(it * 3, round, hour = 18, b = home, m = 9_000.0) }).single().drives.size)
+    }
 }
