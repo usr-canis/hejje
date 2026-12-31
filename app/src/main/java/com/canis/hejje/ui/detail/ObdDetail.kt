@@ -80,7 +80,7 @@ internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, h
             Text(
                 stringResource(R.string.obd_rpm_left_out, "%,d".format(s.rpmLimit.roundToInt())),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
         intake()
@@ -98,7 +98,7 @@ internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, h
         if (pct >= ALL_READ) Text(
             stringResource(R.string.obd_source_share, pct),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 10.dp),
+            modifier = Modifier.padding(top = 8.dp),
         )
     }
 }

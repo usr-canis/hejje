@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -82,9 +83,11 @@ import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.TripRepository
 import com.canis.hejje.data.Undo
+import com.canis.hejje.domain.Formatter
 import com.canis.hejje.ui.theme.FigureStyle
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -176,10 +179,10 @@ fun HejjeCard(
 }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier, /** Right under the head of its page, which has its own room. */ first: Boolean = false) {
     Text(
         text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground,
-        modifier = modifier.padding(top = 28.dp, bottom = 10.dp).semantics { heading() },
+        modifier = modifier.padding(top = if (first) 0.dp else 28.dp, bottom = 10.dp).semantics { heading() },
     )
 }
 
@@ -199,6 +202,13 @@ fun PulsingDot(modifier: Modifier = Modifier, size: Dp = 10.dp) {
     }
 }
 
+/** As wide as the page although its column stands [inset] from the edges: for rows that scroll sideways. */
+fun Modifier.toEdges(inset: Dp): Modifier = layout { m, c ->
+    val side = inset.roundToPx()
+    val p = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth + 2 * side))
+    layout(c.maxWidth, p.height) { p.place(-side, 0) }
+}
+
 /** A smaller title inside a section, above a second graph or list of it. */
 @Composable
 fun PartTitle(text: String, modifier: Modifier = Modifier) = Text(
@@ -207,6 +217,16 @@ fun PartTitle(text: String, modifier: Modifier = Modifier) = Text(
 )
 
 private val WITH_UNIT = Regex("^(.*\\d)( ?)([^\\d\\s]+)$")
+
+/** "120 m" up close, else the usual distance. */
+internal fun metres(m: Double, f: Formatter): String =
+    if (!f.miles && m < 1_000) "${((m / 10).roundToInt() * 10).coerceAtLeast(10)} m" else f.distance(m)
+
+/** Words that belong together, such as "50 km/h", for a line that may not break inside them. */
+fun String.together(): String = replace(' ', '\u00A0').unitWhole()
+
+/** Where there is no room for "50 km/h" on a line it breaks before its unit, never inside it. */
+fun String.unitWhole(): String = replace("/", "/\u2060")
 
 /** A figure's number large and its unit small beside it; what follows a slash ("2 h 48 / 12 h 4 min") is a step quieter and stays together
  * (Android breaks no line before a slash unless a zero-width space says it may), and "km/h" is never broken. */
@@ -336,21 +356,21 @@ val TileShape = RoundedCornerShape(6.dp)
  * on top, the [last] one at the bottom.
  */
 @Composable
-fun StatRow(modifier: Modifier = Modifier, first: Boolean = true, last: Boolean = true, content: @Composable RowScope.() -> Unit) {
+fun StatRow(modifier: Modifier = Modifier, first: Boolean = true, last: Boolean = true, /** Above the first row where it does not follow a title, which has its own. */ gap: Dp = 0.dp, content: @Composable RowScope.() -> Unit) {
     val top = if (first) 22.dp else 6.dp
     val bottom = if (last) 22.dp else 6.dp
     Row(
-        modifier.fillMaxWidth().padding(top = if (first) 12.dp else 3.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(top, top, bottom, bottom)),
+        modifier.fillMaxWidth().padding(top = if (first) gap else 3.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(top, top, bottom, bottom)),
         horizontalArrangement = Arrangement.spacedBy(3.dp), content = content,
     )
 }
 
 /** Labels with their figures, two in a row, as one group. */
 @Composable
-fun StatGrid(tiles: List<Pair<String, String>>, modifier: Modifier = Modifier) = Column(modifier) {
+fun StatGrid(tiles: List<Pair<String, String>>, modifier: Modifier = Modifier, gap: Dp = 0.dp) = Column(modifier) {
     val rows = tiles.chunked(2)
     rows.forEachIndexed { i, row ->
-        StatRow(first = i == 0, last = i == rows.lastIndex) { row.forEach { (label, value) -> StatTile(label, value, Modifier.weight(1f)) } }
+        StatRow(first = i == 0, last = i == rows.lastIndex, gap = gap) { row.forEach { (label, value) -> StatTile(label, value, Modifier.weight(1f)) } }
     }
 }
 

@@ -67,7 +67,7 @@ class EngineVoiceTest {
         s.heard(live(6, mil = true), null); assertEquals(1, heard.released)
         now = 10_000; s.heard(live(10, mil = true, codes = listOf("P1234")), "b")
         assertEquals("a maker's own code is not guessed", "The check engine light is on. Please have it checked soon.", heard.all.last())
-        assertEquals("The engine is running a little hot, at 108 degrees. Please stop when it's safe and let it cool.", s.text(Say.HOT, live(0, coolant = 108.2f)))
+        assertEquals("The engine is running a little hot, at 108 degrees. Please stop when it’s safe and let it cool.", s.text(Say.HOT, live(0, coolant = 108.2f)))
         val cat = s.text(Say.LAMP, live(0, mil = true, codes = listOf("P0420", "P0171")))
         assertEquals("The check engine light is on. It points to this: The catalytic converter cleans the exhaust less than it should. Please have it checked soon.", cat)
         c.settings.update { it.copy(engineVoice = false) }

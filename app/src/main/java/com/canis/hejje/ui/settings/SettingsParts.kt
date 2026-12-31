@@ -14,14 +14,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,10 +33,12 @@ import com.canis.hejje.R
 import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.Chevron
+import com.canis.hejje.ui.components.HejjeDialog
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.rowTile
 import com.canis.hejje.ui.theme.LocalPalette
 
@@ -74,9 +74,9 @@ fun SwitchRow(title: String, summary: String? = null, checked: Boolean, onChange
 /** Pick one option from a short list. */
 @Composable
 fun <T> ChoiceDialog(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    HejjeDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 options.forEach { (value, label) ->
@@ -92,7 +92,7 @@ fun <T> ChoiceDialog(title: String, options: List<Pair<T, String>>, selected: T,
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        confirmButton = { TextAction(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     )
 }
 

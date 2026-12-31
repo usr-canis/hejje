@@ -279,7 +279,7 @@ class ScreensTest {
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Whitefield", substring = true))
         rule.onAllNodesWithText("Whitefield", substring = true).onFirst().performClick()
         await("Distance")
-        rule.onNodeWithText("wasn't recorded and isn't in these figures", substring = true).assertExists()
+        rule.onNodeWithText("wasn’t recorded and isn’t in these figures", substring = true).assertExists()
         shot("detail-motion-gap")
     }
 

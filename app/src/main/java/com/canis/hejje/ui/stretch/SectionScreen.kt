@@ -196,7 +196,7 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
             sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> haptics.tick(); part = p } }
             Text(
                 f.dayLabel(Insights.dayOf(stats.start, zone), LocalDate.now(zone)) + "  ·  " + f.time(stats.start) + " – " + f.time(stats.end),
-                style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() },
             )
             Text(
                 stringResource(R.string.section_part_of, tripTitle(trip, f, LocalPlaces.current)), style = MaterialTheme.typography.bodyMedium,
@@ -209,13 +209,13 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
             Column {
                 StatRow(last = false) {
                     StatTile(stringResource(R.string.stat_distance), f.distance(stats.distanceM), Modifier.weight(1f))
-                    StatTile(if (stats.stoppedMs >= 60_000) stringResource(R.string.stat_time_parked) else stringResource(R.string.stat_duration), f.exact(stats.driveMs) + if (stats.stoppedMs >= 60_000) " / " + f.duration(stats.stoppedMs) else "", Modifier.weight(1f))
+                    StatTile(if (stats.stoppedMs >= 60_000) stringResource(R.string.stat_time_parked) else stringResource(R.string.stat_time), f.exact(stats.driveMs) + if (stats.stoppedMs >= 60_000) " / " + f.duration(stats.stoppedMs) else "", Modifier.weight(1f))
                 }
                 StatRow(first = false) {
                     StatTile(stringResource(R.string.stat_avg_speed), f.speed(stats.avgMovingSpeed), Modifier.weight(1f))
                     StatTile(stringResource(R.string.stat_max_speed), f.speed(stats.maxSpeed), Modifier.weight(1f))
                 }
-                TonalButton(onClick = { haptics.tick(); onTrip(trip.id) }, modifier = Modifier.padding(top = 4.dp)) {
+                TonalButton(onClick = { haptics.tick(); onTrip(trip.id) }, modifier = Modifier.padding(top = 16.dp)) {
                     Text(stringResource(R.string.section_open_trip))
                 }
             }

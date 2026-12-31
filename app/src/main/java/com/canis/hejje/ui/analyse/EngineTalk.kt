@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.engine.Lane
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.ProgressBar
 import com.canis.hejje.ui.engine.face
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
@@ -91,8 +91,8 @@ fun Thinking(all: AnalyseState, modifier: Modifier = Modifier) {
         Text(stringResource(if (first) R.string.analyse_reading else R.string.query_running), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (first) {
             Text(stringResource(R.string.analyse_reading_of, all.done, all.of), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LinearProgressIndicator({ all.done.toFloat() / all.of }, Modifier.fillMaxWidth())
-        } else if (!engineShown()) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+            ProgressBar { all.done.toFloat() / all.of }
+        } else if (!engineShown()) ProgressBar(Modifier.padding(top = 8.dp))
     }
 }
 

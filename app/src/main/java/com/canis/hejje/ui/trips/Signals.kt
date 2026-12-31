@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -16,10 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.canis.hejje.R
 import com.canis.hejje.obd.ObdLive
 import com.canis.hejje.obd.ObdStatus
@@ -70,7 +68,7 @@ private fun Circles(name: String, level: Int, color: Color, low: Color) {
     val c = if (level < 2) low else color
     val said = stringResource(R.string.drive_signal_said, name, level)
     Row(Modifier.clearAndSetSemantics { contentDescription = said }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold), color = c, maxLines = 1)
+        Text(name, style = MaterialTheme.typography.labelMedium, color = c, maxLines = 1)
         Canvas(Modifier.width(37.dp).height(7.dp)) {
             val r = size.height / 2
             for (i in 0 until Signal.MOST) {

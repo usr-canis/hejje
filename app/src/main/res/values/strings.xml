@@ -65,6 +65,10 @@
         <item quantity="one">%d drive</item>
         <item quantity="other">%d drives</item>
     </plurals>
+    <plurals name="hard_accel_count">
+        <item quantity="one">%d hard acceleration</item>
+        <item quantity="other">%d hard accelerations</item>
+    </plurals>
     <plurals name="hard_brake_count">
         <item quantity="one">%d hard brake</item>
         <item quantity="other">%d hard brakes</item>
@@ -158,13 +162,13 @@
     <string name="problem_save_failed">The last drive could not be saved (%1$s).</string>
     <string name="problem_weak_gps">GPS was too weak during the last drive to draw it. What was recorded is kept.</string>
     <string name="channel_save">Saving drives</string>
-    <string name="notif_unwritten_title">This drive can\'t be saved right now</string>
+    <string name="notif_unwritten_title">This drive can’t be saved right now</string>
     <string name="notif_unwritten_text">The storage may be full. Free some space before the drive ends; Hejje keeps trying.</string>
-    <string name="notif_unsaved_title">A drive couldn\'t be saved</string>
+    <string name="notif_unsaved_title">A drive couldn’t be saved</string>
     <string name="notif_unsaved_text">The storage may be full. Free some space; Hejje tries again every 15 minutes.</string>
 
     <!-- Trips -->
-    <string name="trips_empty">No trips yet. Connect to your car’s Bluetooth and drive, and your first trip will appear here.</string>
+    <string name="trips_empty">No trips yet. Connect to your vehicle’s Bluetooth and drive, and your first trip will appear here.</string>
     <string name="drive_stopped">Drive stopped</string>
     <string name="drive_continue">Continue</string>
     <string name="trips_months">Go to a month</string>
@@ -198,7 +202,7 @@
     <string name="search_map_offline">Couldn’t reach the map. Check the internet connection.</string>
     <string name="search_other_places">Other places with this name</string>
     <string name="trips_need_location">Location permission is needed to record a drive.</string>
-    <string name="parked_title">Parked car</string>
+    <string name="parked_title">Parked</string>
     <string name="parked_near_place">Near %1$s</string>
     <string name="start_drive">Start drive</string>
     <string name="stop_drive">Stop drive</string>
@@ -219,7 +223,7 @@
     <string name="drive_alert_battery">Battery not charging · %1$s</string>
     <string name="drive_alert_lost">OBD adapter lost, reconnecting</string>
     <string name="drive_alert_missing">OBD adapter not found. Is it switched on?</string>
-    <string name="drive_alert_unwritten">This drive can\'t be saved: is the storage full?</string>
+    <string name="drive_alert_unwritten">This drive can’t be saved: is the storage full?</string>
     <string name="drive_signal_said">%1$s signal %2$d of 4</string>
     <string name="live_map_row_summary">3D buildings, tiger and places</string>
     <string name="live_map_title">Live map</string>
@@ -242,7 +246,7 @@
     <string name="live_soon">The timeline and charts fill in after the first minute.</string>
     <string name="summary_idle_auto">Records when your vehicle connects</string>
     <string name="summary_idle_setup">Set up your vehicle</string>
-    <string name="parked_open">show where the car is parked</string>
+    <string name="parked_open">show where it is parked</string>
     <string name="parked_since">%1$s, parked %2$s, %3$s</string>
     <string name="parked_back">Take me back</string>
     <string name="parked_within">Within about %1$s.</string>
@@ -251,7 +255,7 @@
     <string name="parked_forgotten">Parked location forgotten</string>
     <string name="parked_empty">The parked location appears here after your next drive ends.</string>
     <string name="parked_no_maps">No maps app is installed.</string>
-    <string name="parked_map_description">Map showing where the car is parked</string>
+    <string name="parked_map_description">Map showing where you parked</string>
 
     <!-- Updates -->
 
@@ -286,7 +290,7 @@
     <string name="tl_top">top %1$s</string>
     <string name="tl_circuity">%1$s× the straight line</string>
     <string name="stat_smoothness">Fluidity</string>
-    <string name="fluidity_note">Fluidity is Hejje\'s own score: how evenly the speed changed, with something taken off for each hard event. Traffic lowers it too. It says nothing about safety.</string>
+    <string name="fluidity_note">Fluidity is Hejje’s own score: how evenly the speed changed, with something taken off for each hard event. Traffic lowers it too. It says nothing about safety.</string>
     <string name="chart_average">average %1$s</string>
     <string name="fluidity_about_note">On this drive hard braking could not always be seen, so the score is an estimate (≈) and may be a little high.</string>
     <string name="fluidity_not_note">There is no score for this drive: its positions are too far apart to tell how evenly the speed changed.</string>
@@ -315,7 +319,7 @@
     <string name="section_open_trip">Open the whole trip</string>
     <string name="section_missing">This trip was edited or deleted, so this part of it is no longer available.</string>
     <string name="section_map_description">Map of this segment of the trip.</string>
-    <string name="stretch_intro">Tap a road you\'ve driven to set the start, then tap where the segment ends. Hejje finds every drive from the first point to the second and compares them.</string>
+    <string name="stretch_intro">Tap a road you’ve driven to set the start, then tap where the segment ends. Hejje finds every drive from the first point to the second and compares them.</string>
     <string name="stretch_pick_start">Tap where the segment starts</string>
     <string name="stretch_pick_end">Now tap where it ends</string>
     <string name="stretch_drag">Drag either end on the map to adjust it</string>
@@ -330,7 +334,7 @@
     <string name="times_afternoon">Afternoon</string>
     <string name="times_evening">Evening</string>
     <string name="times_night">Night</string>
-    <string name="stretch_not_on_road">Tap on a road you\'ve driven (the coloured lines)</string>
+    <string name="stretch_not_on_road">Tap on a road you’ve driven (the coloured lines)</string>
     <string name="stretch_too_close">Pick an end point further from the start</string>
     <string name="stretch_loading">Loading your drives…</string>
     <string name="stretch_none">None of your trips went all the way from the start to the end in this direction. A stop on the way is fine, but two separate trips are not joined.</string>
@@ -376,7 +380,7 @@
     <string name="detail_elevation_chart_description">Elevation over the trip, from %1$s to %2$s</string>
     <string name="detail_speed_bands">Time by speed</string>
     <string name="insights_rpm_bands">Time by RPM</string>
-    <string name="insights_rpm_bands_share">Time by RPM · share of each vehicle\'s highest RPM</string>
+    <string name="insights_rpm_bands_share">Time by RPM · share of each vehicle’s highest RPM</string>
     <string name="detail_style">Driving style</string>
     <string name="detail_elevation">Elevation</string>
     <string name="detail_no_elevation">No altitude was recorded for this trip.</string>
@@ -387,7 +391,7 @@
     <string name="detail_split">Split in two</string>
     <string name="detail_split_hint">Drag to the moment where the second trip should begin.</string>
     <string name="detail_export_gpx">Export as GPX</string>
-    <string name="part_intro">Tap where the segment starts on the trip\'s route, then where it ends. The order does not matter.</string>
+    <string name="part_intro">Tap where the segment starts on the trip’s route, then where it ends. The order does not matter.</string>
     <string name="part_pick_start">Tap where the segment starts</string>
     <string name="part_none">The trip does not go between these two points. Tap Clear to pick again.</string>
     <string name="part_fine_tune">Drag either end, here or on the map</string>
@@ -398,7 +402,7 @@
     <string name="settings_github_ready">%1$s · not backed up yet</string>
     <string name="settings_github_failed">%1$s · last backup failed</string>
     <string name="github_title">GitHub backup</string>
-    <string name="github_intro">Hejje copies what changed to a private GitHub repository of yours: one small file per trip, plus your vehicles, places, tags and settings. Connect your other phone or tablet to the same repository and your trips are there too. A trip you delete here is removed from the backup too; GitHub keeps every earlier version in the repository\'s history.</string>
+    <string name="github_intro">Hejje copies what changed to a private GitHub repository of yours: one small file per trip, plus your vehicles, places, tags and settings. Connect your other phone or tablet to the same repository and your trips are there too. A trip you delete here is removed from the backup too; GitHub keeps every earlier version in the repository’s history.</string>
     <string name="github_steps">1. On github.com, create a new private repository (for example hejje-backup).\n2. Settings → Developer settings → Fine-grained tokens → Generate new token. Repository access: only that repository. Permissions: Contents, Read and write.\n3. Enter the repository and paste the token below. The token is stored encrypted on this phone and never shown again.\n\nThe backup holds where and when you drove, including places like home and work. Keep the repository private.</string>
     <string name="github_where">Repository</string>
     <string name="github_repo">Repository (you/name)</string>
@@ -408,13 +412,13 @@
     <string name="github_save">Save and test</string>
     <string name="github_connected">Connected to %1$s. The first sync starts in a moment. Trips already there come to this device too.</string>
     <string name="github_restored">Trips restored: %1$d · already on this phone: %2$d</string>
-    <string name="github_bad_token">GitHub refused the token. Check it hasn\'t expired and paste it again.</string>
-    <string name="github_not_found">The repository wasn\'t found, or the token has no access to it.</string>
+    <string name="github_bad_token">GitHub refused the token. Check it hasn’t expired and paste it again.</string>
+    <string name="github_not_found">The repository wasn’t found, or the token has no access to it.</string>
     <string name="github_no_write">The token can read but not write. Give it Contents: Read and write.</string>
     <string name="github_public">This repository is public. Make it private first: the backup holds where you drove.</string>
     <string name="github_bad_repo">Enter the repository as you/name.</string>
-    <string name="github_network">Couldn\'t reach GitHub. It will try again when there\'s a connection.</string>
-    <string name="github_no_vault">This phone couldn\'t store the token safely.</string>
+    <string name="github_network">Couldn’t reach GitHub. It will try again when there’s a connection.</string>
+    <string name="github_no_vault">This phone couldn’t store the token safely.</string>
     <string name="github_backup">Sync</string>
     <string name="backup_how_often">How often</string>
     <string name="backup_after_trip">After each trip</string>
@@ -448,7 +452,7 @@
     <string name="github_fail_repo">repository not found</string>
     <string name="github_fail_public">repository is public</string>
     <string name="github_fail_network">no connection</string>
-    <string name="github_fail_limit">GitHub\'s limit reached</string>
+    <string name="github_fail_limit">GitHub’s limit reached</string>
     <string name="github_fail_copy">no safety copy</string>
     <string name="github_fail_list">file list incomplete</string>
     <string name="github_fail_newer">update Hejje here</string>
@@ -457,8 +461,8 @@
     <string name="github_help_public">Make it private on GitHub: the backup holds where you drove.</string>
     <string name="github_help_network">Tries again by itself.</string>
     <string name="github_help_limit">Goes on by itself in about an hour.</string>
-    <string name="github_help_copy">Hejje makes a backup file on this phone before the first sync, and it didn\'t work. Free some space and sync again. Nothing was changed.</string>
-    <string name="github_help_list">GitHub didn\'t send the whole list, so nothing was changed. Tries again by itself.</string>
+    <string name="github_help_copy">Hejje makes a backup file on this phone before the first sync, and it didn’t work. Free some space and sync again. Nothing was changed.</string>
+    <string name="github_help_list">GitHub didn’t send the whole list, so nothing was changed. Tries again by itself.</string>
     <string name="github_fail_space">phone almost full</string>
     <string name="github_help_space">Free some space and sync again. Nothing was changed.</string>
     <string name="github_fail_paused">a drive is being recorded</string>
@@ -501,8 +505,8 @@
         <item quantity="other">Pulled %d trips.</item>
     </plurals>
     <string name="github_merged">Merged changes from your other device</string>
-    <string name="github_kept_mine">%1$s was edited on both: this device\'s newer version was kept, and the other one is in GitHub\'s history.</string>
-    <string name="github_kept_theirs">%1$s was edited on both: the other device\'s newer version was kept, and this one is in GitHub\'s history.</string>
+    <string name="github_kept_mine">%1$s was edited on both: this device’s newer version was kept, and the other one is in GitHub’s history.</string>
+    <string name="github_kept_theirs">%1$s was edited on both: the other device’s newer version was kept, and this one is in GitHub’s history.</string>
     <string name="github_kept_trip">%1$s (%2$s)</string>
     <string name="github_part_drive">the drive</string>
     <string name="github_part_note">note</string>
@@ -517,7 +521,7 @@
         <item quantity="one">%d damaged file on GitHub was skipped. Your trips here are not touched by it.</item>
         <item quantity="other">%d damaged files on GitHub were skipped. Your trips here are not touched by them.</item>
     </plurals>
-    <string name="github_push_what">Send this device\'s changes to GitHub.</string>
+    <string name="github_push_what">Send this device’s changes to GitHub.</string>
     <string name="github_pull_what">Bring changes from GitHub to this device.</string>
     <string name="github_sync_what">Sync now pulls first, then pushes.</string>
     <string name="github_auto">Automatic</string>
@@ -556,7 +560,7 @@
     <string name="backup_manual_folder">Only when I tap Back up now</string>
     <string name="settings_backup_now">Back up now</string>
     <string name="settings_backup_done">Backed up to the folder.</string>
-    <string name="settings_backup_failed">Couldn\'t write to the folder. Choose it again.</string>
+    <string name="settings_backup_failed">Couldn’t write to the folder. Choose it again.</string>
     <string name="github_restore">Restore</string>
     <string name="github_off">Turn off and forget the token</string>
 
@@ -581,8 +585,8 @@
 
     <!-- Settings -->
     <string name="settings_recording">Recording</string>
-    <string name="settings_recording_summary">Car device, auto-record, GPS, recording health</string>
-    <string name="settings_obd_summary">Adapter, speed source, fuel and engine</string>
+    <string name="settings_recording_summary">Automatic start, joining trips, GPS, recording health</string>
+    <string name="settings_obd_summary">Adapters, automatic connection, spoken warnings</string>
     <string name="settings_display_summary">Theme, units, route colours, the engine</string>
     <string name="settings_privacy_summary">Places, hidden areas, place names</string>
     <string name="settings_notifications_summary">Trip summary, widget and quick tile</string>
@@ -590,7 +594,7 @@
     <string name="settings_auto_record">Record automatically</string>
     <string name="settings_location_prompts">Location reminders</string>
     <string name="settings_location_prompts_summary">If Location is off when a drive starts, offer to turn it on, and off again afterwards</string>
-    <string name="settings_auto_record_summary">Start when a vehicle\'s Bluetooth connects; end when it disconnects or after standing still</string>
+    <string name="settings_auto_record_summary">Start when a vehicle’s Bluetooth connects; end when it disconnects or after standing still</string>
     <string name="settings_health">Recording health</string>
     <string name="settings_health_summary">Check permissions, battery and Bluetooth</string>
     <string name="settings_merge_gap">Continue the same trip within</string>
@@ -656,7 +660,7 @@
     <string name="settings_zones">Places</string>
     <string name="settings_zones_none">None yet. Add Home, Work and more</string>
     <string name="settings_zones_in_app">Hide private places on the in-app map too</string>
-    <string name="settings_zones_in_app_summary">Share cards and GPX files always hide them</string>
+    <string name="settings_zones_in_app_summary">Shared pictures, PDFs and GPX files always hide them</string>
     <string name="settings_place_lookup">Look up place names</string>
     <string name="settings_place_lookup_summary">Sends where trips start, end and pass every few km to OpenStreetMap, never from inside a private place</string>
     <string name="settings_maps_summary">Trip maps, live map, storage</string>
@@ -699,7 +703,7 @@
     <string name="settings_cache_value">%1$d MB</string>
     <string name="settings_cache_clear">Clear stored map tiles</string>
     <string name="settings_cache_cleared">Stored map tiles cleared</string>
-    <string name="settings_notifications">Notifications and widget</string>
+    <string name="settings_notifications">Notifications and widgets</string>
     <string name="settings_summary">Trip summary notification</string>
     <string name="settings_summary_now">As soon as the drive ends</string>
     <string name="settings_summary_5">5 minutes after the drive ends</string>
@@ -738,7 +742,7 @@
     <string name="settings_version">Version %1$s</string>
 
     <!-- Car -->
-    <string name="car_none_paired">No paired devices found. Pair your phone with the car in Android’s Bluetooth settings first.</string>
+    <string name="car_none_paired">No paired devices found. Pair your phone with the vehicle in Android’s Bluetooth settings first.</string>
 
     <!-- Recording health -->
     <string name="health_all_good">Everything needed for automatic recording is in place.</string>
@@ -758,14 +762,14 @@
     <string name="health_notifications_bad">Off: you will not see the recording or summary notifications</string>
     <string name="health_bt_permission">Nearby devices (Bluetooth)</string>
     <string name="health_bt_permission_ok">Allowed</string>
-    <string name="health_bt_permission_bad">Needed to notice when your car connects</string>
+    <string name="health_bt_permission_bad">Needed to notice when your vehicle connects</string>
     <string name="health_bt_on">Bluetooth switched on</string>
     <string name="health_bt_on_ok">On</string>
     <string name="health_bt_on_bad">Bluetooth is switched off</string>
-    <string name="health_car">Car chosen</string>
+    <string name="health_car">Vehicle chosen</string>
     <string name="health_car_ok">Chosen</string>
-    <string name="health_car_bad">Choose your car’s Bluetooth device</string>
-    <string name="health_link">Car linked as companion</string>
+    <string name="health_car_bad">Choose your vehicle’s Bluetooth device</string>
+    <string name="health_link">Vehicle linked as companion</string>
     <string name="health_link_ok">Linked</string>
     <string name="health_link_bad">Optional, makes auto-start more reliable</string>
     <string name="health_battery">Battery: unrestricted</string>
@@ -808,7 +812,7 @@
     <string name="health_open_settings">Open Android settings for this app</string>
 
     <!-- Privacy zones -->
-    <string name="zones_intro">Name the places you drive to. Trips show these names, Home \u2194 Work trips are tagged Commute, and private places are cut out of share cards and GPX files.</string>
+    <string name="zones_intro">Name the places you drive to. Trips show these names, Home \u2194 Work trips are tagged Commute, and private places are cut out of shared pictures, PDFs and GPX files.</string>
     <string name="zones_empty">Add places like Home and Work.</string>
     <string name="zones_add">Add place</string>
     <string name="zones_edit">Edit place</string>
@@ -820,7 +824,7 @@
     <string name="zones_default_work">Work</string>
     <string name="place_icon">Icon</string>
     <string name="place_private">Private</string>
-    <string name="place_private_summary">Cut out of share cards and GPX files</string>
+    <string name="place_private_summary">Cut out of shared pictures, PDFs and GPX files</string>
     <string name="place_tag">Tag trips that end here</string>
     <string name="place_tag_none">No tag</string>
     <string name="places_suggested">Suggested</string>
@@ -851,7 +855,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">Every drive, recorded for you</string>
-    <string name="onboarding_welcome_body">Recording starts when your phone connects to your vehicle\'s Bluetooth, and ends when it disconnects or after 15 minutes standing still. You can also start by hand. Your trips are kept on this phone. To draw maps and name places, Hejje asks map, weather and nature services on the internet; most of it can be turned off in Settings.</string>
+    <string name="onboarding_welcome_body">Recording starts when your phone connects to your vehicle’s Bluetooth, and ends when it disconnects or after 15 minutes standing still. You can also start by hand. Your trips are kept on this phone. To draw maps and name places, Hejje asks map, weather and nature services on the internet; most of it can be turned off in Settings.</string>
     <string name="onboarding_start">Get started</string>
     <string name="onboarding_location_title">Allow location</string>
     <string name="onboarding_location_body">The app needs your precise location to draw the route and measure distance and speed. Choose “Precise” and “While using the app”.</string>
@@ -881,7 +885,7 @@
     <string name="widget_parked_ago">Parked %1$s</string>
     <string name="settings_home">Home screen</string>
     <string name="widget_add">Add a widget</string>
-    <string name="widget_add_summary">This week, start and stop a drive, or the parked car</string>
+    <string name="widget_add_summary">This week, start and stop a drive, or where you parked</string>
     <string name="tile_add">Add the Record drive tile</string>
     <string name="tile_add_summary">Start and stop a drive from quick settings</string>
 
@@ -890,7 +894,7 @@
     <string name="notif_folder_unread">Folder backup is not complete</string>
     <string name="notif_backup_week_title">Nothing backed up to GitHub for a week</string>
     <string name="notif_backup_week">The last reason: %1$s. %2$s</string>
-    <string name="notif_folder_text">Hejje couldn\'t write to your backup folder. Choose it again in Settings › Backup.</string>
+    <string name="notif_folder_text">Hejje couldn’t write to your backup folder. Choose it again in Settings › Backup.</string>
     <string name="notif_backup_token">The access token was refused, perhaps it expired. Paste a new one in Settings › Backup › GitHub backup.</string>
     <string name="notif_backup_repo">The backup repository can no longer be reached. Check it in Settings › Backup › GitHub backup.</string>
     <string name="notif_backup_public">The backup repository is public now, so nothing more is sent to it. Make it private again in GitHub.</string>
@@ -898,9 +902,9 @@
     <!-- OBD adapter -->
     <string name="obd_section">Car data (OBD)</string>
     <string name="obd_use">Use an OBD adapter</string>
-    <string name="obd_use_summary">Read speed, engine and fuel data from a Bluetooth adapter in the car\'s OBD port</string>
+    <string name="obd_use_summary">Read speed, engine and fuel data from a Bluetooth adapter in the vehicle’s OBD port</string>
     <string name="obd_add">Add OBD adapter</string>
-    <string name="obd_add_summary">Find the adapter and check it works with your car</string>
+    <string name="obd_add_summary">Find the adapter and check it works with your vehicle</string>
     <string name="obd_add_title">Add OBD adapter</string>
     <string name="obd_check_title">Check OBD adapter</string>
     <string name="obd_classic">Classic BT</string>
@@ -909,14 +913,14 @@
     <string name="obd_last_checked">Last checked %1$s</string>
     <string name="obd_check_again">Check again</string>
     <string name="obd_auto">Connect automatically</string>
-    <string name="obd_auto_summary">When the car\'s Bluetooth connects, find this adapter and connect</string>
+    <string name="obd_auto_summary">When the vehicle’s Bluetooth connects, find this adapter and connect</string>
     <string name="engine_voice">Engine voice warnings</string>
     <string name="engine_voice_summary">Says it calmly when the check engine light is on, the engine runs hot or the battery is not charging. Three times at most in a drive. It cannot see everything: your dashboard comes first.</string>
     <string name="engine_voice_test">Test voice</string>
-    <string name="engine_voice_test_summary">Hear it now, on the car\'s speakers when connected</string>
-    <string name="engine_voice_none">This phone has no voice set up. Look for text-to-speech in Android\'s settings.</string>
+    <string name="engine_voice_test_summary">Hear it now, on the vehicle’s speakers when connected</string>
+    <string name="engine_voice_none">This phone has no voice set up. Look for text-to-speech in Android’s settings.</string>
     <string name="voice_test">This is how engine warnings will sound.</string>
-    <string name="voice_hot">The engine is running a little hot, at %1$d degrees. Please stop when it\'s safe and let it cool.</string>
+    <string name="voice_hot">The engine is running a little hot, at %1$d degrees. Please stop when it’s safe and let it cool.</string>
     <string name="voice_battery">The battery may not be charging. Please have it checked soon.</string>
     <string name="voice_lamp">The check engine light is on.</string>
     <string name="voice_misfire">It points to a misfire in cylinder %1$d.</string>
@@ -934,7 +938,7 @@
     <string name="obd_engine_cc">%1$d cc</string>
     <string name="obd_speed">Speed from OBD</string>
     <string name="obd_speed_learning">Learning the correction from GPS on the next drives</string>
-    <string name="obd_speed_summary">Correction learned from GPS: %1$s %%</string>
+    <string name="obd_speed_summary">Correction learned from GPS: %1$s%%</string>
     <string name="obd_read_only">Hejje only reads data. It never clears fault codes or changes car settings.</string>
     <string name="obd_need_permission">Hejje needs permission to find and connect to Bluetooth devices nearby.</string>
     <string name="obd_find_intro">Plug the adapter into the OBD port (usually under the steering wheel) and switch the ignition on. Then pick it below.</string>
@@ -963,17 +967,17 @@
     <string name="obd_fail_link">Could not connect. Is the adapter plugged in and the ignition on? A Classic adapter may ask for a PIN: 1234 or 0000.</string>
     <string name="obd_fail_elm">The device answered, but not like an OBD adapter. Unplug the adapter, plug it back in and try again.</string>
     <string name="obd_fail_car">The adapter works but the car does not answer. Switch the ignition on (engine running is best) and try again.</string>
-    <string name="obd_fail_speed">The car does not share its speed or engine speed, which Hejje needs.</string>
+    <string name="obd_fail_speed">The vehicle does not share its speed or engine speed, which Hejje needs.</string>
     <string name="obd_fail_unstable">Readings were too slow or unreliable (%1$s). Keep the phone close, plug the adapter back in and try again.</string>
     <string name="obd_use_this">Use this adapter</string>
     <string name="obd_add_another">Add another adapter</string>
-    <string name="obd_cars_note">Each car picks its adapter and sets its fuel, engine and RPM</string>
+    <string name="obd_cars_note">Each vehicle picks its adapter and sets its fuel, engine and RPM</string>
     <string name="obd_rename">Rename</string>
     <string name="obd_remove">Remove</string>
     <string name="obd_remove_title">Remove %1$s?</string>
-    <string name="obd_remove_text">Cars that use it are set to no adapter. Trips already recorded keep their engine data.</string>
+    <string name="obd_remove_text">Vehicles that use it are set to no adapter. Trips already recorded keep their engine data.</string>
     <string name="obd_used_by">Used by %1$s</string>
-    <string name="obd_used_by_none">Not used by any car. Pick it on a car in the Garage.</string>
+    <string name="obd_used_by_none">Not used by any vehicle. Pick it on a vehicle in the Garage.</string>
     <string name="vehicle_engine">Engine (OBD)</string>
     <string name="vehicle_adapter">OBD adapter</string>
     <string name="vehicle_adapter_none">None</string>
@@ -984,9 +988,9 @@
     <string name="obd_missing_rpm">RPM</string>
     <string name="obd_missing_coolant">coolant temperature</string>
     <string name="obd_missing_fuel">fuel use</string>
-    <string name="vehicle_engine_note">These apply to this car\'s drives only. Two cars can share one adapter and still keep their own settings.</string>
+    <string name="vehicle_engine_note">These apply to this vehicle’s drives only. Two vehicles can share one adapter and still keep their own settings.</string>
     <string name="obd_other_device">Other device</string>
-    <string name="obd_check_note">If a step fails, Hejje says which one and what to try. Only reading commands are ever sent to the car.</string>
+    <string name="obd_check_note">If a step fails, Hejje says which one and what to try. Only reading commands are ever sent to the vehicle.</string>
     <string name="obd_est">est.</string>
     <string name="obd_engine_section">Engine</string>
     <string name="obd_fuel_used">Fuel used</string>
@@ -1008,9 +1012,9 @@
     <string name="obd_lamp_off">Off</string>
     <string name="obd_codes">Stored codes</string>
     <string name="obd_codes_none">None</string>
-    <string name="obd_source_share">The adapter was read for %1$d %% of this drive.</string>
-    <string name="obd_part_read">The adapter was read for %1$d %% of this drive. The figures above, fuel and idling too, are for that part only.</string>
-    <string name="obd_fuel_note">Fuel is worked out from what the car reports, mostly the air the engine takes in. Compare it with the pump.</string>
+    <string name="obd_source_share">The adapter was read for %1$d%% of this drive.</string>
+    <string name="obd_part_read">The adapter was read for %1$d%% of this drive. The figures above, fuel and idling too, are for that part only.</string>
+    <string name="obd_fuel_note">Fuel is worked out from what the vehicle reports, mostly the air the engine takes in. Compare it with the pump.</string>
     <string name="obd_not_read">Not read</string>
     <string name="obd_max_rpm">Highest RPM</string>
     <string name="obd_max_rpm_summary">%1$s rpm · readings over %2$s are adapter errors and are left out</string>
@@ -1195,22 +1199,22 @@
     <string name="notif_vehicle_title">Which vehicle was this?</string>
     <string name="notif_vehicle_text">%1$s · %2$s, from %3$s</string>
     <string name="notif_vehicle_other">Other…</string>
-    <string name="notif_start_refused_title">Your drive isn\'t being recorded</string>
-    <string name="notif_start_refused_text">Android didn\'t let the drive start by itself. Tap to start recording.</string>
+    <string name="notif_start_refused_title">Your drive isn’t being recorded</string>
+    <string name="notif_start_refused_text">Android didn’t let the drive start by itself. Tap to start recording.</string>
     <string name="notif_start_refused_action">Start recording</string>
     <string name="log_vehicle_found">Vehicle found by its Bluetooth: %1$s</string>
     <string name="log_vehicle_found_unnamed">Vehicle found by its Bluetooth</string>
-    <string name="log_vehicle_unset">No vehicle\'s Bluetooth connected: vehicle not set</string>
-    <string name="log_catch_up">Vehicle\'s Bluetooth found connected without a signal from Android</string>
+    <string name="log_vehicle_unset">No vehicle’s Bluetooth connected: vehicle not set</string>
+    <string name="log_catch_up">Vehicle’s Bluetooth found connected without a signal from Android</string>
     <string name="log_start_retry_asked">Asked you to tap to start</string>
     <string name="log_car_connected_check">Vehicle connected (found by a check)</string>
     <string name="log_car_connected_retry">Vehicle connected (you tapped Start recording)</string>
-    <string name="health_maker">Phone maker\'s background limits</string>
+    <string name="health_maker">Phone maker’s background limits</string>
     <string name="health_maker_bad">Phones of this make can stop apps in the background. Allow Hejje there (often called Auto-start or Never sleeping apps).</string>
     <string name="action_open">Open</string>
-    <string name="detail_gap_parked">Started by motion: the first ≈ %1$s from where you parked wasn\'t recorded and isn\'t in these figures.</string>
-    <string name="detail_gap_home">Started by motion: the first ≈ %1$s from Home wasn\'t recorded and isn\'t in these figures.</string>
-    <string name="detail_gap_unknown">Started by motion: the first part of this drive wasn\'t recorded and isn\'t in these figures.</string>
+    <string name="detail_gap_parked">Started by motion: the first ≈ %1$s from where you parked wasn’t recorded and isn’t in these figures.</string>
+    <string name="detail_gap_home">Started by motion: the first ≈ %1$s from Home wasn’t recorded and isn’t in these figures.</string>
+    <string name="detail_gap_unknown">Started by motion: the first part of this drive wasn’t recorded and isn’t in these figures.</string>
     <string name="onboarding_no_bluetooth">No Bluetooth</string>
     <string name="onboarding_maker_title">Allow auto-start</string>
     <string name="onboarding_maker_body">This phone can stop apps from starting on their own, which would miss drives. Tap Open and allow Hejje to auto-start or run in the background.</string>
@@ -1240,9 +1244,9 @@
     <string name="engine_warning_codes">The warning light was on (%1$s). Only a scan can tell what it means.</string>
     <string name="engine_warning">The warning light was on. Only a scan can tell why.</string>
     <string name="engine_idled">Idled %1$s with the engine on. Standing still burns fuel too.</string>
-    <string name="engine_rough_diary">Only a rough diary was kept of this drive, so calm and labouring can\'t be told.</string>
-    <string name="engine_no_load">The adapter doesn\'t report load, so labouring can\'t be told.</string>
-    <string name="engine_rough_diary_period">Some of these drives have only a rough diary, so labouring isn\'t counted.</string>
+    <string name="engine_rough_diary">Only a rough diary was kept of this drive, so calm and labouring can’t be told.</string>
+    <string name="engine_no_load">The adapter doesn’t report load, so labouring can’t be told.</string>
+    <string name="engine_rough_diary_period">Some of these drives have only a rough diary, so labouring isn’t counted.</string>
     <plurals name="engine_period_drives">
         <item quantity="one">Rode along on one drive.</item>
         <item quantity="other">Rode along on %1$d drives.</item>
@@ -1321,7 +1325,7 @@
     <string name="usual_usual">Usual</string>
     <string name="usual_total">Time</string>
     <string name="usual_standing">Standing still</string>
-    <string name="usual_speed">Average speed</string>
+    <string name="usual_speed">Avg moving</string>
     <string name="usual_moving">Moving</string>
     <string name="usual_normal">Normal %1$s to %2$s</string>
     <string name="usual_faster_than">Faster than %1$d of %2$d</string>
@@ -1392,6 +1396,9 @@
     <string name="animal_reptile">Reptile</string>
     <string name="animal_other">Other</string>
     <string name="usual_joined">%1$s · %2$s</string>
+    <string name="vehicle_deleted">Vehicle deleted</string>
+    <string name="similar_none">No other drive goes the same way yet.</string>
+    <string name="sighting_none">This trip has no route to place an animal on.</string>
     <string name="similar_title">Similar drives</string>
     <string name="similar_best">Best time to leave</string>
     <string name="similar_around">Around %1$s</string>
@@ -1473,7 +1480,7 @@
     <string name="analyse_chart_of">%1$s, chart with %2$d columns</string>
     <string name="analyse_reading">Reading your drives…</string>
     <string name="analyse_reading_of">%1$d of %2$d. Next time only new ones are read.</string>
-    <string name="analyse_failed">The figures could not be worked out. Your trips are safe. Is the phone\'s storage full?</string>
+    <string name="analyse_failed">The figures could not be worked out. Your trips are safe. Is the phone’s storage full?</string>
     <string name="analyse_highest_is">Highest: %1$s</string>
     <plurals name="analyse_note_unread">
         <item quantity="one">The recording of %d trip could not be read. Its engine and spot figures are missing.</item>
@@ -1701,7 +1708,6 @@
     <string name="share_save_gpx">Save GPX file</string>
     <string name="logbook">Logbook</string>
     <string name="logbook_summary">Your trips as a table: PDF or CSV</string>
-    <string name="logbook_dates">Dates</string>
     <string name="logbook_days">Days driven</string>
     <string name="logbook_date">Date</string>
     <string name="logbook_start">Start</string>

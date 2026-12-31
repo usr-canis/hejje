@@ -22,6 +22,7 @@ import com.canis.hejje.data.db.SafeDb
 import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.MainButton
+import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.theme.HejjeTheme
 
@@ -31,7 +32,7 @@ fun UpgradeStopped(why: SafeDb.Problem) {
     val context = LocalContext.current
     HejjeTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(ScreenPadding), Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
                 ShapeMark(HejjeIcons.Warning, blob = Blob.TRIANGLE, size = 88.dp, back = MaterialTheme.colorScheme.tertiaryContainer, ink = MaterialTheme.colorScheme.onTertiaryContainer)
                 Text(stringResource(if (why == SafeDb.Problem.DAMAGED) R.string.upgrade_damaged_title else R.string.upgrade_title), style = MaterialTheme.typography.headlineMedium)
                 Text(stringResource(when (why) { SafeDb.Problem.NO_SPACE -> R.string.upgrade_no_space; SafeDb.Problem.NO_COPY -> R.string.upgrade_no_copy; SafeDb.Problem.DIFFERENT -> R.string.upgrade_different; SafeDb.Problem.DAMAGED -> R.string.upgrade_damaged; SafeDb.Problem.NEWER -> R.string.upgrade_newer }), style = MaterialTheme.typography.bodyLarge)

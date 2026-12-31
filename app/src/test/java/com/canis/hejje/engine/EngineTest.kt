@@ -2,7 +2,6 @@ package com.canis.hejje.engine
 
 import androidx.test.core.app.ApplicationProvider
 import com.canis.hejje.domain.DriveSim
-import com.canis.hejje.ui.formatter
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SegmentData
 import com.canis.hejje.obd.FuelType
@@ -10,6 +9,7 @@ import com.canis.hejje.obd.ObdHealth
 import com.canis.hejje.obd.ObdSample
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.obd.ObdTrack
+import com.canis.hejje.ui.formatter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -86,7 +86,7 @@ class EngineTest {
         assertEquals(0L, e.ms(Lane.LABOURING))
         assertEquals(0, e.lugCount)
         val lines = EngineVoice.trip(context, e, f)
-        assertTrue(lines.none { it.contains("laboured", ignoreCase = true) && !it.contains("can't") })
+        assertTrue(lines.none { it.contains("laboured", ignoreCase = true) && !it.contains("can’t") })
         assertTrue(lines.last().contains("rough diary"))
     }
 
@@ -102,7 +102,7 @@ class EngineTest {
         assertFalse(e.sawLabour)
         val lines = EngineVoice.trip(context, e, f)
         assertTrue(lines.none { it.contains("Never laboured") || it.contains("Laboured 2") })
-        assertTrue(lines.last().contains("labouring can't be told"))
+        assertTrue(lines.last().contains("labouring can’t be told"))
     }
 
     @Test fun withoutTheAdapter_theEngineSaysNothing() {

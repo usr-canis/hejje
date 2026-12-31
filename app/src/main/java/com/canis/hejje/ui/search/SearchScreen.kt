@@ -35,10 +35,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +77,7 @@ import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.TripNear
 import com.canis.hejje.domain.TripSearch
 import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
@@ -87,20 +86,22 @@ import com.canis.hejje.ui.components.LocalGarage
 import com.canis.hejje.ui.components.MomentIcons
 import com.canis.hejje.ui.components.MomentMark
 import com.canis.hejje.ui.components.Pick
+import com.canis.hejje.ui.components.ProgressBar
 import com.canis.hejje.ui.components.RouteThumb
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.RowOf
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.TripVehicleIcon
 import com.canis.hejje.ui.components.label
+import com.canis.hejje.ui.components.metres
 import com.canis.hejje.ui.components.rowTile
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapCircle
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.rememberFormatter
-import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.TripCard
 import com.canis.hejje.ui.trips.tripTitle
 import java.time.Instant
@@ -108,7 +109,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.cos
-import kotlin.math.roundToInt
 
 /**
  * Full-screen trip search (Material 3 search view): the field is the top bar, filters sit under
@@ -150,13 +150,12 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
                     RowGroup {
                         (if (all) moments else moments.take(MOST_MOMENTS)).forEach { MomentFound(it, f, today) { id -> vm.remember(); onTrip(id) } }
                     }
-                    if (!all && moments.size > MOST_MOMENTS) TextButton(onClick = { all = true }, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.analyse_show_all, moments.size), color = LocalPalette.current.accentText) }
+                    if (!all && moments.size > MOST_MOMENTS) TextAction(onClick = { all = true }, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.analyse_show_all, moments.size)) }
                 }
                 item(key = "count") {
-                    Text(
+                    Header(
                         if (rows.isEmpty()) stringResource(R.string.search_none) else pluralStringResource(R.plurals.trip_count, rows.size, rows.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 28.dp, bottom = 8.dp)
+                        Modifier.padding(horizontal = ScreenPadding).padding(top = 28.dp, bottom = 8.dp)
                             .semantics { heading(); liveRegion = LiveRegionMode.Polite },
                     )
                     if (rows.isEmpty() && filters.any) TonalButton(onClick = vm::clearFilters, Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp)) {
@@ -298,11 +297,11 @@ internal fun DatePick(onDismiss: () -> Unit, onPick: (LocalDate, LocalDate?) -> 
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(enabled = state.selectedStartDateMillis != null, onClick = {
+            TextAction(enabled = state.selectedStartDateMillis != null, onClick = {
                 day(state.selectedStartDateMillis)?.let { onPick(it, day(state.selectedEndDateMillis)) }
             }) { Text(stringResource(R.string.action_apply)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextAction(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     ) { DateRangePicker(state, Modifier.weight(1f), title = null, headline = null, showModeToggle = false) }
 }
 
@@ -317,7 +316,7 @@ private fun LazyListScope.startItems(start: StartState, vm: SearchViewModel, f: 
     if (start.recent.isNotEmpty()) item(key = "recent") {
         Row(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Header(stringResource(R.string.search_recent), Modifier.weight(1f))
-            TextButton(onClick = vm::forgetRecent) { Text(stringResource(R.string.action_clear)) }
+            TextAction(onClick = vm::forgetRecent) { Text(stringResource(R.string.action_clear)) }
         }
         words(start.recent)
     }
@@ -356,12 +355,12 @@ private fun ResultRow(row: SearchRow, words: List<String>, place: String, f: For
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RouteThumb(trip.thumb, Modifier.size(48.dp))
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TripVehicleIcon(trip.vehicleId, trip.passenger)
                 Spacer(Modifier.width(6.dp))
-                Text(bold(title, words), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(bold(title, words), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     f.dayLabel(Insights.dayOf(trip.startTime, ZoneId.systemDefault()), today),
@@ -399,10 +398,6 @@ private fun nearText(n: TripNear.Near, place: String, f: Formatter): String = wh
     else -> stringResource(R.string.search_passed, metres(n.metres, f), place)
 }
 
-/** "120 m" up close, else the usual distance. */
-internal fun metres(m: Double, f: Formatter): String =
-    if (!f.miles && m < 1_000) "${((m / 10).roundToInt() * 10).coerceAtLeast(10)} m" else f.distance(m)
-
 @Composable
 private fun MapFound(m: MapSearch, f: Formatter, onAllow: () -> Unit, onPlace: (Int) -> Unit, onRadius: (Double) -> Unit) {
     HejjeCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
@@ -411,12 +406,12 @@ private fun MapFound(m: MapSearch, f: Formatter, onAllow: () -> Unit, onPlace: (
         when (m.status) {
             MapSearch.Status.SEARCHING -> {
                 Text(stringResource(R.string.search_map_looking, m.query), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
+                ProgressBar(Modifier.padding(top = 8.dp))
             }
             MapSearch.Status.NOTHING -> Text(stringResource(R.string.search_map_nothing, m.query), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
             MapSearch.Status.LOOKUP_OFF -> {
                 Text(stringResource(R.string.search_map_off), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-                TextButton(onClick = onAllow, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.search_map_turn_on)) }
+                TextAction(onClick = onAllow, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.search_map_turn_on)) }
             }
             MapSearch.Status.OFFLINE -> Text(stringResource(R.string.search_map_offline), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
             MapSearch.Status.FOUND -> {
@@ -426,12 +421,12 @@ private fun MapFound(m: MapSearch, f: Formatter, onAllow: () -> Unit, onPlace: (
                 val dLat = d / 111_320.0
                 val dLon = d / (111_320.0 * cos(Math.toRadians(hit.lat)).coerceAtLeast(0.2))
                 TripMap(
-                    m.routes, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp).clip(RoundedCornerShape(22.dp)),
+                    m.routes, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp).clip(CardShape),
                     bySpeed = false, circles = listOf(MapCircle(hit.lat, hit.lon, m.radius)), interactive = false,
                     description = hit.name,
                     focus = listOf(hit.lat - dLat to hit.lon - dLon, hit.lat + dLat to hit.lon + dLon),
                 )
-                Text(hit.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 10.dp))
+                Text(hit.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 hit.area?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                     Chips(hit.radii.map { metres(it, f) }, hit.radii.indexOf(m.radius), Modifier.weight(1f)) { onRadius(hit.radii[it]) }
@@ -452,7 +447,7 @@ private fun MapFound(m: MapSearch, f: Formatter, onAllow: () -> Unit, onPlace: (
 
 @Composable
 private fun Chips(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onClick: (Int) -> Unit) {
-    Row(modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.forEachIndexed { i, label ->
             Pick(
                 selected = i == selected, onClick = { onClick(i) }, label = { Text(label, maxLines = 1) }

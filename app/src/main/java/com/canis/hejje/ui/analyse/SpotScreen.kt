@@ -1,19 +1,16 @@
 package com.canis.hejje.ui.analyse
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
@@ -36,12 +33,17 @@ import com.canis.hejje.domain.SavedView
 import com.canis.hejje.domain.Spot
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.Field
+import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PullSheet
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.SheetPage
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.Headline
@@ -50,7 +52,6 @@ import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.stretch.StretchMap
-import com.canis.hejje.ui.theme.LocalPalette
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -126,7 +127,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
                 androidx.compose.foundation.layout.Box(Modifier.focusTarget())
                 Headline(
                     if (spot == null) stringResource(R.string.analyse_near) else spot.name.ifBlank { stringResource(R.string.analyse_spot_here) },
-                    if (spot == null) stringResource(R.string.analyse_spot_tap) else passed?.let { pluralStringResource(R.plurals.analyse_passed, it, it) } ?: stringResource(R.string.analyse_counting),
+                    if (spot == null) stringResource(R.string.analyse_spot_tap) else passed?.let { pluralStringResource(R.plurals.analyse_passed, it, it) } ?: stringResource(R.string.analyse_counting), page = true,
                 )
             }
         },
@@ -143,7 +144,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
                 Field(name, { name = it.take(SavedView.NAME_MAX); own = name.isNotBlank() }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text(stringResource(R.string.analyse_spot_name)) })
                 FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     MainButton(onClick = { haptics.confirm(); vm.askSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_here)) }
-                    if (takes) TextButton(onClick = { haptics.confirm(); vm.addSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_add), color = LocalPalette.current.accentText) }
+                    if (takes) TextAction(onClick = { haptics.confirm(); vm.addSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_add)) }
                 }
             }
         }
@@ -151,15 +152,18 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
         if (yours.isNotEmpty()) item(key = "yours") {
             Column {
                 SectionTitle(stringResource(R.string.analyse_spots_yours))
-                yours.forEach { s -> SpotRow(s.name, null) { radius = s.radiusM; choose(s, true) } }
+                RowGroup(inset = 0.dp) { yours.forEach { s -> ListRow(s.name, inset = 0.dp) { radius = s.radiusM; choose(s, true) } } }
             }
         }
         if (waits.isNotEmpty()) item(key = "waits") {
             Column {
                 SectionTitle(stringResource(R.string.analyse_waits))
-                waits.forEachIndexed { i, (s, ms, trips) ->
-                    SpotRow(stringResource(R.string.analyse_wait, f.duration(ms)), pluralStringResource(R.plurals.analyse_wait_trips, trips, trips), i + 1) { choose(s, true) }
-                }
+                RowGroup(inset = 0.dp) { waits.forEachIndexed { i, (s, ms, trips) ->
+                    ListRow(
+                        stringResource(R.string.analyse_wait, f.duration(ms)), pluralStringResource(R.plurals.analyse_wait_trips, trips, trips), inset = 0.dp,
+                        mark = { Text((i + 1).toString(), Modifier.widthIn(min = 24.dp), style = MaterialTheme.typography.titleMedium, color = muted, textAlign = TextAlign.Center) },
+                    ) { choose(s, true) }
+                } }
             }
         }
         item(key = "position") {
@@ -176,22 +180,11 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
             val mine = LocalPlaces.current
             if (mine.isNotEmpty()) Column {
                 SectionTitle(stringResource(R.string.analyse_places))
-                mine.forEach { p -> SpotRow(p.name, null) { choose(Spot(p.lat, p.lon, radius, p.name), true) } }
+                RowGroup(inset = 0.dp) { mine.forEach { p -> ListRow(p.name, mark = { ShapeMark(HejjeIcons.place(p.icon)) }, inset = 0.dp) { choose(Spot(p.lat, p.lon, radius, p.name), true) } } }
             }
-            Text(stringResource(R.string.analyse_spot_about), Modifier.padding(top = 24.dp), style = MaterialTheme.typography.bodySmall, color = muted)
+            Text(stringResource(R.string.analyse_spot_about), Modifier.padding(top = 28.dp), style = MaterialTheme.typography.bodySmall, color = muted)
         }
         item(key = "places") { Column { places() } }
-    }
-}
-
-@Composable
-private fun SpotRow(title: String, text: String?, number: Int? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (number != null) Text(number.toString(), Modifier.padding(end = 16.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }
 

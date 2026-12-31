@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,17 +42,22 @@ import com.canis.hejje.data.SettingsData
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.ui.Routes
 import com.canis.hejje.ui.components.Blob
+import com.canis.hejje.ui.components.CardShape
+import com.canis.hejje.ui.components.HejjeDialog
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.PageHead
+import com.canis.hejje.ui.components.ProgressBar
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TextAction
+import com.canis.hejje.ui.components.metres
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.map.MapEngine
 import com.canis.hejje.ui.rememberFormatter
@@ -190,7 +192,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 SettingRow(stringResource(R.string.settings_merge_gap), mergeGapLabel(s.mergeGapMin)) { picker = Picker.MERGE_GAP }
                 SettingRow(
                     stringResource(R.string.settings_min_trip),
-                    if (s.minTripM == 0) stringResource(R.string.settings_min_trip_none) else f.distance(s.minTripM.toDouble()),
+                    if (s.minTripM == 0) stringResource(R.string.settings_min_trip_none) else metres(s.minTripM.toDouble(), f),
                 ) { picker = Picker.MIN_TRIP }
                 SettingRow(stringResource(R.string.settings_gps), stringResource(if (s.gpsMode == 0) R.string.settings_gps_best else R.string.settings_gps_saver)) { picker = Picker.GPS }
                 SettingRow(stringResource(R.string.settings_health), stringResource(R.string.settings_health_summary), chevron = true, icon = HejjeIcons.Heart) { onOpen(Routes.HEALTH) }
@@ -264,7 +266,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     SettingRow(stringResource(R.string.settings_backup_now), icon = HejjeIcons.Check) {
                         work {
                             val ok = container.backup.autoBackup() == com.canis.hejje.data.FolderBackup.DONE
-                            android.widget.Toast.makeText(context, if (ok) listOfNotNull(done, container.settings.current.let { lacks(it.backupUnread, it.backupStayed) }).joinToString(" ") else failed, android.widget.Toast.LENGTH_LONG).show()
+                            undo.show(if (ok) listOfNotNull(done, container.settings.current.let { lacks(it.backupUnread, it.backupStayed) }).joinToString(" ") else failed)
                         }
                     }
                     SettingRow(stringResource(R.string.settings_backup_keep), pluralStringResource(R.plurals.backup_count, s.backupKeep, s.backupKeep)) { picker = Picker.KEEP }
@@ -289,7 +291,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         )
         Picker.MIN_TRIP -> ChoiceDialog(
             stringResource(R.string.settings_min_trip),
-            listOf(0, 100, 250, 500, 1000, 2000).map { it to if (it == 0) stringResource(R.string.settings_min_trip_none) else f.distance(it.toDouble()) },
+            listOf(0, 100, 250, 500, 1000, 2000).map { it to if (it == 0) stringResource(R.string.settings_min_trip_none) else metres(it.toDouble(), f) },
             s.minTripM, { v -> set { it.copy(minTripM = v) } }, { picker = null },
         )
         Picker.GPS -> ChoiceDialog(
@@ -327,15 +329,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
 
     if (confirmDelete) {
         // The one place with a confirmation: wiping everything cannot be undone.
-        AlertDialog(
+        HejjeDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.settings_delete_all), style = MaterialTheme.typography.titleMedium) },
+            title = { Text(stringResource(R.string.settings_delete_all)) },
             text = {
                 val github by container.github.config.collectAsStateWithLifecycle()
                 Text(stringResource(R.string.settings_delete_all_confirm) + if (github.on) "\n\n" + stringResource(R.string.settings_delete_all_github) else "")
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextAction(onClick = {
                     confirmDelete = false
                     haptics.confirm()
                     work {
@@ -345,7 +347,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     }
                 }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+            dismissButton = { TextAction(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
         )
     }
 }
@@ -374,11 +376,11 @@ private fun BackupState(s: SettingsData, f: Formatter) {
     val good = last != null && !failed && since == 0
     val ink = if (good) c.onPrimaryContainer else c.onSurface
     Row(
-        Modifier.padding(horizontal = ScreenPadding).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(if (good) c.primaryContainer else c.surfaceContainerHigh).padding(16.dp)
+        Modifier.padding(horizontal = ScreenPadding).fillMaxWidth().clip(CardShape).background(if (good) c.primaryContainer else c.surfaceContainerHigh).padding(16.dp)
             .semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
-        ShapeMark(if (good) HejjeIcons.Check else if (last == null && !failed) HejjeIcons.Cloud else HejjeIcons.Warning, blob = Blob.SUN, size = 60.dp, back = if (good) c.primary else c.surfaceContainerHighest, ink = if (good) c.onPrimary else c.onSurface)
+        ShapeMark(if (good) HejjeIcons.Check else if (last == null && !failed) HejjeIcons.Cloud else HejjeIcons.Warning, blob = Blob.SUN, size = 56.dp, back = if (good) c.primary else c.surfaceContainerHighest, ink = if (good) c.onPrimary else c.onSurface)
         Column(Modifier.weight(1f)) {
             Text(
                 when { failed -> stringResource(R.string.backup_state_failed); last == null -> stringResource(R.string.backup_state_none); else -> stringResource(R.string.backup_state_last, f.relative(last, now)) },
@@ -431,10 +433,7 @@ internal fun TripDetailsRow(p: com.canis.hejje.data.db.ExtraProgress) {
         if (p.waiting == 0) stringResource(R.string.extras_all, p.trips) else stringResource(R.string.extras_done, done, p.trips), stringResource(R.string.extras_note) + unread,
         { ShapeMark(if (p.waiting == 0) HejjeIcons.Check else HejjeIcons.Download) },
         below = if (p.waiting > 0) ({
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = { done / p.trips.toFloat() }, Modifier.fillMaxWidth().padding(vertical = 8.dp), drawStopIndicator = {},
-                color = com.canis.hejje.ui.theme.LocalPalette.current.accent, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            )
+            ProgressBar(Modifier.padding(vertical = 8.dp)) { done / p.trips.toFloat() }
         }) else null,
     ) }
 }
@@ -452,13 +451,13 @@ private fun HomeScreenRows() {
         if (widgets) SettingRow(stringResource(R.string.widget_add), stringResource(R.string.widget_add_summary), chevron = true, icon = HejjeIcons.Layers) { choosing = true }
         if (tile) SettingRow(stringResource(R.string.tile_add), stringResource(R.string.tile_add_summary), icon = HejjeIcons.Record) { com.canis.hejje.widget.Widgets.addTile(context) }
     }
-    if (choosing) AlertDialog(
-        onDismissRequest = { choosing = false }, title = { Text(stringResource(R.string.widget_add), style = MaterialTheme.typography.titleMedium) },
+    if (choosing) HejjeDialog(
+        onDismissRequest = { choosing = false }, title = { Text(stringResource(R.string.widget_add)) },
         text = {
             RowGroup(inset = 0.dp) {
                 for (w in com.canis.hejje.widget.Widgets.ALL) ListRow(stringResource(w.label), inset = 0.dp, onClick = { choosing = false; com.canis.hejje.widget.Widgets.add(context, w) })
             }
         },
-        confirmButton = {}, dismissButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        confirmButton = {}, dismissButton = { TextAction(onClick = { choosing = false }) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     )
 }

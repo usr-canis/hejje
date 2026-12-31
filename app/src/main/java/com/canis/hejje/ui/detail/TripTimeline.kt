@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -25,12 +24,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.canis.hejje.R
 import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Formatter
@@ -45,7 +47,8 @@ import com.canis.hejje.ui.components.MomentIcons
 import com.canis.hejje.ui.components.MomentMark
 import com.canis.hejje.ui.components.PulsingDot
 import com.canis.hejje.ui.components.ShapeMark
-import com.canis.hejje.ui.theme.LocalPalette
+import com.canis.hejje.ui.components.TextAction
+import com.canis.hejje.ui.components.together
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,7 +135,9 @@ internal fun TripTimeline(
     }
 }
 
-private val TIME_WIDTH = 48.dp
+/** As wide as "23:59" is with the phone's text size, and at least what it was. */
+@Composable
+internal fun timeWidth(): Dp = maxOf(48.dp, with(LocalDensity.current) { 40.sp.toDp() } + 4.dp)
 private val RAIL_WIDTH = 40.dp
 private val MARK = 40.dp
 
@@ -157,7 +162,7 @@ private fun PointRow(
     ) {
         Text(
             f.time(p.time), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.width(TIME_WIDTH),
+            modifier = Modifier.width(timeWidth()), maxLines = 1, softWrap = false,
         )
         Box(Modifier.width(RAIL_WIDTH).fillMaxHeight(), contentAlignment = Alignment.Center) {
             Rail(top = !first, bottom = !last, dotted = p.kind == Kind.PARKED || p.kind == Kind.UNRECORDED)
@@ -168,7 +173,7 @@ private fun PointRow(
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (onName != null) {
-            TextButton(onClick = onName) { Text(stringResource(R.string.tl_name), color = LocalPalette.current.accentText) }
+            TextAction(onClick = onName) { Text(stringResource(R.string.tl_name)) }
         }
     }
 }
@@ -178,7 +183,7 @@ private fun MomentRow(m: Moment, last: Boolean, f: Formatter, onClick: () -> Uni
     Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button },
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(f.time(m.time), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.width(TIME_WIDTH))
+    Text(f.time(m.time), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.width(timeWidth()), maxLines = 1, softWrap = false)
     Box(Modifier.width(RAIL_WIDTH).fillMaxHeight(), contentAlignment = Alignment.Center) {
         Rail(top = true, bottom = !last)
         MomentMark(m.kind, MARK)
@@ -196,9 +201,9 @@ private fun LegRow(leg: TimelineEntry.Leg, f: Formatter, onClick: () -> Unit) {
     val main = listOf(
         f.distance(leg.distanceM), f.duration(leg.end - leg.start),
         stringResource(R.string.tl_avg, f.speed(leg.avgSpeed)), stringResource(R.string.tl_top, f.speed(leg.maxSpeed)),
-    ).joinToString(" · ")
+    ).joinToString(" · ") { it.together() }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button }) {
-        Box(Modifier.width(TIME_WIDTH))
+        Box(Modifier.width(timeWidth()))
         Box(Modifier.width(RAIL_WIDTH).fillMaxHeight()) { Rail(top = true, bottom = true) }
         Column(Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
             Text(main, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

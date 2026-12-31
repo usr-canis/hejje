@@ -17,22 +17,23 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
-import com.canis.hejje.obd.EngineLimits
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.obd.FuelScale
 import com.canis.hejje.obd.FuelType
-import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.obd.ObdReports
 import com.canis.hejje.obd.Pid
 import com.canis.hejje.obd.RpmLimit
+import com.canis.hejje.ui.ObdFormat
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.label
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private enum class EnginePicker { ADAPTER, FUEL, ENGINE, MAX_RPM, GREEN, RED }
 
@@ -65,27 +66,20 @@ fun CarEngineSection(v: Vehicle, s: SettingsData, miles: Boolean, distanceUnit: 
     Column {
         SectionTitle(stringResource(R.string.vehicle_engine), Modifier.padding(horizontal = ScreenPadding))
         val others = adapter?.let { a -> s.vehicles.filter { it.id != v.id && !it.archived && s.adapterFor(it.id)?.id == a.id }.map { it.label(context) } }.orEmpty()
+        // What this adapter's car never reports: said once under the rows, and its settings left out.
+        val reports = profile?.reports ?: ObdReports.ALL
+        // Fuel colours: auto-adjusted to this car's own trips, or the green and red set here.
+        val scale = car.fuelScale
+        val green = scale.frugal.roundToInt()
+        val red = scale.thirsty.roundToInt()
+        RowGroup {
         SettingRow(
             stringResource(R.string.vehicle_adapter),
             (adapter?.name ?: stringResource(R.string.vehicle_adapter_none)) +
                 if (others.isNotEmpty()) " · " + stringResource(R.string.vehicle_adapter_shared, others.joinToString(", ")) else "",
         ) { picker = EnginePicker.ADAPTER }
-        // What this adapter's car never reports: said once here, and its settings left out below.
-        val reports = profile?.reports ?: ObdReports.ALL
-        val missing = listOfNotNull(
-            stringResource(R.string.obd_missing_speed).takeIf { !reports.speed },
-            stringResource(R.string.obd_missing_rpm).takeIf { !reports.rpm },
-            stringResource(R.string.obd_missing_coolant).takeIf { !reports.coolant },
-            stringResource(R.string.obd_missing_fuel).takeIf { !reports.fuel },
-        )
-        if (missing.isNotEmpty()) {
-            Text(
-                stringResource(R.string.obd_missing, missing.joinToString(", ")), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenPadding).padding(bottom = 8.dp),
-            )
-        }
         if (reports.fuel) {
-                SettingRow(stringResource(R.string.obd_fuel), stringResource(if (car.fuel == FuelType.OTHER) R.string.obd_fuel_summary_none else R.string.obd_fuel_summary, stringResource(fuelLabel(car.fuel)))) { picker = EnginePicker.FUEL }
+            SettingRow(stringResource(R.string.obd_fuel), stringResource(if (car.fuel == FuelType.OTHER) R.string.obd_fuel_summary_none else R.string.obd_fuel_summary, stringResource(fuelLabel(car.fuel)))) { picker = EnginePicker.FUEL }
         }
         // Only cars without an air flow sensor (or the engine's own fuel rate) need the engine size.
         val counts = reports.fuel && car.fuel != FuelType.OTHER
@@ -99,16 +93,12 @@ fun CarEngineSection(v: Vehicle, s: SettingsData, miles: Boolean, distanceUnit: 
         ) { picker = EnginePicker.MAX_RPM }
         if (adapter != null && reports.speed) {
             val pct = (car.speedScale - 1f) * 100f
-            SettingRow(
+            ListRow(
                 stringResource(R.string.obd_speed),
                 if (car.speedScaleCount < LEARNED_AFTER) stringResource(R.string.obd_speed_learning)
                 else stringResource(R.string.obd_speed_summary, (if (pct >= 0) "+" else "−") + "%.1f".format(abs(pct))),
-            ) {}
+            )
         }
-        // Fuel colours: auto-adjusted to this car's own trips, or the green and red set here.
-        val scale = car.fuelScale
-        val green = scale.frugal.roundToInt()
-        val red = scale.thirsty.roundToInt()
         if (counts) {
         val distance = "${(FuelScale.MIN_METRES / if (miles) 1609.344 else 1000.0).roundToInt()} $distanceUnit"
         SwitchRow(
@@ -120,9 +110,22 @@ fun CarEngineSection(v: Vehicle, s: SettingsData, miles: Boolean, distanceUnit: 
         SettingRow(stringResource(R.string.settings_fuel_green), stringResource(R.string.settings_fuel_green_value, economy(green)) + whenOff) { picker = EnginePicker.GREEN }
         SettingRow(stringResource(R.string.settings_fuel_red), stringResource(R.string.settings_fuel_red_value, economy(red)) + whenOff) { picker = EnginePicker.RED }
         }
+        }
+        val missing = listOfNotNull(
+            stringResource(R.string.obd_missing_speed).takeIf { !reports.speed },
+            stringResource(R.string.obd_missing_rpm).takeIf { !reports.rpm },
+            stringResource(R.string.obd_missing_coolant).takeIf { !reports.coolant },
+            stringResource(R.string.obd_missing_fuel).takeIf { !reports.fuel },
+        )
+        if (missing.isNotEmpty()) {
+            Text(
+                stringResource(R.string.obd_missing, missing.joinToString(", ")), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp),
+            )
+        }
         Text(
             stringResource(R.string.vehicle_engine_note), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenPadding),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp),
         )
 
         when (picker) {

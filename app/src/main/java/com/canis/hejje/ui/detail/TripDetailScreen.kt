@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,10 +44,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,6 +94,7 @@ import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.Field
+import com.canis.hejje.ui.components.HejjeDialog
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.MomentIcons
@@ -103,8 +102,10 @@ import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SheetShape
+import com.canis.hejje.ui.components.SheetTitle
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.Tone
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.VehicleLabel
@@ -113,6 +114,7 @@ import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.onlyHeadWhenDown
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
+import com.canis.hejje.ui.components.sliderColors
 import com.canis.hejje.ui.components.tripLabel
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapButton
@@ -248,11 +250,13 @@ fun TripDetailScreen(
                 val kind = MomentIcons.label(res, m.kind)
                 m.time to TripReport.Row(f.time(m.time), m.name.ifEmpty { kind }, listOf(if (m.name.isEmpty()) "" else kind, m.note).filter { it.isNotEmpty() }.joinToString(" · "), numbers[m.id])
             }
+        val secret = PrivacyZones.inside(t.startLat, t.startLon, hidden) || PrivacyZones.inside(t.endLat, t.endLon, hidden)
         return TripReport.Content(
-            title = if (PrivacyZones.inside(t.startLat, t.startLon, hidden) || PrivacyZones.inside(t.endLat, t.endLon, hidden)) {
+            title = if (secret) {
                 Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy"))
             } else title,
-            date = Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) + "  ·  " + f.time(t.startTime) + " – " + f.time(t.endTime) +
+            // Its title is the date already where the places are private.
+            date = (if (secret) "" else Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) + "  ·  ") + f.time(t.startTime) + " – " + f.time(t.endTime) +
                 "  ·  " + state.settings.vehicle(t.vehicleId).tripLabel(context, t.passenger),
             stats = s, cruising = t.cruising,
             routes = state.segments.flatMap { PrivacyZones.trim(it.data.route, hidden) },
@@ -388,6 +392,7 @@ fun TripDetailScreen(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
+                        modifier = Modifier.minimumInteractiveComponentSize(),
                         onClick = {
                             haptics.tick()
                             when {
@@ -490,11 +495,11 @@ fun TripDetailScreen(
                                 stringResource(R.string.vehicle_check, vehicle.label(), f.speed(trip.maxSpeed)),
                                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = { choosingVehicle = true }) { Text(stringResource(R.string.action_change), color = LocalPalette.current.accentText) }
+                            TextAction(onClick = { choosingVehicle = true }) { Text(stringResource(R.string.action_change)) }
                         }
                     }
                     val parkedMs = parkedMs(trip.stoppedMs, cover)
-                    StatRow(last = false) {
+                    StatRow(last = false, gap = 8.dp) {
                         StatTile(labelDistance, f.distanceValue(countUp(trip.distanceM.toFloat()).toDouble()) + " " + f.distanceUnit, Modifier.weight(1f), tone = Tone.DISTANCE)
                         StatTile(timeLabel(parkedMs), timeText(countUp(trip.driveMs.toFloat()).toLong(), parkedMs, f), Modifier.weight(1.25f), tone = Tone.TIME)
                         StatTile(stringResource(R.string.stat_moving), f.duration(countUp(trip.movingMs.toFloat()).toLong()), Modifier.weight(1f))
@@ -504,10 +509,10 @@ fun TripDetailScreen(
                         StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1.25f))
                         StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
                     }
-                    sky.scene?.let { partText(it, part, f) }?.let { Text(it, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+                    sky.scene?.let { partText(it, part, f) }?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
                     // Started by motion: the first part isn't in the figures above, and the page says so.
                     state.startGap?.let { gap ->
-                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
                             Icon(HejjeIcons.Info, null, Modifier.size(18.dp).padding(top = 1.dp), tint = colors.onSurfaceVariant)
                             Spacer(Modifier.width(8.dp))
                             Text(
@@ -565,7 +570,6 @@ fun TripDetailScreen(
                                 val names by vm.timelineNames.names.collectAsStateWithLifecycle()
                                 val lookups = timelineLookups(state.timeline, trip.startPlace, trip.endPlace)
                                 LaunchedEffect(lookups) { vm.timelineNames.lookUp(lookups) }
-                                Spacer(Modifier.height(8.dp))
                                 TripTimeline(
                                     state.timeline, names, trip.startPlace, trip.endPlace, f,
                                     onName = { naming = it }, moments = moments, onMoment = { haptics.tick(); saying = it },
@@ -733,25 +737,25 @@ fun TripDetailScreen(
 
     if (merging) {
         // Merge with the trip just before or just after, saying when each was.
-        AlertDialog(
+        HejjeDialog(
             onDismissRequest = { merging = false },
             title = { Text(stringResource(R.string.detail_merge)) },
             text = {
                 Column {
                     state.previous?.let { p ->
-                        TextButton(onClick = { merging = false; vm.merge(p.id) { u -> haptics.confirm(); undo.show(if (u != null) msgMerged else msgFailed, u) } }, modifier = Modifier.fillMaxWidth()) {
+                        TextAction(onClick = { merging = false; vm.merge(p.id) { u -> haptics.confirm(); undo.show(if (u != null) msgMerged else msgFailed, u) } }, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.detail_merge_previous_at, f.time(p.startTime) + " – " + f.time(p.endTime)), modifier = Modifier.fillMaxWidth())
                         }
                     }
                     state.next?.let { n ->
-                        TextButton(onClick = { merging = false; vm.merge(n.id) { u -> haptics.confirm(); undo.show(if (u != null) msgMerged else msgFailed, u) } }, modifier = Modifier.fillMaxWidth()) {
+                        TextAction(onClick = { merging = false; vm.merge(n.id) { u -> haptics.confirm(); undo.show(if (u != null) msgMerged else msgFailed, u) } }, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.detail_merge_next_at, f.time(n.startTime) + " – " + f.time(n.endTime)), modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { merging = false }) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) } },
+            dismissButton = { TextAction(onClick = { merging = false }) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) } },
         )
     }
 
@@ -764,16 +768,16 @@ fun TripDetailScreen(
     }
     if (newTag) {
         var name by remember { mutableStateOf("") }
-        AlertDialog(
+        HejjeDialog(
             onDismissRequest = { newTag = false },
             title = { Text(stringResource(R.string.detail_new_tag)) },
             text = { Field(name, { name = it.take(24) }, singleLine = true, placeholder = { Text(stringResource(R.string.detail_tag_name)) }) },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = { vm.setTag(name, true); newTag = false }) {
-                    Text(stringResource(R.string.action_add), color = palette.accentText)
+                TextAction(enabled = name.isNotBlank(), onClick = { vm.setTag(name, true); newTag = false }) {
+                    Text(stringResource(R.string.action_add))
                 }
             },
-            dismissButton = { TextButton(onClick = { newTag = false }) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) } },
+            dismissButton = { TextAction(onClick = { newTag = false }) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) } },
         )
     }
 
@@ -782,14 +786,10 @@ fun TripDetailScreen(
         val last = (state.chart.size - 1).toFloat()
         var range by remember(mode) { mutableStateOf(0f..last) }
         var cut by remember(mode) { mutableFloatStateOf(last / 2) }
-        val sliderColors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent)
+        val sliderColors = sliderColors()
         ModalBottomSheet(onDismissRequest = { edit = null }, containerColor = colors.background) {
             Column(Modifier.padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
-                Text(stringResource(if (mode == EditMode.TRIM) R.string.detail_trim else R.string.detail_split), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    stringResource(if (mode == EditMode.TRIM) R.string.detail_trim_hint else R.string.detail_split_hint),
-                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-                )
+                SheetTitle(stringResource(if (mode == EditMode.TRIM) R.string.detail_trim else R.string.detail_split), stringResource(if (mode == EditMode.TRIM) R.string.detail_trim_hint else R.string.detail_split_hint), inset = 0.dp)
                 if (mode == EditMode.TRIM) {
                     RangeSlider(
                         value = range, valueRange = 0f..last, colors = sliderColors,
@@ -807,9 +807,9 @@ fun TripDetailScreen(
                     Text(f.time(state.chart.times[cut.roundToInt()]), style = MaterialTheme.typography.titleMedium)
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { edit = null }) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) }
-                    TextButton(onClick = {
-                        val t = trip ?: return@TextButton
+                    TextAction(onClick = { edit = null }) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) }
+                    TextAction(onClick = {
+                        val t = trip ?: return@TextAction
                         haptics.confirm()
                         val from = if (range.start.roundToInt() == 0) t.startTime else state.chart.times[range.start.roundToInt()]
                         val to = if (range.endInclusive.roundToInt() >= state.chart.size - 1) t.endTime else state.chart.times[range.endInclusive.roundToInt()]

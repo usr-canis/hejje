@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +24,7 @@ import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.HardEvent
 import com.canis.hejje.domain.HardEvents
 import com.canis.hejje.ui.theme.HejjeTheme
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,7 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** The trip page's graph of hard accelerations and brakings: tap a point for its details. */
 @RunWith(RobolectricTestRunner::class)
@@ -70,7 +69,7 @@ class HardEventsChartTest {
         }
         rule.onNodeWithText("Braking  2 · up to 0.52 g").assertExists()
         // The middle event sits half-way along the time axis.
-        rule.onNodeWithContentDescription("1 / 2").performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .5f, height * .9f)) }
+        rule.onNodeWithContentDescription("1 hard acceleration, 2 hard brakes").performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .5f, height * .9f)) }
         rule.waitForIdle()
         assertEquals(events[1], shown)
         rule.onNodeWithText("Hard braking · 0.52 g", substring = true).assertExists()

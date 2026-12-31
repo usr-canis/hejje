@@ -179,7 +179,7 @@ private val DarkColors = darkColorScheme(
     error = Color(0xFFF2B8B5),
     inverseSurface = Color(0xFFEFEAE6),
     inverseOnSurface = Color(0xFF100E0C),
-    inversePrimary = Color(0xFFED6714),
+    inversePrimary = Color(0xFF9B3500),
 )
 
 /** Words are set in Inter, titles and figures in its display cut. Letters it does not have, such as Kannada, come from the phone. */

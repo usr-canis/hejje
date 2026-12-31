@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,11 +28,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.QueryText
-import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PullSheet
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.SheetPage
+import com.canis.hejje.ui.components.ValueRow
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.Headline
@@ -71,7 +71,7 @@ fun PointsPreview(text: QueryText, rows: List<List<Any?>>) {
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(HejjeIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Chevron()
         }
     }
 }
@@ -118,20 +118,17 @@ fun ResultMapScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> 
         more = R.string.query_map_more,
         head = {
             Column(Modifier.padding(bottom = 16.dp)) {
-                Headline(pluralStringResource(R.plurals.query_points, dots.size, dots.size), stringResource(R.string.query_map_tap))
+                Headline(pluralStringResource(R.plurals.query_points, dots.size, dots.size), stringResource(R.string.query_map_tap), page = true)
             }
         },
     ) {
         if (pick != null && text != null) item(key = "picked") {
             Column {
-                text.columns.filter { it != text.lat && it != text.lon && it != text.id }.forEach { c ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(c.title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(c.text(rows[pick][c.index]), style = MaterialTheme.typography.bodyLarge)
-                    }
+                RowGroup(inset = 0.dp) {
+                    text.columns.filter { it != text.lat && it != text.lon && it != text.id }.forEach { c -> ValueRow(c.title, c.text(rows[pick][c.index]), 0.dp) }
                 }
                 val trip = text.id?.let { rows[pick][it.index] as? Long }?.takeIf { it in all.trips }
-                if (trip != null) MainButton(onClick = { haptics.tick(); onTrip(trip) }, Modifier.padding(top = 12.dp)) { Text(stringResource(R.string.query_open)) }
+                if (trip != null) MainButton(onClick = { haptics.tick(); onTrip(trip) }, Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.query_open)) }
             }
         }
     }

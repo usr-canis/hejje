@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.canis.hejje.ui.theme.LocalPalette
 
 /** The one field to write in: filled, with a line under it. */
 @Composable
@@ -24,6 +25,7 @@ fun Field(
         shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = c.surfaceContainerHigh, unfocusedContainerColor = c.surfaceContainerHigh, errorContainerColor = c.surfaceContainerHigh, unfocusedIndicatorColor = c.outline,
+            focusedLabelColor = LocalPalette.current.accentText,
         ),
     )
 }

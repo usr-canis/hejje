@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +64,7 @@ import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.Segments
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
@@ -204,7 +204,7 @@ fun AnswerChart(a: Answer, onFollow: (Int) -> Unit) {
                 Text(names[pick], style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (n > 0) Text(pluralStringResource(R.plurals.trip_count, n, n), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (n > 0) TextButton(onClick = { onFollow(pick) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(stringResource(if (n == 1) R.string.query_open else R.string.analyse_see), color = LocalPalette.current.accentText) }
+            if (n > 0) TextAction(onClick = { onFollow(pick) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(stringResource(if (n == 1) R.string.query_open else R.string.analyse_see)) }
             IconButton(onClick = { touch(pick + 1) }, enabled = pick < a.rows.size - 1) { Icon(HejjeIcons.ChevronRight, stringResource(R.string.analyse_next)) }
         }
     }
@@ -215,8 +215,8 @@ fun AnswerChart(a: Answer, onFollow: (Int) -> Unit) {
 fun AnswerNumbers(a: Answer, onFollow: (Int) -> Unit) {
     Numbers(a.text.columns.map { Triple(it.title, it.text(a.rows[0][it.index]), "") }) { null }
     val n = a.tripsOf(0).size
-    if (n > 0) TextButton(onClick = { onFollow(0) }, contentPadding = PaddingValues(0.dp)) {
-        Text(if (n == 1) stringResource(R.string.query_open) else stringResource(R.string.query_see, n), color = LocalPalette.current.accentText)
+    if (n > 0) TextAction(onClick = { onFollow(0) }, contentPadding = PaddingValues(0.dp)) {
+        Text(if (n == 1) stringResource(R.string.query_open) else stringResource(R.string.query_see, n))
     }
 }
 
@@ -230,7 +230,7 @@ fun FirstRows(a: Answer, look: Look, f: Formatter, onFollow: (Int) -> Unit) {
             for (i in 0 until minOf(TRIPS, a.rows.size)) {
                 val t = a.trip(i)?.trip ?: continue
                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().clickable { onFollow(i) }.heightIn(min = 64.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { onFollow(i) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(com.canis.hejje.ui.trips.tripTitle(t, f, places), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val day = f.dayLabel(java.time.Instant.ofEpochMilli(t.startTime).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), LocalDate.now())
@@ -335,7 +335,7 @@ fun AnswerScreen(vm: AnalyseViewModel, start: Look?, onBack: () -> Unit, onTrip:
                     item(key = "raw-head") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.query_raw_about), Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
-                            TextButton(onClick = {
+                            TextAction(onClick = {
                                 // The clipboard takes only so much; the file takes all of it.
                                 var n = 0
                                 var size = 0

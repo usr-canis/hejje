@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,7 +62,9 @@ import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
+import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.icon
 import com.canis.hejje.ui.components.labelRes
 import com.canis.hejje.ui.settings.rememberCarLinker
@@ -149,7 +150,7 @@ fun OnboardingScreen() {
     val stepDone = remember(resume, refresh, index) { !isCarStep && step.complete() }
     val last = index >= steps.size - 1
 
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 20.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = ScreenPadding, vertical = 20.dp)) {
         AnimatedContent(index, Modifier.weight(1f), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "step") { i ->
             val st = steps[i.coerceIn(0, steps.size - 1)]
             val ph = remember(resume, refresh, i) { st.current() }
@@ -222,7 +223,7 @@ fun OnboardingScreen() {
                     else -> phase.fix?.let(fix)
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(52.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Text(
                 stringResource(
@@ -237,7 +238,7 @@ fun OnboardingScreen() {
             )
         }
         if (!proceed) {
-            TextButton(onClick = { next() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            TextAction(onClick = { next() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text(stringResource(R.string.onboarding_skip), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {

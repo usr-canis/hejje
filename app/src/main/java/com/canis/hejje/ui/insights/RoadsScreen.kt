@@ -9,16 +9,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,13 +54,14 @@ import com.canis.hejje.domain.PeriodKind
 import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.Simplifier
 import com.canis.hejje.domain.Zone
+import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.HejjeCard
-import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.SheetPage
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.Headline
@@ -166,7 +166,7 @@ internal fun RoadsCard(driven: Driven?, f: Formatter, onOpen: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(HejjeIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Chevron()
         }
     }
 }
@@ -260,12 +260,13 @@ fun RoadsScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBack:
             item(key = "spot") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle(stringResource(R.string.roads_here), Modifier.weight(1f))
-                    TextButton({ haptics.tick(); spot = null }, Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.roads_clear), color = LocalPalette.current.accentText) }
+                    TextAction({ haptics.tick(); spot = null }, Modifier.padding(top = 16.dp).offset(x = 12.dp)) { Text(stringResource(R.string.roads_clear)) }
                 }
                 Text(pluralStringResource(R.plurals.stretch_drives, touched.drives.size, touched.drives.size), style = MaterialTheme.typography.titleLarge)
             }
-            items(touched.drives.mapNotNull { id -> all.trips.firstOrNull { it.trip.id == id } }, key = { "trip-${it.trip.id}" }) { t ->
-                TripCard(t, f, Modifier.padding(top = 8.dp)) { onTrip(t.trip.id) }
+            val here = touched.drives.mapNotNull { id -> all.trips.firstOrNull { it.trip.id == id } }
+            itemsIndexed(here, key = { _, it -> "trip-${it.trip.id}" }) { i, t ->
+                TripCard(t, f, Modifier.padding(top = if (i == 0) 8.dp else 3.dp), first = i == 0, last = i == here.lastIndex) { onTrip(t.trip.id) }
             }
         }
         val d = told

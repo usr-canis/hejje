@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,7 +73,6 @@ import com.canis.hejje.domain.TripSummary
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
-import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Heatmap
@@ -94,6 +92,8 @@ import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.TextAction
+import com.canis.hejje.ui.components.TileShape
 import com.canis.hejje.ui.components.VehicleIcon
 import com.canis.hejje.ui.components.countUp
 import com.canis.hejje.ui.components.label
@@ -336,9 +336,9 @@ fun InsightsScreen(
     Column(Modifier.fillMaxSize()) {
         HejjeTopBar(stringResource(R.string.tab_insights), titleStyle = MaterialTheme.typography.headlineMedium) {
             // Its text ends on the page's edge, as everything below does.
-            if (onAnalyse != null && all.summaries.isNotEmpty()) TextButton(onClick = { onAnalyse(kind, back, who) }, Modifier.padding(end = 4.dp)) {
+            if (onAnalyse != null && all.summaries.isNotEmpty()) TextAction(onClick = { onAnalyse(kind, back, who) }, Modifier.padding(end = 4.dp)) {
                 if (com.canis.hejje.ui.analyse.engineShown()) com.canis.hejje.ui.analyse.EngineFace(null, 38.dp) else Icon(HejjeIcons.Analyse, null, Modifier.size(20.dp))
-                Text(stringResource(R.string.analyse_title), Modifier.padding(start = 8.dp), color = LocalPalette.current.accentText)
+                Text(stringResource(R.string.analyse_title), Modifier.padding(start = 8.dp))
             }
         }
         if (all.summaries.isEmpty()) {
@@ -393,7 +393,7 @@ fun InsightsScreen(
                         compareLine(data, state.today)?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        StatRow {
+                        StatRow(gap = 16.dp) {
                             StatTile(stringResource(R.string.insights_trips), data.totals.trips.toString(), Modifier.weight(1f))
                             StatTile(stringResource(R.string.stat_moving), f.duration(data.totals.movingMs), Modifier.weight(1f))
                             StatTile(
@@ -451,7 +451,7 @@ fun InsightsScreen(
                         }
                     }
                     if (data.totals.trips > 0) {
-                        StatRow(Modifier.padding(horizontal = ScreenPadding)) {
+                        StatRow(Modifier.padding(horizontal = ScreenPadding), gap = 16.dp) {
                             StatTile(stringResource(R.string.stat_night), stringResource(R.string.percent, (data.nightShare * 100).roundToInt()), Modifier.weight(1f))
                             StatTile(stringResource(R.string.stat_rush), stringResource(R.string.percent, (data.rushShare * 100).roundToInt()), Modifier.weight(1f))
                         }
@@ -472,7 +472,6 @@ fun InsightsScreen(
                                 stringResource(R.string.stat_hard_per_100, f.distanceUnit),
                                 if (per.isNaN()) "–" else String.format(LocalConfiguration.current.locales[0], "%.1f", per), Modifier.weight(1f),
                             )
-                            Spacer(Modifier.weight(1f))
                         }
                         PartTitle(stringResource(R.string.detail_speed_bands))
                         BandBars(data.bandsMs.toList(), f, label = { "${f.band(it, data.bandsKind)} ${f.speedUnit}" })
@@ -513,17 +512,17 @@ fun InsightsScreen(
                             }
                         }
                         if (data.circuity != null || data.mostWinding != null) {
-                            StatRow(Modifier.padding(top = 8.dp)) {
+                            StatRow(gap = 16.dp) {
                                 StatTile(
                                     stringResource(R.string.stat_vs_straight),
                                     data.circuity?.let { stringResource(R.string.times_value, String.format(LocalConfiguration.current.locales[0], "%.1f", it)) } ?: "–",
                                     Modifier.weight(1f),
                                 )
                                 val winding = data.mostWinding?.twistiness?.let { stringResource(twistLabel(it)) }
-                                if (winding != null) StatTile(stringResource(R.string.insights_most_winding), winding, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                                if (winding != null) StatTile(stringResource(R.string.insights_most_winding), winding, Modifier.weight(1f))
                             }
                             val w = data.mostWinding?.let { m -> state.trips.firstOrNull { it.trip.id == m.id } }
-                            if (w != null) TripCard(w, f, Modifier.padding(top = 4.dp)) { onTrip(w.trip.id) }
+                            if (w != null) TripCard(w, f, Modifier.padding(top = 8.dp)) { onTrip(w.trip.id) }
                         }
                     }
                 }
@@ -695,15 +694,15 @@ private fun PeriodBars(d: PeriodInsights, picked: Int?, f: Formatter, onPick: (I
 
 @Composable
 private fun Highlight(label: String, value: String?, tripId: Long?, onTrip: (Long) -> Unit, modifier: Modifier) {
-    val m = if (tripId != null) modifier.clip(CardShape).clickable(role = Role.Button) { onTrip(tripId) } else modifier
+    val m = if (tripId != null) modifier.clip(TileShape).clickable(role = Role.Button) { onTrip(tripId) } else modifier
     StatTile(label, value ?: "–", m)
 }
 
 @Composable
 private fun TripList(title: String?, trips: List<TripWithTags>, f: Formatter, onTrip: (Long) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) {
-        if (title != null) Text(title, style = MaterialTheme.typography.titleSmall)
-        trips.forEach { t -> TripCard(t, f, Modifier.padding(top = 8.dp)) { onTrip(t.trip.id) } }
+    Column(Modifier.fillMaxWidth().padding(top = if (title == null) 8.dp else 0.dp, bottom = 8.dp)) {
+        if (title != null) PartTitle(title)
+        trips.forEachIndexed { i, t -> TripCard(t, f, Modifier.padding(top = if (i == 0) 0.dp else 3.dp), first = i == 0, last = i == trips.lastIndex) { onTrip(t.trip.id) } }
     }
 }
 

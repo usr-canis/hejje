@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -31,7 +32,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -46,10 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +77,7 @@ import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
@@ -294,9 +295,9 @@ private fun ColumnScope.Question(q: Asked, bad: String?, pin: String?, onEdit: (
         )
     }
     Row(Modifier.align(Alignment.End).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(stringResource(R.string.ask_edit), color = accent) }
+        TextAction(onClick = onEdit, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(stringResource(R.string.ask_edit), color = accent) }
         val unpin = stringResource(R.string.ask_unpin)
-        TextButton(onClick = onPin, Modifier.semantics { if (pin != null) onClick(unpin, null) }, contentPadding = PaddingValues(start = 12.dp)) {
+        TextAction(onClick = onPin, Modifier.semantics { if (pin != null) onClick(unpin, null) }, contentPadding = PaddingValues(start = 12.dp)) {
             Icon(HejjeIcons.Pushpin, null, Modifier.size(18.dp), tint = accent)
             Text(pin ?: stringResource(R.string.ask_pin), Modifier.padding(start = 6.dp), color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -326,8 +327,8 @@ private fun Reply(a: Answer, all: AnalyseState, f: Formatter, sql: String, onCsv
             Look.MAP -> Column(Modifier.clickable(onClick = onMap)) { PointsPreview(a.text, a.rows) }
             else -> {
                 FirstRows(a, shown, f, onFollow)
-                if (a.rows.size > shownInChat(shown)) TextButton(onClick = { onAll(shown) }, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                    Text(stringResource(R.string.analyse_show_all, a.rows.size), color = LocalPalette.current.accentText)
+                if (a.rows.size > shownInChat(shown)) TextAction(onClick = { onAll(shown) }, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                    Text(stringResource(R.string.analyse_show_all, a.rows.size))
                 }
             }
         }
@@ -357,11 +358,17 @@ private fun Writer(
                 field, onChange, bad, onFocus, (if (large) Modifier.weight(1f) else Modifier).padding(end = 12.dp),
                 min = 24.dp, max = if (large) 2_000.dp else 168.dp,
             )
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onSchema, Modifier.offsetStart(), contentPadding = PaddingValues(horizontal = 10.dp)) { Text(stringResource(R.string.query_schema), color = LocalPalette.current.accentText) }
-                    TextButton(onSpot, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(stringResource(R.string.analyse_near), color = LocalPalette.current.accentText) }
+            val words = @Composable { m: Modifier ->
+                Row(m.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    TextAction(onSchema, Modifier.offsetStart(), contentPadding = PaddingValues(horizontal = 10.dp)) { Text(stringResource(R.string.query_schema)) }
+                    TextAction(onSpot, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(stringResource(R.string.analyse_near)) }
                 }
+            }
+            // With large letters the two words have a row of their own, once there are more buttons beside them.
+            val narrow = LocalConfiguration.current.let { it.screenWidthDp / it.fontScale < 340 } && field.text.isNotEmpty()
+            if (narrow) words(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (narrow) Spacer(Modifier.weight(1f)) else words(Modifier.weight(1f))
                 if (typing || redo != null || undo != null && field.text.isNotEmpty()) {
                     IconButton({ undo?.invoke() }, enabled = undo != null) { Icon(HejjeIcons.Undo, stringResource(R.string.query_undo), Modifier.size(20.dp)) }
                     if (redo != null) IconButton(redo) { Icon(HejjeIcons.Undo, stringResource(R.string.query_redo), Modifier.size(20.dp).graphicsLayer { scaleX = -1f }) }

@@ -57,6 +57,7 @@ import com.canis.hejje.engine.EngineRun
 import com.canis.hejje.engine.EngineTrip
 import com.canis.hejje.engine.Lane
 import com.canis.hejje.ui.ObdFormat
+import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.GraphEnds
 import com.canis.hejje.ui.components.GraphTime
 import com.canis.hejje.ui.components.graphTime
@@ -126,7 +127,7 @@ fun EngineRest(
         // The same gap as between any two sections (SectionTitle).
         Spacer(Modifier.height(28.dp))
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surfaceContainerLow)
+            Modifier.fillMaxWidth().clip(CardShape).background(colors.surfaceContainerLow)
                 .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

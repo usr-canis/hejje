@@ -132,7 +132,7 @@ class Notifier(private val context: Context) {
     /** It could not be written, and is not said to be there. */
     fun momentNotMarked() = notify(
         ID_MOMENT,
-        NotificationCompat.Builder(context, CH_MOMENT).setSmallIcon(R.drawable.ic_stat_hejje).setContentTitle(context.getString(R.string.moment_not_marked)).setAutoCancel(true).build(),
+        NotificationCompat.Builder(context, CH_MOMENT).setSmallIcon(R.drawable.ic_stat_hejje).setColor(ContextCompat.getColor(context, R.color.accent)).setContentTitle(context.getString(R.string.moment_not_marked)).setAutoCancel(true).build(),
     )
 
     fun cancelMoment() = manager.cancel(ID_MOMENT)

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,8 +32,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +46,8 @@ import com.canis.hejje.ui.components.MomentIcons
 import com.canis.hejje.ui.components.MomentMark
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.SheetTitle
+import com.canis.hejje.ui.components.TextAction
 
 /**
  * What a moment was, or a parked stop ([moment] is null then): one of the kinds, one of the user's own words from
@@ -71,19 +69,18 @@ internal fun MomentSheet(
     val words = remember(own, moment) { (listOfNotNull(moment?.kind?.takeIf { it.isNotEmpty() && it !in Moments.KINDS }) + own).distinctBy { it.lowercase() } }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.background) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
-            Text(stringResource(R.string.moment_what), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-            Text(whenWhere, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            SheetTitle(stringResource(R.string.moment_what), whenWhere, inset = 0.dp)
             // Four beside each other, each kind in its own shape.
             val all: List<String?> = Moments.KINDS + words + null
-            Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
                 for (row in all.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (k in row) {
                         val on = if (k == null) other else !other && kind == k
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).selectable(on, role = Role.Checkbox) {
                                 if (k == null) { other = !other; kind = Moments.UNSAID } else { val same = kind == k && !other; other = false; kind = if (same) Moments.UNSAID else k }
-                            }.padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+                            }.padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (k != null) MomentMark(k, 60.dp, on)
                             else ShapeMark(HejjeIcons.Plus, blob = Blob.COOKIE, size = 60.dp, back = if (on) colors.primary else colors.surfaceContainerHigh, ink = if (on) colors.onPrimary else colors.onSurface)
@@ -104,11 +101,11 @@ internal fun MomentSheet(
             Field(note, { note = it.take(Moments.MAX_NOTE) }, Modifier.fillMaxWidth().padding(top = 8.dp), maxLines = 5, label = { Text(stringResource(R.string.detail_note_hint)) })
             Text(stringResource(R.string.moment_private), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                if (onDelete != null) TextButton(onDelete) { Text(stringResource(R.string.moment_delete), color = colors.error) }
+                if (onDelete != null) TextAction(onDelete) { Text(stringResource(R.string.moment_delete), color = colors.error) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onDismiss) { Text(stringResource(R.string.moment_not_now), color = colors.onSurfaceVariant) }
+                TextAction(onDismiss) { Text(stringResource(R.string.moment_not_now), color = colors.onSurfaceVariant) }
                 // A moment may stay unsaid; a stop is only worth keeping once something was said.
-                MainButton({ onSave(kind.trim(), name.trim(), note.trim()) }, Modifier.heightIn(min = 48.dp), enabled = if (other) kind.isNotBlank() else moment != null || kind.isNotBlank() || name.isNotBlank() || note.isNotBlank()) {
+                MainButton({ onSave(kind.trim(), name.trim(), note.trim()) }, enabled = if (other) kind.isNotBlank() else moment != null || kind.isNotBlank() || name.isNotBlank() || note.isNotBlank()) {
                     Text(stringResource(R.string.action_save))
                 }
             }

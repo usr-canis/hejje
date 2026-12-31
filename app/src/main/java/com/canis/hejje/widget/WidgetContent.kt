@@ -112,7 +112,7 @@ fun ParkedContent(d: WidgetData) {
     val spot = d.spot
     val none = context.getString(R.string.widget_parked_none)
     Shape(R.drawable.widget_clover, parkedPage(context), if (spot == null) none else listOfNotNull(spot.place, spot.since).joinToString(", ")) { k ->
-        Image(ImageProvider(R.drawable.ic_widget_car), null, GlanceModifier.size((30 * k).dp), colorFilter = ColorFilter.tint(onParked))
+        Image(ImageProvider(R.drawable.ic_widget_pin), null, GlanceModifier.size((30 * k).dp), colorFilter = ColorFilter.tint(onParked))
         if (spot?.place != null) Text(spot.place, GlanceModifier.padding(top = 2.dp), style = TextStyle(color = onParked, fontSize = (17 * k).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center), maxLines = 2)
         Text(spot?.since ?: none, style = TextStyle(color = onParked, fontSize = (13 * k).sp, textAlign = TextAlign.Center), maxLines = 2)
     }

@@ -394,6 +394,8 @@ class ObdScreensTest {
         shot(name)
         // Only that the adapter answers: its readings are for the trip's page.
         rule.onNodeWithContentDescription("OBD signal 4 of 4").assertExists()
+        // The words are said once, also where the circles leave the vehicle alone at the top.
+        rule.onAllNodesWithText("Recording", useUnmergedTree = true).assertCountEquals(1)
         rule.onAllNodesWithText("rpm", substring = true, useUnmergedTree = true).assertCountEquals(0)
         app.container.obd.showForTest(ObdLive(ObdStatus.LOST, sample, 2, fuelUnit = "L", connected = true))
         rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("OBD signal 0 of 4").fetchSemanticsNodes().isNotEmpty() }

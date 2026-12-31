@@ -17,7 +17,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.theme.LocalPalette
 import kotlin.math.max
 import kotlin.math.min
@@ -222,7 +222,7 @@ fun BarCharts(series: List<Series>, names: List<String>, axis: String, picked: I
             }
         }
     }
-    if (many) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.analyse_fewer) else stringResource(R.string.analyse_show_all, names.size)) }
+    if (many) TextAction(onClick = { all = !all }) { Text(if (all) stringResource(R.string.analyse_fewer) else stringResource(R.string.analyse_show_all, names.size)) }
 }
 
 private const val FIRST = 8

@@ -28,6 +28,7 @@ import com.canis.hejje.R
 import com.canis.hejje.data.SimilarDrives
 import com.canis.hejje.domain.Usual
 import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LinkRow
@@ -79,6 +80,7 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
         val usual = found?.usual
         if (usual == null) {
             if (state.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            else { PageHead(stringResource(R.string.similar_title), HejjeIcons.History); EmptyState(stringResource(R.string.similar_none)) }
             return@Column
         }
         val drives = usual.all

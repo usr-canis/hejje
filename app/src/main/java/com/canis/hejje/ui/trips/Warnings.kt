@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -15,10 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.canis.hejje.R
 import com.canis.hejje.obd.EngineLimits
 import com.canis.hejje.obd.ObdLive
@@ -58,6 +56,6 @@ internal fun WarningLine(obd: ObdLive?, unwritten: Boolean, modifier: Modifier =
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(HejjeIcons.Warning, null, Modifier.size(16.dp), tint = Drive.warn)
-        Text(text, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium), color = Drive.warn)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = Drive.warn)
     }
 }

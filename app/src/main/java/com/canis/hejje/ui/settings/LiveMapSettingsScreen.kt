@@ -38,8 +38,8 @@ fun LiveMapSettingsScreen(onBack: () -> Unit) {
         HejjeTopBar("", onBack = onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
-                PageHead(stringResource(R.string.live_map_title), HejjeIcons.Map)
-                SectionTitle(stringResource(R.string.live_map_view), Modifier.padding(horizontal = ScreenPadding))
+                PageHead(stringResource(R.string.live_map_title), HejjeIcons.Navigate)
+                SectionTitle(stringResource(R.string.live_map_view), Modifier.padding(horizontal = ScreenPadding), first = true)
                 RowGroup {
                 SwitchRow(stringResource(R.string.live_map_3d), stringResource(R.string.live_map_3d_summary), s.live3d) { v -> set { it.copy(live3d = v) } }
                 SwitchRow(stringResource(R.string.live_map_tiger), stringResource(R.string.live_map_tiger_summary), s.liveTiger) { v -> set { it.copy(liveTiger = v) } }

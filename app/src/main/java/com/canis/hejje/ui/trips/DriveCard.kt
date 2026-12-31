@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,12 +54,14 @@ import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.obd.ObdLive
 import com.canis.hejje.recording.LiveState
 import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PulsingDot
 import com.canis.hejje.ui.components.ScreenPadding
-import com.canis.hejje.ui.components.VehicleIcon
+import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.icon
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.tripIcon
@@ -69,6 +72,7 @@ import com.canis.hejje.ui.live.LivePlaceNames
 import com.canis.hejje.ui.live.LivePreview
 import com.canis.hejje.ui.live.ParkedPreview
 import com.canis.hejje.ui.live.rememberNow
+import com.canis.hejje.ui.theme.LocalPalette
 import kotlinx.coroutines.delay
 
 /** The colours on the card at the top of the trips, and of a warning. */
@@ -113,7 +117,7 @@ internal fun IdleCard(settings: SettingsData, parkedPlace: String?, f: Formatter
             // The tiger sleeps where the vehicle stands. Right after a drive it lies down first.
             key(settings.parkedAt) {
                 val justNow = remember { System.currentTimeMillis() - settings.parkedAt in 0..JUST_NOW_MS }
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(mapHeight(210, .28f)).clip(RoundedCornerShape(22.dp)).background(Drive.window)) {
+                Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(mapHeight(210, .28f)).clip(CardShape).background(Drive.window)) {
                     ParkedPreview(justNow, Modifier.fillMaxSize().clearAndSetSemantics {})
                     MapCredit(Modifier.align(Alignment.BottomEnd))
                     // Takes the taps, so the list scrolls over it. The row below says the same to a screen reader.
@@ -121,38 +125,38 @@ internal fun IdleCard(settings: SettingsData, parkedPlace: String?, f: Formatter
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp))
                     .clickable(onClickLabel = stringResource(R.string.parked_open), onClick = onParked)
                     .heightIn(min = 52.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Drive.text), contentAlignment = Alignment.Center) { VehicleIcon(vehicle.kind, size = 22.dp, tint = MaterialTheme.colorScheme.primaryContainer) }
+                ShapeMark(vehicle.kind.icon, back = Drive.text, ink = MaterialTheme.colorScheme.primaryContainer)
                 Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, color = Drive.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(since, style = MaterialTheme.typography.bodyMedium, color = Drive.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Icon(HejjeIcons.ChevronRight, null, Modifier.size(18.dp), tint = Drive.muted)
+                Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = Drive.muted)
             }
             val undo = LocalUndo.current
             val haptics = rememberHaptics()
             val noMaps = stringResource(R.string.parked_no_maps)
             val label = stringResource(R.string.parked_title)
-            MainButton({ haptics.confirm(); if (!wayBack(context, lat, lon, label)) undo.show(noMaps) }, Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            MainButton({ haptics.confirm(); if (!wayBack(context, lat, lon, label)) undo.show(noMaps) }, Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Icon(HejjeIcons.Navigate, null, Modifier.padding(end = 8.dp).size(20.dp))
                 Text(stringResource(R.string.parked_back))
             }
         } else if (settings.autoRecord && Garage.active(settings.vehicles).any { it.autoStart && it.devices.isNotEmpty() }) {
             Text(
                 stringResource(R.string.summary_idle_auto),
-                style = MaterialTheme.typography.bodyMedium, color = Drive.muted, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.bodyMedium, color = Drive.muted, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
             )
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onSetUp).heightIn(min = 48.dp),
+                Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onSetUp).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.summary_idle_setup), Modifier.weight(1f).padding(end = 6.dp), style = MaterialTheme.typography.titleSmall, color = Drive.text)
-                Icon(HejjeIcons.ChevronRight, null, Modifier.size(18.dp), tint = Drive.muted)
+                Text(stringResource(R.string.summary_idle_setup), Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleSmall, color = Drive.text)
+                Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = Drive.muted)
             }
         }
     }
@@ -176,6 +180,9 @@ internal fun DriveCard(
         Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { open() } }
             .padding(horizontal = ScreenPadding).padding(bottom = 16.dp),
     ) {
+        // Beside large letters there is no room for both: the circles go under the vehicle.
+        val large = LocalDensity.current.fontScale >= 1.3f
+        val bad = if (LocalPalette.current.isDark) MaterialTheme.colorScheme.error else Color(0xFFA31B14)
         Row(verticalAlignment = Alignment.CenterVertically) {
             PulsingDot(size = 7.dp)
             // "Recording · Pulsar": tap to change the vehicle, or to say you're a passenger.
@@ -184,7 +191,7 @@ internal fun DriveCard(
             Row(
                 Modifier.weight(1f).padding(start = 2.dp, end = 8.dp).clip(RoundedCornerShape(8.dp))
                     .clickable(onClickLabel = stringResource(R.string.vehicle_choose), onClick = onVehicle)
-                    .heightIn(min = 44.dp).padding(horizontal = 6.dp),
+                    .heightIn(min = 48.dp).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // With the adapter's circles there is room for the vehicle only: the dot says that it records.
@@ -196,17 +203,18 @@ internal fun DriveCard(
                 Spacer(Modifier.width(5.dp))
                 Text(name, Modifier.weight(1f, fill = false), style = head, color = Drive.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Signals(live, obd, rememberNow(), Drive.text, MaterialTheme.colorScheme.error)
+            if (!large) Signals(live, obd, rememberNow(), Drive.text, bad)
         }
+        if (large) Signals(live, obd, rememberNow(), Drive.text, bad, Modifier.padding(bottom = 8.dp))
         // The drive so far on its map. It opens the live page and takes no fingers itself, so the list scrolls.
         val label = stringResource(R.string.live_open)
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(mapHeight(260, .3f) - if (driveWarning(obd) != null) 52.dp else 0.dp).clip(RoundedCornerShape(22.dp)).background(Drive.window)) {
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(mapHeight(260, .3f) - if (driveWarning(obd) != null) 52.dp else 0.dp).clip(CardShape).background(Drive.window)) {
             LivePreview(Modifier.fillMaxSize().clearAndSetSemantics {}, place)
             MapCredit(Modifier.align(Alignment.BottomEnd))
             Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onMap).semantics { contentDescription = label })
         }
         Spacer(Modifier.height(8.dp))
-        LiveHead(live, obd, place.road, place.area, f, Drive.text, Drive.muted)
+        LiveHead(live, obd, place.road, place.area, f, Drive.text, Drive.muted, told = obd == null)
         LiveFigures(live, f, Drive.text, Drive.muted)
         WarningLine(obd, live.unwritten, Modifier.padding(top = 16.dp))
         DriveButtons(live, Modifier.padding(top = 16.dp))

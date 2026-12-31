@@ -14,12 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +46,7 @@ import com.canis.hejje.ui.Routes
 import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Field
+import com.canis.hejje.ui.components.HejjeDialog
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.ListRow
@@ -59,6 +58,7 @@ import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.VehicleBadge
 import com.canis.hejje.ui.components.icon
@@ -157,7 +157,7 @@ internal fun KindChips(selected: VehicleKind, onSelect: (VehicleKind) -> Unit, m
 private fun NewVehicleDialog(onDismiss: () -> Unit, onAdd: (VehicleKind, String) -> Unit) {
     var kind by rememberSaveable { mutableStateOf(VehicleKind.MOTORBIKE) }
     var name by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
+    HejjeDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.garage_new_title)) },
         text = {
@@ -169,8 +169,8 @@ private fun NewVehicleDialog(onDismiss: () -> Unit, onAdd: (VehicleKind, String)
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onAdd(kind, name) }) { Text(stringResource(R.string.action_add), color = LocalPalette.current.accentText) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { TextAction(onClick = { onAdd(kind, name) }) { Text(stringResource(R.string.action_add)) } },
+        dismissButton = { TextAction(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     )
 }
 
@@ -197,6 +197,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
     val fix = rememberFixer(onCar = {}) { refresh++ }
     val link = rememberCarLinker { refresh++ }
     val undo = LocalUndo.current
+    val deleted = stringResource(R.string.vehicle_deleted)
     val removed = stringResource(R.string.vehicle_bt_removed)
     // It goes on when you leave this page: trips may have to be worked out again.
     fun save(change: (Vehicle) -> Vehicle) = container.scope.launch { container.changeVehicle(id, change) }
@@ -208,7 +209,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
             item(key = "head") { PageHead(v.label(), v.kind.icon, stringResource(v.kind.labelRes)) }
             item(key = "type") {
                 Column(Modifier.padding(horizontal = ScreenPadding)) {
-                    SectionTitle(stringResource(R.string.vehicle_type))
+                    SectionTitle(stringResource(R.string.vehicle_type), first = true)
                     KindChips(v.kind, { k -> haptics.tick(); save { it.copy(kind = k) } }, Modifier.padding(bottom = 16.dp))
                 }
                 RowGroup { SettingRow(stringResource(R.string.vehicle_name), v.label()) { renaming = true } }
@@ -267,7 +268,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
             }
             item(key = "style") {
                 SectionTitle(stringResource(R.string.detail_style), Modifier.padding(horizontal = ScreenPadding))
-                SettingRow(stringResource(R.string.settings_sensitivity), stringResource(sensitivityLabels[v.sensitivity.coerceIn(0, 2)])) { sensitivityPicker = true }
+                RowGroup { SettingRow(stringResource(R.string.settings_sensitivity), stringResource(sensitivityLabels[v.sensitivity.coerceIn(0, 2)])) { sensitivityPicker = true } }
             }
             if (v.kind.motorised && s.obdEnabled) item(key = "engine") {
                 val f = com.canis.hejje.ui.rememberFormatter(s.miles)
@@ -286,10 +287,12 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                 }
                 if (canDelete) {
                     SettingRow(stringResource(R.string.vehicle_delete)) {
+                        val was = v
                         scope.launch {
                             container.settings.update { st -> st.copy(vehiclesJson = Garage.encode(st.vehicles.filter { it.id != id })) }
+                            undo.offer(deleted) { container.settings.update { st -> if (st.vehicles.any { it.id == was.id }) st else st.copy(vehiclesJson = Garage.encode(st.vehicles + was)) } }
+                            onBack()
                         }
-                        onBack()
                     }
                 }
                 }
@@ -299,21 +302,21 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
 
     if (renaming) {
         var name by rememberSaveable { mutableStateOf(v.name) }
-        AlertDialog(
+        HejjeDialog(
             onDismissRequest = { renaming = false },
             title = { Text(stringResource(R.string.vehicle_name)) },
             text = { Field(name, { name = it.take(40) }, singleLine = true, placeholder = { Text(v.copy(name = "").label()) }) },
             confirmButton = {
-                TextButton(onClick = { renaming = false; save { it.copy(name = name.trim()) } }) {
-                    Text(stringResource(R.string.action_save), color = LocalPalette.current.accentText)
+                TextAction(onClick = { renaming = false; save { it.copy(name = name.trim()) } }) {
+                    Text(stringResource(R.string.action_save))
                 }
             },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextAction(onClick = { renaming = false }) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
         )
     }
     if (picking) {
         val paired = remember(resume, refresh) { CarBluetooth.paired(context) }
-        AlertDialog(
+        HejjeDialog(
             onDismissRequest = { picking = false },
             title = { Text(stringResource(R.string.vehicle_bt_pick)) },
             text = {
@@ -333,7 +336,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                                 }.heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                androidx.compose.material3.Checkbox(chosen, null)
+                                androidx.compose.material3.Checkbox(chosen, null, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = LocalPalette.current.accent, checkmarkColor = LocalPalette.current.onAccent))
                                 Spacer(Modifier.width(12.dp))
                                 Text(d.name, style = MaterialTheme.typography.bodyLarge)
                             }
@@ -341,7 +344,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { picking = false; refresh++ }) { Text(stringResource(R.string.action_done), color = LocalPalette.current.accentText) } },
+            confirmButton = { TextAction(onClick = { picking = false; refresh++ }) { Text(stringResource(R.string.action_done)) } },
         )
     }
     if (stillPicker) {

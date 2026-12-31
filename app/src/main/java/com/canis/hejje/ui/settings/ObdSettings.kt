@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -37,17 +35,18 @@ import com.canis.hejje.obd.ObdTransport
 import com.canis.hejje.ui.Routes
 import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeCard
+import com.canis.hejje.ui.components.HejjeDialog
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.theme.LocalPalette
-import java.text.DateFormat
-import java.util.Date
 import kotlinx.coroutines.launch
 
 /**
@@ -93,9 +92,10 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
         SwitchRow(stringResource(R.string.engine_voice), stringResource(R.string.engine_voice_summary), s.engineVoice) { v -> set { it.copy(engineVoice = v) } }
         if (s.engineVoice) {
             val none = stringResource(R.string.engine_voice_none)
+            val undo = LocalUndo.current
             DisposableEffect(Unit) { onDispose { container.engineVoice.rest() } }
             SettingRow(stringResource(R.string.engine_voice_test), stringResource(R.string.engine_voice_test_summary), icon = HejjeIcons.Speaker) {
-                container.engineVoice.test { android.widget.Toast.makeText(context.applicationContext, none, android.widget.Toast.LENGTH_LONG).show() }
+                container.engineVoice.test { undo.show(none) }
             }
         }
         }
@@ -104,34 +104,34 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
     Text(
         stringResource(R.string.obd_read_only),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 12.dp),
+        modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp),
     )
 
     renaming?.let { a ->
         var name by remember(a.id) { mutableStateOf(a.name) }
-        AlertDialog(
+        HejjeDialog(
             onDismissRequest = { renaming = null },
             title = { Text(stringResource(R.string.obd_rename)) },
             text = { Field(name, { name = it.take(40) }, singleLine = true) },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = { container.obd.rename(a.id, name.trim()); renaming = null }) {
-                    Text(stringResource(R.string.action_save), color = LocalPalette.current.accentText)
+                TextAction(enabled = name.isNotBlank(), onClick = { container.obd.rename(a.id, name.trim()); renaming = null }) {
+                    Text(stringResource(R.string.action_save))
                 }
             },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextAction(onClick = { renaming = null }) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
         )
     }
     removing?.let { a ->
-        AlertDialog(
+        HejjeDialog(
             onDismissRequest = { removing = null },
             title = { Text(stringResource(R.string.obd_remove_title, a.name)) },
             text = { Text(stringResource(R.string.obd_remove_text)) },
             confirmButton = {
-                TextButton(onClick = { scope.launch { container.obd.forget(a.id) }; removing = null }) {
-                    Text(stringResource(R.string.obd_remove), color = LocalPalette.current.accentText)
+                TextAction(onClick = { scope.launch { container.obd.forget(a.id) }; removing = null }) {
+                    Text(stringResource(R.string.obd_remove))
                 }
             },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextAction(onClick = { removing = null }) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
         )
     }
 }
@@ -144,7 +144,7 @@ private fun AdapterCard(a: ObdAdapter, users: List<String>, onCheck: () -> Unit,
         Row(verticalAlignment = Alignment.CenterVertically) {
             ShapeMark(HejjeIcons.Chip, Modifier.padding(end = 12.dp))
             Text(
-                a.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                a.name, style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
@@ -162,7 +162,8 @@ private fun AdapterCard(a: ObdAdapter, users: List<String>, onCheck: () -> Unit,
                 val readings = profile.pids.count { it % 0x20 != 0 }
                 Text(" · " + pluralStringResource(R.plurals.obd_readings, readings, readings), style = MaterialTheme.typography.bodyMedium)
             }
-            val checked = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(a.checkedAt))
+            val f = com.canis.hejje.ui.rememberFormatter(false)
+            val checked = f.relative(a.checkedAt, System.currentTimeMillis())
             Text(
                 stringResource(R.string.obd_last_checked, checked) + (profile.vin?.let { " · VIN …" + it.takeLast(4) } ?: ""),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -170,12 +171,12 @@ private fun AdapterCard(a: ObdAdapter, users: List<String>, onCheck: () -> Unit,
         }
         Text(
             if (users.isEmpty()) stringResource(R.string.obd_used_by_none) else stringResource(R.string.obd_used_by, users.joinToString(", ")),
-            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp),
         )
-        FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             TonalButton(onClick = onCheck) { Text(stringResource(R.string.obd_check_again)) }
             TonalButton(onClick = onRename) { Text(stringResource(R.string.obd_rename)) }
-            TextButton(onClick = onRemove) { Text(stringResource(R.string.obd_remove)) }
+            TextAction(onClick = onRemove) { Text(stringResource(R.string.obd_remove)) }
         }
     }
 }

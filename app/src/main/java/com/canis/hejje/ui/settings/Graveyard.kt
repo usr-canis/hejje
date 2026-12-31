@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -60,10 +61,12 @@ internal enum class Grave(@StringRes val title: Int, @StringRes val dates: Int, 
 internal fun Graveyard() {
     SectionTitle(stringResource(R.string.grave_title))
     Text(stringResource(R.string.grave_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Grave.entries.chunked(2).forEach { pair ->
+    // Beside each other only where their words fit.
+    val beside = if (LocalConfiguration.current.let { it.screenWidthDp / it.fontScale } < 340) 1 else 2
+    Grave.entries.chunked(beside).forEach { pair ->
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             pair.forEach { Headstone(it, Modifier.weight(1f).fillMaxHeight()) }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
+            if (pair.size < beside) Spacer(Modifier.weight(1f))
         }
     }
 }

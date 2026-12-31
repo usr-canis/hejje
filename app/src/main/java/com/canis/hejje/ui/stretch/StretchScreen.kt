@@ -20,10 +20,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,11 +58,14 @@ import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.SheetPage
+import com.canis.hejje.ui.components.SheetTitle
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
+import com.canis.hejje.ui.components.sliderColors
 import com.canis.hejje.ui.detail.RouteShapeTiles
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapCentre
@@ -153,7 +154,7 @@ fun StretchScreen(
                         haptics.tick()
                         if (!saved) naming = true else scope.launch {
                             val gone = vm.unsave() ?: return@launch
-                            if (undo.snackbar.showSnackbar(removed, undoLabel) == SnackbarResult.ActionPerformed) vm.put(gone)
+                            undo.offer(removed) { vm.put(gone) }
                         }
                     }) {
                         Icon(
@@ -260,7 +261,7 @@ fun StretchScreen(
                             RangeSlider(
                                 value = (p.start - t0).coerceIn(0, t1 - t0).toFloat()..(p.end - t0).coerceIn(0, t1 - t0).toFloat(), valueRange = 0f..(t1 - t0).toFloat(),
                                 onValueChange = { r -> vm.fineTune(t0 + r.start.toLong(), t0 + r.endInclusive.toLong()) },
-                                onValueChangeFinished = { haptics.tick() },
+                                onValueChangeFinished = { haptics.tick() }, colors = sliderColors(),
                                 modifier = Modifier.semantics { contentDescription = tune },
                             )
                         }
@@ -317,15 +318,15 @@ fun StretchScreen(
         val colors = MaterialTheme.colorScheme
         ModalBottomSheet(onDismissRequest = { naming = false }, containerColor = colors.background) {
             Column(Modifier.padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
-                Text(stringResource(if (saved != null) R.string.segment_rename else R.string.segment_save), style = MaterialTheme.typography.titleMedium)
+                SheetTitle(stringResource(if (saved != null) R.string.segment_rename else R.string.segment_save), inset = 0.dp)
                 Field(
                     name, { name = it.take(NAME_MAX) }, singleLine = true, placeholder = { Text(stringResource(R.string.segment_name_hint)) },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { naming = false }) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) }
-                    TextButton(enabled = name.isNotBlank(), onClick = { haptics.confirm(); if (saved != null) vm.rename(name) else vm.save(name); naming = false }) {
-                        Text(stringResource(R.string.action_save), color = LocalPalette.current.accentText)
+                    TextAction(onClick = { naming = false }) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) }
+                    TextAction(enabled = name.isNotBlank(), onClick = { haptics.confirm(); if (saved != null) vm.rename(name) else vm.save(name); naming = false }) {
+                        Text(stringResource(R.string.action_save))
                     }
                 }
             }
@@ -388,7 +389,7 @@ private fun Hours(s: StretchSummary, f: Formatter) {
     val worst = s.worstHour ?: return
     Text(
         stringResource(R.string.stretch_hours, hour(best.first), f.exact(best.second), hour(worst.first), f.exact(worst.second)),
-        Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

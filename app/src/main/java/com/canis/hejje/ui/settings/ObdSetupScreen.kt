@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +67,7 @@ import com.canis.hejje.ui.components.PageHead
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.theme.LocalPalette
@@ -130,7 +130,7 @@ fun ObdSetupScreen(checkAddress: String?, forVehicle: Long? = null, onBack: () -
         PageHead(stringResource(if (checkAddress != null) R.string.obd_check_title else R.string.obd_add_title), HejjeIcons.Chip)
         if (!granted) {
             EmptyState(stringResource(R.string.obd_need_permission)) {
-                TextButton(onClick = { ask.launch(ObdScanner.permissions()) }) { Text(stringResource(R.string.action_allow), color = LocalPalette.current.accentText) }
+                TextAction(onClick = { ask.launch(ObdScanner.permissions()) }) { Text(stringResource(R.string.action_allow)) }
             }
             return@Column
         }
@@ -150,8 +150,8 @@ fun ObdSetupScreen(checkAddress: String?, forVehicle: Long? = null, onBack: () -
                             style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
                         )
                         if (scanning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalPalette.current.accent)
-                        else TextButton(onClick = { scanRound++ }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Text(stringResource(R.string.obd_scan_again), color = LocalPalette.current.accentText)
+                        else TextAction(onClick = { scanRound++ }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text(stringResource(R.string.obd_scan_again))
                         }
                     }
                     if (devices.isEmpty() && !scanning) {

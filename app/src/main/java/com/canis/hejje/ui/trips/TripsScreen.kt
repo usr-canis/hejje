@@ -139,7 +139,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
                 stickyHeader(key = "day-${group.day}") {
                     Row(
                         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = ScreenPadding).padding(top = if (index == 0) 12.dp else 24.dp, bottom = 10.dp),
+                            .padding(horizontal = ScreenPadding).padding(top = if (index == 0) 12.dp else 28.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // The date opens a list of months, once there is more than one.

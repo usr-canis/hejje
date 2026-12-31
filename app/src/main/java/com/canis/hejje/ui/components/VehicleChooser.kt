@@ -1,7 +1,6 @@
 package com.canis.hejje.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,15 +13,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -31,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,7 +67,7 @@ fun VehicleChooser(
     val palette = LocalPalette.current
     var id by rememberSaveable { mutableLongStateOf(selectedId) }
     var asPassenger by rememberSaveable { mutableStateOf(passenger) }
-    AlertDialog(
+    HejjeDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.vehicle_choose)) },
         text = {
@@ -97,16 +96,16 @@ fun VehicleChooser(
                         Text(stringResource(R.string.passenger_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Switch(asPassenger, null)
+                    Switch(asPassenger, null, colors = SwitchDefaults.colors(checkedTrackColor = palette.accent, checkedThumbColor = palette.onAccent))
                 }
             }
         },
         // A vehicle, or "passenger" (a cab, a bus): not set and not a passenger answers nothing.
         confirmButton = {
-            TextButton(onClick = { onDone(id, asPassenger) }, enabled = id != Vehicle.UNSET_ID || asPassenger) {
+            TextAction(onClick = { onDone(id, asPassenger) }, enabled = id != Vehicle.UNSET_ID || asPassenger) {
                 Text(stringResource(R.string.action_done), color = if (id != Vehicle.UNSET_ID || asPassenger) palette.accentText else Color.Unspecified)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextAction(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     )
 }

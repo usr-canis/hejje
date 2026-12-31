@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -62,6 +61,7 @@ import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.rememberFormatter
@@ -155,13 +155,13 @@ fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, se
                 if (total == 0) item(key = "empty") {
                     if (state.busy != null && all == 0) EmptyState("Fetching your trips from GitHub…")
                     else if (all > 0) EmptyState(stringResource(R.string.trips_no_match))
-                    else if (!state.connected) EmptyState("Connect the GitHub repository your phones back up to, and your trips appear here.") { Button(onSync) { Text("Connect") } }
+                    else if (!state.connected) EmptyState("Connect the GitHub repository your phones back up to, and your trips appear here.") { MainButton(onSync) { Text("Connect to GitHub") } }
                     else EmptyState(state.error ?: "No trips in the repository yet. Back up from a phone, then sync.")
                 }
                 days.entries.forEachIndexed { index, (day, trips) ->
                     stickyHeader(key = "day-$day") {
                         Row(
-                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = ScreenPadding).padding(top = if (index == 0) 12.dp else 24.dp, bottom = 10.dp),
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = ScreenPadding).padding(top = if (index == 0) 12.dp else 28.dp, bottom = 10.dp),
                             Arrangement.SpaceBetween,
                         ) {
                             Text(f.dayLabel(day, LocalDate.now()), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -193,8 +193,9 @@ private fun SyncCard(state: Desk.State, f: Formatter, more: () -> Unit, sync: ()
             Text(syncLine(state, f), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = if (state.error != null && !state.offline) MaterialTheme.colorScheme.error else ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = ink)
         }
-        Button(if (state.connected) sync else more, Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp), enabled = state.busy == null) {
-            Text(if (!state.connected) "Connect to GitHub" else stringResource(if (state.busy == null) R.string.github_sync_now else R.string.github_syncing), style = MaterialTheme.typography.titleSmall)
+        // An empty list says the same in more words, and has the button.
+        if (state.connected) MainButton(sync, Modifier.padding(top = 8.dp).fillMaxWidth(), enabled = state.busy == null) {
+            Text(stringResource(if (state.busy == null) R.string.github_sync_now else R.string.github_syncing))
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.canis.hejje.desktop
 
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
@@ -17,8 +18,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
-import androidx.compose.ui.geometry.Size
 import com.canis.hejje.ui.theme.HejjeTheme
+import java.io.File
+import java.nio.file.Files
+import javax.imageio.ImageIO
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,9 +30,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.nio.file.Files
-import javax.imageio.ImageIO
 
 /** The pages used as a person would: what is clicked and typed must end up in the library. */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
@@ -58,7 +58,7 @@ class ClickTest {
         ImageIO.write(onAllNodes(isRoot()).onFirst().captureToImage().toAwtImage(), "png", File("build/screens/$name.png"))
     }
 
-    @Test fun aNoteAndATagEndUpInTheLibrary() = app { d, _ ->
+    @Test fun aNoteAndATagEndUpInTheLibrary() = app(height = 1200) { d, _ ->
         there("Add a note")
         val id = d.library.trips(Filter(twins = false), 1).single().id
         onNodeWithText("Add a note").performTextInput("Rain on the way")

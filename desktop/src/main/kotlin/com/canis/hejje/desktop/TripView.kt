@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -29,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +80,7 @@ import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeCard
+import com.canis.hejje.ui.components.HejjeDialog
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
@@ -92,6 +90,7 @@ import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.Tone
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.VehicleLabel
@@ -329,7 +328,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         more = R.string.sheet_more, backLeaves = true,
         head = {
             sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> part = p } }
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(
                     f.dayLabel(dayOf(trip.startTime), LocalDate.now()) + "  ·  " + f.time(trip.startTime) + " – " + f.time(trip.endTime) + "  ·  " + o.source,
@@ -341,7 +340,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
     ) {
         item(key = "figures") {
             val parked = com.canis.hejje.ui.detail.parkedMs(trip.stoppedMs, o.cover)
-            StatRow(last = false) {
+            StatRow(last = false, gap = 8.dp) {
                 StatTile(stringResource(R.string.stat_distance), f.distance(trip.distanceM), Modifier.weight(1f), tone = Tone.DISTANCE)
                 StatTile(com.canis.hejje.ui.detail.timeLabel(parked), com.canis.hejje.ui.detail.timeText(trip.driveMs, parked, f), Modifier.weight(1f), tone = Tone.TIME)
                 StatTile(stringResource(R.string.stat_moving), f.duration(trip.movingMs), Modifier.weight(1f))
@@ -352,15 +351,15 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                 StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
             }
         }
-        sky.scene?.let { scene -> if (part != 0) item(key = "part") { partText(scene, part, f)?.let { Text(it, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } } }
+        sky.scene?.let { scene -> if (part != 0) item(key = "part") { partText(scene, part, f)?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } } }
         o.gap?.let { gap -> item(key = "gap") { Text(startGapText(gap, o.gapM, f), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } }
         o.page.twin?.let { other ->
             item(key = "twin") {
                 HejjeCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Text("Also recorded by ${lib.deviceName(other.source)}. ${if (o.page.row.twin != null) "That one" else "This one"} counts in the totals; both are kept.", style = MaterialTheme.typography.bodyMedium)
                     Row {
-                        TextButton({ go(other.id) }) { Text("Show the other", color = palette.accentText) }
-                        TextButton({ edit { it.setSeparate(id, true) } }) { Text("Two different drives", color = palette.accentText) }
+                        TextAction({ go(other.id) }) { Text("Show the other") }
+                        TextAction({ edit { it.setSeparate(id, true) } }) { Text("Two different drives") }
                     }
                 }
             }
@@ -386,7 +385,6 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         item(key = "timeline") {
             TimeSection(o.stats, f, o.cover) {
                 if (o.timeline.size > 2) {
-                    Spacer(Modifier.height(8.dp))
                     TripTimeline(o.timeline, emptyMap(), trip.startPlace, trip.endPlace, f) { points, at, time -> showPartAt(time); focus = points; spot = at }
                 }
             }
@@ -445,9 +443,9 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
 
 /** A small question with one thing to do. */
 @Composable
-internal fun Ask(title: String, yes: String, ready: Boolean, close: () -> Unit, done: () -> Unit, content: @Composable () -> Unit) = AlertDialog(
-    close, { TextButton({ done(); close() }, enabled = ready) { Text(yes, color = LocalPalette.current.accentText) } }, title = { Text(title, style = MaterialTheme.typography.titleMedium) },
-    dismissButton = { TextButton(close) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+internal fun Ask(title: String, yes: String, ready: Boolean, close: () -> Unit, done: () -> Unit, content: @Composable () -> Unit) = HejjeDialog(
+    close, { TextAction({ done(); close() }, enabled = ready) { Text(yes) } }, title = { Text(title) },
+    dismissButton = { TextAction(close) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } },
 )
 

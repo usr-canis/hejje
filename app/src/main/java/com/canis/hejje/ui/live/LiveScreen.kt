@@ -230,7 +230,7 @@ internal fun rememberNow(): Long {
 
 /** The speed, and beside it the road and the area: always in view on the live page, also with the sheet down, and on the recording card. */
 @Composable
-internal fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive?, road: String?, area: String?, f: Formatter, text: Color, muted: Color) {
+internal fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive?, road: String?, area: String?, f: Formatter, text: Color, muted: Color, /** That it records is said above it already. */ told: Boolean = false) {
     val s = ShownSpeed.of(live, obd, rememberNow())
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 72.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val said = s.said(f)
@@ -244,7 +244,7 @@ internal fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive?, road: 
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(f.speedUnit, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1)
             Text(
-                road ?: area ?: status, style = MaterialTheme.typography.titleMedium, color = text,
+                road ?: area ?: if (told) "" else status, style = MaterialTheme.typography.titleMedium, color = text,
                 maxLines = if (road != null && area != null) 1 else 3, overflow = TextOverflow.Ellipsis,
             )
             if (road != null && area != null) Text(area, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 3, overflow = TextOverflow.Ellipsis)

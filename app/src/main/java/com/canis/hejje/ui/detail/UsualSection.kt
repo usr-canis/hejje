@@ -29,7 +29,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,8 +43,10 @@ import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.LinkRow
+import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.unitWhole
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
@@ -77,8 +78,7 @@ internal fun UsualSection(state: UsualState, f: Formatter, onSimilar: () -> Unit
             RowGroup(inset = 0.dp) { LinkRow(stringResource(R.string.usual_all), stringResource(R.string.usual_all_note), HejjeIcons.History, inset = 0.dp, onClick = onSimilar) }
         }
         if (state.segments.isNotEmpty()) {
-            SmallTitle(stringResource(R.string.usual_segments), top = if (u != null) 16 else 0)
-            Spacer(Modifier.height(4.dp))
+            PartTitle(stringResource(R.string.usual_segments))
             RowGroup(inset = 0.dp) { for (s in state.segments) LinkRow(s.segment.name, segmentText(s, f), HejjeIcons.Star, inset = 0.dp, blob = Blob.OCTAGON) { onSaved(s.segment.id) } }
         }
     }
@@ -136,7 +136,7 @@ private fun UsualFigures(u: Usual, f: Formatter) {
     val standing = u.standingDiffMs.wholeMinutes()
     val total = (u.standingDiffMs + u.movingDiffMs).wholeMinutes()
     if (total != 0L) {
-        SmallTitle(stringResource(R.string.usual_split, f.duration(abs(total))))
+        PartTitle(stringResource(R.string.usual_split, f.duration(abs(total))))
         Text(stringResource(R.string.usual_split_note, f.duration(u.averageMs)), style = small, color = muted)
         val most = max(abs(standing), abs(total - standing))
         Spacer(Modifier.height(8.dp))
@@ -154,25 +154,21 @@ private fun UsualFigures(u: Usual, f: Formatter) {
         }
     }
     u.trend?.let { (now, before) ->
-        SmallTitle(stringResource(R.string.usual_lately))
+        PartTitle(stringResource(R.string.usual_lately))
         Text(stringResource(R.string.usual_trend, f.duration(now), f.duration(before)), style = small, color = muted)
     }
 }
-
-@Composable
-private fun SmallTitle(text: String, top: Int = 24) =
-    Text(text, Modifier.padding(top = top.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
 
 /** This drive beside one or two others: total time, standing still, average speed. */
 @Composable
 private fun Figures(me: DriveTime, others: List<Pair<String, DriveTime>>, f: Formatter) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable fun line(label: String, cells: List<String>, head: Boolean = false) =
-        Row(Modifier.fillMaxWidth().heightIn(min = if (head) 32.dp else 44.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (head) 32.dp else 48.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1.1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             cells.forEachIndexed { i, c ->
                 Text(
-                    c, Modifier.weight(1f).padding(start = 8.dp), maxLines = 2, textAlign = TextAlign.End,
+                    if (head) c else c.unitWhole(), Modifier.weight(1f).padding(start = 8.dp), maxLines = 2, textAlign = TextAlign.End,
                     style = if (head) MaterialTheme.typography.labelMedium else if (i == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
                     color = if (head) muted else MaterialTheme.colorScheme.onSurface,
                 )

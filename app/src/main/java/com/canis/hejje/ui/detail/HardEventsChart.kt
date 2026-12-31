@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,15 +59,16 @@ fun HardEventsChart(
     val over = remember(chart, f) { chart?.over(f) }
     // In line with the graphs above it when it is one of a trip's.
     fun along(t: Long) = if (chart != null && chart.size > 1) chart.at(t) else ((t - start).toFloat() / span).coerceIn(0f, 1f)
+    val said = listOf(false to R.plurals.hard_accel_count, true to R.plurals.hard_brake_count).map { (b, name) -> events.count { it.brake == b }.let { pluralStringResource(name, it, it) } }.joinToString(", ")
     Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Legend(accel, accelLabel)
             Legend(brake, brakeLabel)
         }
         Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Canvas(
                 Modifier.fillMaxWidth().height(150.dp)
-                    .semantics { contentDescription = "${events.count { !it.brake }} / ${events.count { it.brake }}" }
+                    .semantics { contentDescription = said }
                     .pointerInput(events, chart) {
                         fun near(p: Offset): HardEvent? {
                             val mid = size.height / 2f

@@ -22,7 +22,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -161,7 +160,7 @@ fun SqlKeys(offers: List<SqlHelp.Offer>, onOffer: (SqlHelp.Offer) -> Unit, onSig
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
                     SIGNS.forEach { s ->
-                        Box(Modifier.focusProperties { canFocus = false }.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onSign(s) }.size(44.dp, 48.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.focusProperties { canFocus = false }.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onSign(s) }.size(48.dp), contentAlignment = Alignment.Center) {
                             Text(s, style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace))
                         }
                     }

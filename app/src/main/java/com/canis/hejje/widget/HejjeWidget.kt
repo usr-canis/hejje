@@ -85,7 +85,7 @@ abstract class HejjeWidget : GlanceAppWidget() {
             val monday = Insights.weekStart(LocalDate.now(zone))
             val week = trips.filter { Insights.dayOf(it.trip.startTime, zone) >= monday }
             val line = if (week.isEmpty()) context.getString(R.string.week_none) else context.getString(
-                R.string.week_line, context.resources.getQuantityString(R.plurals.trip_count, week.size, week.size), f.duration(week.sumOf { it.trip.movingMs }),
+                R.string.week_line, context.resources.getQuantityString(R.plurals.trip_count, week.size, week.size), f.duration(week.sumOf { it.trip.driveMs }),
             )
             val lat = settings.parkedLat
             val lon = settings.parkedLon

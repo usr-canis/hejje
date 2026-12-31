@@ -11,14 +11,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +45,7 @@ import com.canis.hejje.data.NotWhole
 import com.canis.hejje.data.PullFrequency
 import com.canis.hejje.data.UnsafeError
 import com.canis.hejje.domain.TripJoin
+import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
@@ -56,9 +54,11 @@ import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PageHead
+import com.canis.hejje.ui.components.ProgressBar
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.rememberFormatter
 import java.io.IOException
@@ -146,7 +146,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     Text(stringResource(R.string.github_steps), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            SectionTitle(stringResource(R.string.github_where))
+            SectionTitle(stringResource(R.string.github_where), first = config.on && !open)
             if (config.on && !open) {
                 val expired = !status.ok && status.message == GithubBackup.Reason.BAD_TOKEN.name
                 RowGroup(inset = 0.dp) { SettingRow(
@@ -229,9 +229,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                 }
                 if (below.isNotEmpty()) Text(below, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (left != null && status.trips > 0) {
-                    LinearProgressIndicator(
-                        progress = { (status.trips - toPush).coerceAtLeast(0) / status.trips.toFloat() }, Modifier.fillMaxWidth().padding(top = 16.dp), drawStopIndicator = {},
-                    )
+                    ProgressBar(Modifier.padding(top = 16.dp)) { (status.trips - toPush).coerceAtLeast(0) / status.trips.toFloat() }
                 }
                 val told = listOfNotNull(
                     result, if (synced.twins > 0) pluralStringResource(R.plurals.github_twins, synced.twins, synced.twins) else null, if (synced.unreadable > 0) pluralStringResource(R.plurals.github_unreadable, synced.unreadable, synced.unreadable) else null, if (status.damaged > 0) pluralStringResource(R.plurals.github_damaged, status.damaged, status.damaged) else null,
@@ -265,7 +263,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                 MainButton(enabled = !busy, onClick = { run(R.string.github_sync_failed) { github.syncBoth() } }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                     Text(stringResource(R.string.github_sync_now))
                 }
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Action(stringResource(R.string.github_push), stringResource(R.string.github_push_what), !busy) { run(R.string.github_push_failed) { github.sync() } }
                     Action(stringResource(R.string.github_pull), stringResource(R.string.github_pull_what), !busy) { run(R.string.github_pull_failed) { github.pull() } }
                 }
@@ -316,7 +314,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     Text(if (ready > 0) pluralStringResource(R.plurals.github_restore_ready, ready, ready) else stringResource(R.string.github_restore_ready_other), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
                     MainButton({ com.canis.hejje.ui.restart(context) }, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.github_restore_open)) }
                 }
-                TextButton(
+                TextAction(
                     onClick = { github.turnOff(); repo = ""; result = null; open = true }, modifier = Modifier.padding(top = 8.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 ) { Text(stringResource(R.string.github_off)) }
@@ -383,7 +381,7 @@ private fun androidx.compose.foundation.layout.RowScope.Action(title: String, wh
 /** Something only the person can decide: about deleting, so in plain words. */
 @Composable
 private fun Question(title: String, text: String, names: String, enabled: Boolean, yes: String, onYes: () -> Unit, no: String, onNo: () -> Unit) {
-    Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(20.dp)) {
+    Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.primaryContainer).padding(16.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
         if (names.isNotBlank()) Small(names, Modifier.padding(top = 4.dp))

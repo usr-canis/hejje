@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,7 +48,9 @@ import com.canis.hejje.ui.components.PageHead
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.TonalButton
+import com.canis.hejje.ui.components.icon
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.map.MapMarker
@@ -59,7 +60,7 @@ import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.Wordmark
 import kotlinx.coroutines.launch
 
-/** Where the car was when its Bluetooth last disconnected, with a way back to it. */
+/** Where the vehicle was when its Bluetooth last disconnected, with a way back to it. */
 @Composable
 fun ParkedScreen(onBack: () -> Unit) {
     val container = LocalContainer.current
@@ -79,7 +80,7 @@ fun ParkedScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         HejjeTopBar("", onBack)
         if (lat == null || lon == null) {
-            PageHead(label, HejjeIcons.Car)
+            PageHead(label, s.vehicle(s.lastVehicleId).kind.icon)
             EmptyState(stringResource(R.string.parked_empty))
             return@Column
         }
@@ -92,7 +93,7 @@ fun ParkedScreen(onBack: () -> Unit) {
         val fixAt = remember(s.parkedAt) { com.canis.hejje.recording.ParkedFix.of(context, s.parkedAt) }
         val vehicle = s.vehicle(s.lastVehicleId).label()
         PageHead(
-            place ?: label, HejjeIcons.Car,
+            place ?: label, s.vehicle(s.lastVehicleId).kind.icon,
             if (fixAt != null) stringResource(R.string.parked_unknown, f.time(fixAt)) else stringResource(R.string.parked_since, vehicle, f.time(s.parkedAt), f.relative(s.parkedAt, System.currentTimeMillis())), blob = Blob.SQUARE,
         )
         Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = ScreenPadding).clip(CardShape)) {
@@ -114,7 +115,7 @@ fun ParkedScreen(onBack: () -> Unit) {
                 }
                 TonalButton(onBack) { Text(stringResource(R.string.action_close)) }
             }
-            TextButton(
+            TextAction(
                 onClick = {
                     val at = s.parkedAt
                     container.scope.launch { container.settings.update { it.copy(parkedLat = null, parkedLon = null, parkedAt = 0) } }

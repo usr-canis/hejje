@@ -39,8 +39,10 @@ import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.ListRow
+import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.SheetTitle
 import com.canis.hejje.ui.components.TonalButton
 import java.io.IOException
 import java.time.Month
@@ -212,7 +214,7 @@ internal fun WildlifeSection(state: WildState, mine: List<MySighting>, f: Format
             } }
         }
         if (mine.isNotEmpty()) {
-            Text(stringResource(R.string.wild_mine), Modifier.padding(top = if (state.places.isNotEmpty()) 16.dp else 0.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+            PartTitle(stringResource(R.string.wild_mine))
             RowGroup(Modifier.padding(top = 4.dp), inset = 0.dp) { for (s in mine) {
                 val name = s.entity.name ?: stringResource(AnimalIcons.label(s.animal))
                 AnimalRow(
@@ -254,15 +256,15 @@ internal fun WildPlaceSheet(place: WildPlace, month: Int, f: Formatter, onDismis
             item {
                 val years = place.found.years
                 val when_ = if (years.isEmpty()) monthsText(month) else stringResource(R.string.wild_years, monthsText(month), if (years.first == years.last) "${years.first}" else "${years.first}–${years.last}")
-                Headline(place.title(), stringResource(R.string.usual_joined, stringResource(R.string.wild_of_drive, f.distance(place.found.stretch.km * 1000)), when_))
+                SheetTitle(place.title(), stringResource(R.string.usual_joined, stringResource(R.string.wild_of_drive, f.distance(place.found.stretch.km * 1000)), when_), inset = 0.dp)
             }
             for ((title, note, list) in listOf(
                 Triple(R.string.wild_in_forest, R.string.wild_in_forest_note, place.found.hidden), Triple(R.string.wild_by_road, R.string.wild_by_road_note, place.found.near),
             )) {
                 if (list.isEmpty()) continue
                 item {
-                    Text(stringResource(title), Modifier.padding(top = 24.dp), style = MaterialTheme.typography.titleSmall)
-                    Text(if (note == R.string.wild_by_road_note) stringResource(note, f.distance(Wildlife.NEAR_KM * 1000).replace(Regex("[.,]0(?= )"), "")) else stringResource(note), Modifier.padding(top = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
+                    PartTitle(stringResource(title))
+                    Text(if (note == R.string.wild_by_road_note) stringResource(note, f.distance(Wildlife.NEAR_KM * 1000).replace(Regex("[.,]0(?= )"), "")) else stringResource(note), Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
                 }
                 item { RowGroup(Modifier.padding(top = 8.dp), inset = 0.dp) { for (it in list.take(SHOWN)) AnimalRow(it.animal, false, it.name, it.sci, pluralStringResource(R.plurals.wild_records, it.count, it.count)) } }
                 if (list.size > SHOWN) item { Text(stringResource(R.string.wild_and_more, list.size - SHOWN), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = muted) }

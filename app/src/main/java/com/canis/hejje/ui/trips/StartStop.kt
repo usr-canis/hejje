@@ -98,9 +98,9 @@ internal fun DriveButtons(live: LiveState, modifier: Modifier = Modifier, mark: 
 private fun Small(icon: ImageVector, text: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick, Modifier.heightIn(min = 72.dp).widthIn(min = 76.dp), shape = RoundedCornerShape(24.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        Column(Modifier.padding(8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Icon(icon, null, Modifier.size(20.dp))
-            Text(text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Text(text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1)
         }
     }
 }
@@ -108,9 +108,9 @@ private fun Small(icon: ImageVector, text: String, onClick: () -> Unit) {
 @Composable
 private fun RowScope.Big(icon: ImageVector, text: String, back: Color, ink: Color, share: Float = 1f, onClick: () -> Unit) {
     Surface(onClick, Modifier.weight(share).heightIn(min = 72.dp), shape = RoundedCornerShape(24.dp), color = back, contentColor = ink) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(20.dp))
-            Text(text, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

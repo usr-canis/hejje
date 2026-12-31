@@ -36,6 +36,7 @@ import com.canis.hejje.domain.SqlText
 import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.SheetTitle
 import com.canis.hejje.ui.theme.LocalPalette
 
 /** Every table and column a query can read: what it holds, its unit and what it is joined by. */
@@ -65,7 +66,7 @@ fun SchemaSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
                     if (columns.isEmpty()) return@forEach
                     any = true
                     item(key = table.name) {
-                        Column(Modifier.fillMaxWidth().clickable { onPick(table.name) }.padding(horizontal = ScreenPadding).padding(top = 24.dp, bottom = 8.dp)) {
+                        Column(Modifier.fillMaxWidth().clickable { onPick(table.name) }.padding(horizontal = ScreenPadding).padding(top = 28.dp, bottom = 8.dp)) {
                             Text(table.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace), color = accent)
                             Text(words[table.name].orEmpty(), style = MaterialTheme.typography.bodyMedium, color = muted)
                             if ("trip_id" in table.columns) Text("${table.name}.trip_id = trips.id", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = muted)

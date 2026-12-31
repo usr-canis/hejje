@@ -20,16 +20,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -62,19 +60,21 @@ import com.canis.hejje.domain.Insights
 import com.canis.hejje.recording.Health
 import com.canis.hejje.recording.HealthId
 import com.canis.hejje.ui.components.Chevron
+import com.canis.hejje.ui.components.HejjeDialog
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.PageHead
+import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.RowOf
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.rowTile
 import com.canis.hejje.ui.rememberFormatter
-import com.canis.hejje.ui.theme.LocalPalette
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -125,12 +125,12 @@ fun rememberFixer(onCar: () -> Unit, told: Boolean = false, onDone: () -> Unit =
     }
     // Android wants it said beforehand what a location read in the background is for. [told]: the page says it already.
     var tell by remember { mutableStateOf(false) }
-    if (tell && Build.VERSION.SDK_INT >= 29) AlertDialog(
+    if (tell && Build.VERSION.SDK_INT >= 29) HejjeDialog(
         onDismissRequest = { tell = false },
         title = { Text(stringResource(R.string.onboarding_background_title)) },
         text = { Text(stringResource(R.string.onboarding_background_body)) },
-        confirmButton = { TextButton(onClick = { tell = false; permissions.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) }) { Text(stringResource(R.string.onboarding_background_action)) } },
-        dismissButton = { TextButton(onClick = { tell = false }) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { TextAction(onClick = { tell = false; permissions.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) }) { Text(stringResource(R.string.onboarding_background_action)) } },
+        dismissButton = { TextAction(onClick = { tell = false }) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     )
     val settingsPage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onDone() }
     fun open(intent: Intent) {
@@ -200,7 +200,7 @@ fun HealthScreen(onBack: () -> Unit, onCar: () -> Unit, onTrip: (Long) -> Unit =
         HejjeTopBar("", onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 32.dp)) {
             item {
-                PageHead(stringResource(R.string.settings_health), HejjeIcons.Record, stringResource(R.string.health_intro), 0.dp)
+                PageHead(stringResource(R.string.settings_health), HejjeIcons.Heart, stringResource(R.string.health_intro), 0.dp)
                 StateCard(blocking == 0, stringResource(if (blocking == 0) R.string.health_all_good else R.string.health_needs_attention), pluralStringResource(R.plurals.health_checked, items.size, items.count { it.ok }, items.size))
                 Spacer(Modifier.height(16.dp))
             }
@@ -211,8 +211,8 @@ fun HealthScreen(onBack: () -> Unit, onCar: () -> Unit, onTrip: (Long) -> Unit =
                     if (item.id == HealthId.CAR && item.ok) Garage.active(s.vehicles).flatMap { it.devices }.distinctBy { it.address.lowercase() }.joinToString(", ") { it.name } else stringResource(if (item.ok) t.ok else t.bad),
                     { StateMark(item.ok, if (item.required) HejjeIcons.Warning else HejjeIcons.Info) }, inset = 0.dp,
                     end = if (item.ok) null else ({
-                        TextButton(onClick = { fix(item.id) }) {
-                            Text(stringResource(if (item.id == HealthId.MAKER) R.string.action_open else R.string.action_fix), color = LocalPalette.current.accentText)
+                        TextAction(onClick = { fix(item.id) }) {
+                            Text(stringResource(if (item.id == HealthId.MAKER) R.string.action_open else R.string.action_fix))
                         }
                     }),
                 ) }
@@ -225,8 +225,8 @@ fun HealthScreen(onBack: () -> Unit, onCar: () -> Unit, onTrip: (Long) -> Unit =
                     if (problem != null) ListRow(
                         stringResource(R.string.health_last_problem), f.relative(s.lastProblemAt, System.currentTimeMillis()) + ": " + problem, { StateMark(false) }, inset = 0.dp,
                         end = {
-                            TextButton(onClick = { scope.launch { container.settings.update { it.copy(lastProblem = null, lastProblemAt = 0) } } }) {
-                                Text(stringResource(R.string.action_clear), color = LocalPalette.current.accentText)
+                            TextAction(onClick = { scope.launch { container.settings.update { it.copy(lastProblem = null, lastProblemAt = 0) } } }) {
+                                Text(stringResource(R.string.action_clear))
                             }
                         },
                     )
@@ -246,8 +246,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.activityLog(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle(stringResource(R.string.health_activity), Modifier.weight(1f))
             if (entries.isNotEmpty()) {
-                TextButton(onClick = { shareLog(context, entries, f) }, modifier = Modifier.padding(top = 16.dp)) {
-                    Text(stringResource(R.string.health_share_log), color = LocalPalette.current.accentText)
+                TextAction(onClick = { shareLog(context, entries, f) }, modifier = Modifier.padding(top = 16.dp).offset(x = 12.dp)) {
+                    Text(stringResource(R.string.health_share_log))
                 }
             }
         }
@@ -259,10 +259,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.activityLog(
     val today = LocalDate.now(zone)
     entries.groupBy { Insights.dayOf(it.t, zone) }.forEach { (day, list) ->
         item(key = "day-$day") {
-            Text(
-                f.dayLabel(day, today), style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() },
-            )
+            PartTitle(f.dayLabel(day, today))
         }
         itemsIndexed(list, key = { _, it -> it.id }) { i, e ->
             val tripId = e.tripId
@@ -272,7 +269,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.activityLog(
                         .semantics(mergeDescendants = true) {},
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(f.time(e.t, zone), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(56.dp))
+                    Text(f.time(e.t, zone), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(com.canis.hejje.ui.detail.timeWidth() + 8.dp), maxLines = 1, softWrap = false)
                     Text(describeLog(context, e, f), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     if (tripId != null) Chevron()
                 }

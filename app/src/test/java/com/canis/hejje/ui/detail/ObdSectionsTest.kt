@@ -4,13 +4,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.graphics.asAndroidBitmap
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.theme.HejjeTheme
@@ -56,7 +56,7 @@ class ObdSectionsTest {
 
     @Test fun readForAPartOnly_isSaid_andHealthNobodyReadIsNotOff() {
         rule.setContent { HejjeTheme { Column(Modifier.verticalScroll(rememberScrollState())) { ObdSections(stats(.8f, FloatArray(40) { 2f }).copy(share = .4f), Formatter(), healthRead = false) } } }
-        rule.onNodeWithText("The adapter was read for 40 % of this drive.", substring = true).assertExists()
+        rule.onNodeWithText("The adapter was read for 40% of this drive.", substring = true).assertExists()
         rule.onNodeWithText("Speed source", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Off").assertDoesNotExist()
         rule.onAllNodesWithText("Not read").fetchSemanticsNodes().let { org.junit.Assert.assertEquals(2, it.size) }

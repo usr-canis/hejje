@@ -17,14 +17,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,13 +52,16 @@ import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.ui.components.AnimalIcons
 import com.canis.hejje.ui.components.Blob
+import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.components.sliderColors
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.map.TripMap
@@ -102,13 +104,15 @@ class SightingViewModel(private val container: AppContainer, tripId: Long, id: L
     class State(val routes: List<MapRoute>, val road: SightingRoad, val old: SightingEntity?)
 
     val state = MutableStateFlow<State?>(null)
+    /** There is no route to put an animal on. */
+    val nothing = MutableStateFlow(false)
     val miles get() = container.settings.current.miles
 
     init {
         viewModelScope.launch {
             val segments = container.trips.segments(tripId)
             val points = Gpx.pointsOf(segments, emptyList())
-            if (points.sumOf { it.size } < 2) return@launch
+            if (points.sumOf { it.size } < 2) { nothing.value = true; return@launch }
             state.value = State(segments.map { MapRoute.of(it.data.route) }.filter { it.size > 0 }, SightingRoad(points.flatten()), container.db.sightings().byId(id))
         }
     }
@@ -139,7 +143,13 @@ fun SightingScreen(tripId: Long, id: Long, onBack: () -> Unit) {
     val msgRemoved = stringResource(R.string.sighting_removed)
     Column(Modifier.fillMaxSize()) {
         HejjeTopBar(stringResource(if (id > 0) R.string.sighting_edit else R.string.sighting_add), onBack)
-        val s = state ?: return@Column
+        val nothing by vm.nothing.collectAsStateWithLifecycle()
+        val s = state
+        if (s == null) {
+            if (nothing) EmptyState(stringResource(R.string.sighting_none))
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Column
+        }
         val road = s.road
         val old = s.old
         // One seen on another drive keeps its place and time until it is moved.
@@ -165,7 +175,7 @@ fun SightingScreen(tripId: Long, id: Long, onBack: () -> Unit) {
                 val where = stringResource(R.string.sighting_where)
                 Slider(
                     road.fraction(at), { at = road.at(it); moved = true }, Modifier.semantics { contentDescription = where },
-                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
+                    colors = sliderColors(),
                 )
                 // Labels need the room: fewer in a row on a small screen or with large text.
                 val across = if (LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 350) 4 else 6
@@ -198,7 +208,7 @@ fun SightingScreen(tripId: Long, id: Long, onBack: () -> Unit) {
                 Text(stringResource(R.string.sighting_private), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodySmall, color = muted)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (old != null) TextButton(onClick = { haptics.confirm(); vm.remove(old) { back -> undo.offer(msgRemoved) { back() }; onBack() } }) { Text(stringResource(R.string.action_delete), color = colors.error) }
+                if (old != null) TextAction(onClick = { haptics.confirm(); vm.remove(old) { back -> undo.offer(msgRemoved) { back() }; onBack() } }) { Text(stringResource(R.string.action_delete), color = colors.error) }
                 MainButton(
                     onClick = {
                         haptics.confirm()

@@ -40,12 +40,12 @@ fun Pick(
     leadingIcon: (@Composable () -> Unit)? = null, trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val round by animateDpAsState(if (selected) 22.dp else 14.dp, label = "round")
+    val round by animateDpAsState(if (selected) 24.dp else 14.dp, label = "round")
     val back by animateColorAsState(if (selected) colors.primaryContainer else colors.surfaceContainerLow, label = "back")
     val ink = if (selected) colors.onPrimaryContainer else colors.onSurface
     Row(
         modifier.clip(RoundedCornerShape(round)).background(back).clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { this.selected = selected }.heightIn(min = 44.dp).padding(start = if (leadingIcon != null) 12.dp else 16.dp, end = if (trailingIcon != null) 10.dp else 16.dp),
+            .semantics { this.selected = selected }.heightIn(min = 48.dp).padding(start = if (leadingIcon != null) 12.dp else 16.dp, end = if (trailingIcon != null) 10.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides ink, LocalTextStyle provides MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)) {
@@ -63,13 +63,13 @@ fun Segments(labels: List<String>, selected: Int, modifier: Modifier = Modifier,
     Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         labels.forEachIndexed { i, text ->
             val on = i == selected
-            val left by animateDpAsState(if (on || i == 0) 23.dp else 9.dp, label = "left")
-            val right by animateDpAsState(if (on || i == labels.lastIndex) 23.dp else 9.dp, label = "right")
+            val left by animateDpAsState(if (on || i == 0) 24.dp else 9.dp, label = "left")
+            val right by animateDpAsState(if (on || i == labels.lastIndex) 24.dp else 9.dp, label = "right")
             val back by animateColorAsState(if (on) colors.inverseSurface else colors.surfaceContainerHigh, label = "back")
             val ink = if (on) colors.inverseOnSurface else colors.onSurface
             Row(
                 (if (fill) Modifier.weight(1f) else Modifier.widthIn(min = 56.dp)).clip(RoundedCornerShape(left, right, right, left)).background(back)
-                    .selectable(on, role = Role.RadioButton) { onPick(i) }.heightIn(min = 46.dp).padding(horizontal = if (fill) 6.dp else 16.dp, vertical = 8.dp),
+                    .selectable(on, role = Role.RadioButton) { onPick(i) }.heightIn(min = 48.dp).padding(horizontal = if (fill) 6.dp else 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
                 icons.getOrNull(i)?.let { Icon(it, null, Modifier.padding(end = 6.dp).size(17.dp), tint = ink) }

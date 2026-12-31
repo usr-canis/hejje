@@ -25,6 +25,8 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Three widgets, each with one job: This week, Drive, Parked. The Drive widget follows the recording (`HejjeWidget.shown`): it is never left saying Start during a drive.
 - The timeline begins with the drive as one line (`DriveWave`, `WaveLine`): waves where it moved, straight where it stood, dots parked, and what was not recorded shown as such.
 - One field to write in (`Field`), filled.
+- One word button (`TextAction`), one dialog (`HejjeDialog`), one title for a sheet (`SheetTitle`), one bar for progress (`ProgressBar`), one look for sliders (`sliderColors`). Never Material's own beside them.
+- A figure is never parted from its unit where it fits on a line (`together`). Whatever is tapped is at least 48 dp.
 - Shares of a whole (speed, RPM, roads, land) are one bar and under it a list with colour, name, share and value.
 
 ## Trip maps

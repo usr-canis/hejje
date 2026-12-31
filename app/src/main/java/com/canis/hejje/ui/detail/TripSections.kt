@@ -104,7 +104,9 @@ internal fun TimeSection(s: TripStats, f: Formatter, cover: Coverage? = null, ti
             stringResource(R.string.stat_stops) to if (stops.isEmpty()) none else stringResource(R.string.stops_value, stops.size, f.duration(stops.sumOf { it.durationMs })),
             stringResource(R.string.stat_night) to stringResource(R.string.percent, (s.nightShare * 100).roundToInt()),
         ),
+        gap = 16.dp,
     )
+    Spacer(Modifier.height(8.dp))
     timeline()
 }
 
@@ -168,7 +170,7 @@ internal fun ElevationSection(s: TripStats, baro: Boolean, f: Formatter, chart: 
         return
     }
     chart()
-    StatRow(last = false) {
+    StatRow(last = false, gap = 16.dp) {
         StatTile(stringResource(R.string.stat_gain), f.height(s.elevGain), Modifier.weight(1f))
         StatTile(stringResource(R.string.stat_loss), f.height(s.elevLoss), Modifier.weight(1f))
     }
@@ -232,7 +234,6 @@ internal fun StyleSection(
                 if (s.lean.isNaN()) stringResource(R.string.not_measured) else stringResource(R.string.lean_value, s.lean.roundToInt()),
                 Modifier.weight(1f),
             )
-            if (kind == VehicleKind.BICYCLE) Spacer(Modifier.weight(1f))
         } else if (!s.cornering.isNaN() && s.sensorShare >= 0.2f) {
             val label = when {
                 s.cornering < StatsCalculator.GENTLE_CORNERING -> R.string.cornering_gentle
@@ -240,20 +241,18 @@ internal fun StyleSection(
                 else -> R.string.cornering_firm
             }
             StatTile(stringResource(R.string.stat_cornering), stringResource(label), Modifier.weight(1f))
-        } else {
-            Spacer(Modifier.weight(1f))
         }
     }
     if (kind.twoWheeler && !s.lean.isNaN()) {
-        Text(stringResource(R.string.lean_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        Text(stringResource(R.string.lean_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
     val accelText = if (kind.motorised) hardLabel(s.hardAccels, s.hardestAccelG, approx) else stringResource(R.string.not_measured)
     val brakeText = hardLabel(s.hardBrakes, s.hardestBrakeG, approx)
     if (events.isEmpty() && s.hardAccels + s.hardBrakes == 0) {
-        if (seen != null) Text(stringResource(if (seen) R.string.hard_none else R.string.hard_not_seen), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        if (seen != null) Text(stringResource(if (seen) R.string.hard_none else R.string.hard_not_seen), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     } else if (events.isEmpty()) {
         // Counted, but without the moments (a part of a trip): the counts alone.
-        StatRow {
+        StatRow(gap = 16.dp) {
             StatTile(stringResource(R.string.hard_accel_short), accelText, Modifier.weight(1f))
             StatTile(stringResource(R.string.hard_brake_short), brakeText, Modifier.weight(1f))
         }

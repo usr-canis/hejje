@@ -1,6 +1,9 @@
 package com.canis.hejje.desktop
 
+import android.content.res.Resources
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -43,32 +48,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.activity.compose.BackHandler
-import android.content.res.Resources
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.SavedStateHandle
 import com.canis.hejje.AppContainer
+import com.canis.hejje.R
+import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.AnalyseView
 import com.canis.hejje.domain.Measure
 import com.canis.hejje.domain.Only
+import com.canis.hejje.domain.PeriodKind
 import com.canis.hejje.domain.Pick
 import com.canis.hejje.domain.Split
 import com.canis.hejje.domain.TimePick
 import com.canis.hejje.domain.Way
 import com.canis.hejje.ui.LocalFocusRest
+import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.analyse.AnalyseViewModel
 import com.canis.hejje.ui.analyse.AnswerScreen
 import com.canis.hejje.ui.analyse.AskScreen
@@ -76,31 +80,27 @@ import com.canis.hejje.ui.analyse.Look
 import com.canis.hejje.ui.analyse.PinnedScreen
 import com.canis.hejje.ui.analyse.ResultMapScreen
 import com.canis.hejje.ui.analyse.SpotScreen
-import com.canis.hejje.ui.components.LocalPageBesideMap
-import com.canis.hejje.ui.detail.SightingScreen
-import com.canis.hejje.ui.detail.SimilarScreen
-import com.canis.hejje.ui.stretch.SectionScreen
-import com.canis.hejje.ui.stretch.StretchScreen
-import org.maplibre.android.MapLibre
-import com.canis.hejje.R
-import com.canis.hejje.data.toPlace
-import com.canis.hejje.domain.PeriodKind
-import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalGarage
+import com.canis.hejje.ui.components.LocalPageBesideMap
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.UndoHost
+import com.canis.hejje.ui.detail.SightingScreen
+import com.canis.hejje.ui.detail.SimilarScreen
 import com.canis.hejje.ui.insights.InsightsScreen
 import com.canis.hejje.ui.insights.RoadsScreen
 import com.canis.hejje.ui.settings.ZonesScreen
+import com.canis.hejje.ui.stretch.SectionScreen
+import com.canis.hejje.ui.stretch.StretchScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.maplibre.android.MapLibre
 
-/** The tabs of the Android app and Ask Engine, which a phone opens from Insights; the others open from Settings, as there. */
+/** The tabs of the Android app; the others open from Settings, as there. */
 enum class Page { TRIPS, INSIGHTS, ASK, SETTINGS, DISPLAY, PLACES, BACKUP, ABOUT;
     val tab get() = if (ordinal < SETTINGS.ordinal) this else SETTINGS
 }
@@ -278,7 +278,7 @@ fun App(desk: Desk, work: CoroutineScope, keys: Keys, first: Page = Page.TRIPS, 
                                 Box(Modifier.width(PANE).fillMaxHeight()) { kept.SaveableStateProvider("settings") { SettingsPage(desk, state) { page = it } } }
                                 VerticalDivider(color = line)
                                 Box(Modifier.weight(1f).fillMaxHeight(), Alignment.TopCenter) {
-                                    if (page == Page.SETTINGS) DisplayPage(desk, prefs, null) else Box(Modifier.widthIn(max = READ)) { pane() }
+                                    Box(Modifier.widthIn(max = READ)) { if (page == Page.SETTINGS) DisplayPage(desk, prefs, null) else pane() }
                                 }
                             }
                             else -> Box(Modifier.weight(1f).fillMaxHeight()) { if (top != null) shown(top, ::back) else pane() }
@@ -307,7 +307,7 @@ private val TABS = listOf(
 private fun Bar(page: Page, go: (Page) -> Unit) = Box {
     val c = MaterialTheme.colorScheme
     NavigationBar(containerColor = c.background, tonalElevation = 0.dp) {
-        for ((target, icon, label) in TABS) if (target != Page.ASK) NavigationBarItem(
+        for ((target, icon, label) in TABS) NavigationBarItem(
             selected = page.tab == target, onClick = { go(target) }, icon = { Icon(icon, null) }, label = { Text(stringResource(label)) },
             colors = NavigationBarItemDefaults.colors(c.onPrimaryContainer, c.onSurface, c.primaryContainer, c.onSurfaceVariant, c.onSurfaceVariant),
         )

@@ -144,7 +144,7 @@ fun SheetPage(
                         Box(
                             Modifier.align(Alignment.CenterHorizontally).size(96.dp, 28.dp)
                                 .clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClickLabel = pull) {
-                                    sheet.go(if (sheet.rest == PullSheet.Stop.MIDDLE) PullSheet.Stop.UP else PullSheet.Stop.MIDDLE)
+                                    sheet.step()
                                 }.semantics { contentDescription = pull },
                             contentAlignment = Alignment.TopCenter,
                         ) { Box(Modifier.padding(top = 12.dp).size(44.dp, 5.dp).clip(CircleShape).background(colors.onSurfaceVariant.copy(alpha = .55f))) }
