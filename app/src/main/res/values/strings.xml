@@ -836,7 +836,7 @@
     <string name="settings_data">Data</string>
     <string name="settings_delete_all">Delete all data</string>
     <string name="settings_delete_all_summary">Trips, tags, places, saved segments, saved queries, sightings and what was downloaded for them</string>
-    <string name="settings_delete_all_confirm">This removes every trip, place, saved segment, saved query and sighting from this phone and cannot be undone. Your vehicles and settings stay. Export a backup first if you might want them again.</string>
+    <string name="settings_delete_all_confirm">This removes every trip, place, route, saved segment, saved query, moment and sighting from this phone and cannot be undone. Your vehicles and settings stay. Export a backup first if you might want them again.</string>
     <string name="settings_delete_all_github">GitHub backup is on: your trips stay in your repository until you say there, on the GitHub backup page, that they should go too. Its history on GitHub always keeps them.</string>
     <string name="settings_delete_busy">A drive is being recorded or saved. Nothing was deleted.</string>
     <string name="settings_all_deleted">All data deleted</string>
@@ -1538,7 +1538,7 @@
     <string name="grave_text">Features that once lived in Hejje. The engine was here too, but he got reincarnated.</string>
     <string name="grave_rip">R.I.P.</string>
     <string name="grave_streak">Longest streak</string>
-    <string name="grave_streak_dates">3 Nov 2026 – 1 Jan 2027</string>
+    <string name="grave_streak_dates">12 Nov – 31 Dec 2026</string>
     <string name="grave_streak_text">Broke on a day off. Everyone felt better.</string>
     <string name="grave_widget">The big widget</string>
     <string name="grave_widget_dates">12 Nov – 31 Dec 2026</string>

@@ -21,9 +21,10 @@
 |---|---|
 | **Records by itself** | Starts when the phone connects to a vehicle's Bluetooth; ends when it disconnects or after standing still (15 min by default). Pocket or mount, app closed. |
 | **Any vehicle** | A Garage for cars, motorbikes, scooters and bicycles, each with its own Bluetooth devices and settings. Mark a trip as passenger. |
-| **Honest figures** | Estimates are marked ≈ or est. What was not measured is said, never shown as zero or as "none". |
+| **Honest figures** | Estimates are marked ≈. What was not measured is said, never shown as zero or as "none". |
 | **Every trip in detail** | Route map coloured by speed, a timeline of stops, linked speed, elevation and braking charts, cruising and top speed. |
-| **Insights** | Week, month, year or all time: totals, highlights, a driving calendar, speed, idle and RPM bands, a map of all roads driven, and Segments you drive often. |
+| **Insights** | Week, month, year or all time: totals, highlights, a driving calendar, speed, idle and RPM bands, fuel, and a map of all roads driven. |
+| **My routes** | The roads you drive again and again, found by themselves or marked by you: usual time, every drive, and any other road you take between the same places. Segments are here too. |
 | **Car data (optional)** | A Bluetooth OBD-II adapter adds engine speed, coolant, fuel use and economy. Read-only. |
 | **Share** | A picture of the trip on a light map, a printable PDF report, a GPX file, or a logbook of many trips as PDF or CSV. Hidden places are cut out of pictures, PDF reports and GPX files. |
 
@@ -34,7 +35,8 @@
 - Ends on Bluetooth disconnect or after standing still; each vehicle sets which.
 - Started by hand with no vehicle's Bluetooth connected? The trip stays "Vehicle not set" and you're asked which it was. Nothing is guessed.
 - If Android blocks a start in the background, a notification lets you start with one tap, and missed connections are caught up when the app next runs.
-- A calm drive card while you drive: the route so far on a map, the speed, distance and time, the road and the place, and how good the GPS and OBD signals are. With an adapter, it warns you when the engine is hot, the battery is not charging or the check engine light is on.
+- A calm drive card while you drive: the route so far on a map, the speed, distance and time, the road and the place, and a small dot each for how good the GPS and OBD signals are. The notification says the distance, the time and the road. With an adapter, it warns you when the engine is hot, the battery is not charging or the check engine light is on.
+- When a drive ends with a check engine light or a fault code that was not there on the drive before, the notification and the trip say so.
 - **Pause and Resume** for drives started by hand: paused time counts as parked, not as standing still. If you forget to resume, the pause ends once you drive off. With a vehicle's Bluetooth this is handled for you.
 - **Mark moment**, one tap in the notification or on the live map, keeps the place and time of something on the way.
 - Speed comes from GPS plus the phone's motion sensors, so it reacts quickly and reads zero when you stop.
@@ -52,15 +54,22 @@
 - Every map lies on the real land: forests, grassland and farmland as green as satellites see them, water, and shaded hills, in light and dark. A trip's map follows the app's theme. Choose one of its days or nights, and it shows the light and weather of that part, with the forests, grassland and farmland around it as green as satellites measured them that season, shaded hills and longer shadows from taller buildings.
 - Speed, elevation and hard acceleration/braking charts linked to the map: tap or drag any chart to see where you were. Tap a braking point to see how hard it was, in g.
 - Time, moving time, average while moving, cruising (the speed you held longest) and top speed, idle time, speed and RPM bands. Time parked between two parts of a trip, such as a night, is shown beside the time and never added to it.
+- A trip over several days shows both dates, a heading for each day, and how far it went on each. Hold a trip in the list to select several and join them; one Undo brings them back.
 - Three views, by pulling the sheet: mostly map, balanced, or mostly trip.
 - **Moments:** food, tea or coffee, fuel, a view, car trouble, a blocked road, or a name of your own that is offered again next time. They are on the trip's timeline and map and in Search.
 - Tags (Commute, Errand, Road trip, Work, or your own) and notes.
 - **Search:** places (start, end and on the way), notes, tags, dates ("12 oct", "last week") and distances ("over 50 km"), typos allowed, best match first. Press Search on the keyboard to find a place on the map and list the trips that went near it.
 
-### Insights and segments
+### My routes and segments
+- **My routes** lists a road once you drove it on 5 different days within 2 months: same two ends, same direction, 80% of the same roads. Or mark any trip as a route yourself, name it, or hide it.
+- A completely different road between the same places is shown under the same route, with its own distance, time and figures.
+- Each has its usual time, fastest and slowest, every drive, and the usual time by the hour you set off and by month. It says what happened and gives no advice.
+- **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it, to the second. A stop with the engine off still counts as one drive, and its time is left out. Drag either end on the map to adjust it. Hejje also suggests stretches you've driven three or more times.
+
+### Insights
 - Under it, the kinds of road you drove, the wild land you passed and the landscapes you crossed in that time.
 - **All roads driven** is one map of every road you took in the chosen time, stronger where you drove more often. Each road counts once. Zoomed out it ends at your roads. Tap a road to see its drives.
-- Pick a period and step back through earlier ones; every section follows it. Filter by vehicle.
+- Pick a period and step back through earlier ones; every section follows it. Filter by vehicle. Fuel used, economy and fuel standing still are there with an OBD adapter.
 - Overview compared with the last period, highlights, a calendar, and when, how and where you drive.
 - **Ask** (its own tab) answers your own questions, asked in SQL, as a chat: you send a query, the engine asks the database and brings back the answer. Leaving the page ends the chat; nothing of it is stored.
   - An editor with colours, line numbers, undo and suggestions as you type. A mistake is explained in plain words. **Schema** lists every table and column with its meaning and unit.
@@ -68,7 +77,6 @@
   - **Near a spot:** choose a junction or a road on the map, and it is written into your query. Readings are 5 seconds apart, so a quick pass through a small circle is approximate.
   - Pin queries to keep them at hand (they are in your backups), change and send an earlier one again, start from examples, download the answer as a CSV, and copy or share the query.
   - Queries only read, on a copy of your trips, and stop at 5,000 rows or 10 seconds. What was not measured is empty, never zero.
-- **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it, to the second. A stop with the engine off still counts as one drive, and its time is left out. Drag either end on the map to adjust it. Hejje also suggests stretches you've driven three or more times.
 
 ### Car data from an OBD adapter (optional)
 - Works with Bluetooth OBD-II adapters (ELM327, Classic or BLE). Off by default; while off, nothing about it shows.

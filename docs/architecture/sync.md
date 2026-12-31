@@ -50,7 +50,7 @@ and one move of the branch, never forced. Cut short anywhere before that, nobody
 
 ### Records
 
-A record is (kind, id). Trips, places, saved segments, sightings, moments, vehicles, tags, saved queries, devices.
+A record is (kind, id). Trips, places, saved segments, routes, sightings, moments, vehicles, tags, saved queries, devices.
 Its state is a set of fields. A change is `(kind, id, field, value, clock)`.
 
 | kind | id | fields |
@@ -59,6 +59,7 @@ Its state is a set of fields. A change is `(kind, id, field, value, clock)`.
 | zone, road | from its coordinates' bits; random when that was used before | as in the one-file backup, one field per property |
 | sighting | when it was added | the same |
 | moment | a random id | the same |
+| route | a random id | a road marked, renamed or hidden in My routes; those Hejje finds by itself are worked out on each device and never sent |
 | view | its uuid | the same |
 | vehicle | its number | the same |
 | device | the device's id | name, model, settings |
@@ -165,7 +166,7 @@ The desktop does the same with its library, at once, since nothing else has it o
 
 ## Upgrades of `hejje.db` (`SafeDb`)
 
-Version 13 (1.52.0) only adds `trip_extras` and marks every trip as waiting for each kind; no row there before is touched. Version 14 (1.53.0) only adds the empty table `moments`. Before Room
+Version 13 (1.52.0) only adds `trip_extras` and marks every trip as waiting for each kind; no row there before is touched. Version 14 (1.53.0) only adds the empty table `moments`. Version 15 (1.54.0) adds the empty table `routes` and an empty column `hardSeen` to `trips`. Before Room
 opens an older file: is there room for three more copies; copy the file and its write-ahead log; open the copy, check it, count rows and
 key sums of every table, and write those down. Room then upgrades in one transaction. Rows and sums are compared, by the next start if this one
 is cut off before; on any difference the copy goes back, the upgraded one is kept beside it, and

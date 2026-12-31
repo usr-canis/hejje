@@ -84,7 +84,7 @@ The app uses the internet for these things only:
    (routes, times, notes, tags, vehicle, and every GPS and OBD reading recorded from version 1.45.0 on), places, vehicles, settings and the queries pinned in Ask Engine (which can hold place names and positions) to that repository on [GitHub](https://github.com), which you own and should keep
    private. Each backup's message there names your device's model, so you can tell your devices apart; your device writes in a folder named by a random number made for this purpose.
    If you also turn on bringing changes from GitHub, the app downloads from that same
-   repository the trips, places, saved segments, vehicles and saved queries another device of yours added or changed there
+   repository the trips, places, saved segments and routes, vehicles and saved queries another device of yours added or changed there
    (also once when you first connect a repository that already has trips);
    anything deleted there is only deleted on this phone after you confirm it. Before the first sync with
    version 1.45.0 or later, a full backup file is made on the phone, in Hejje's own folder; "Delete all data" removes it. The token is stored
@@ -150,7 +150,7 @@ also hold the queries you pinned in Ask Engine.
 
 ## Deleting your data
 
-- **Settings → Delete all data** removes all trips, tags, places, saved segments, sightings and
+- **Settings → Delete all data** removes all trips, tags, places, saved segments and routes, sightings and
   the queries you pinned in Ask Engine from the phone, with the copy Ask Engine made of your trips and what was
   downloaded for them. Your vehicles and settings stay. With the GitHub backup on,
   they stay in your repository until you confirm on the GitHub backup page that they should go there too (its history keeps them).
