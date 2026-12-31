@@ -1109,6 +1109,22 @@
     <string name="segment_usual_time">About your usual time here</string>
     <string name="segment_faster">%1$s faster than usual</string>
     <string name="segment_slower">%1$s slower than usual</string>
+    <string name="trips_select">Select</string>
+    <string name="trips_picked">%1$d selected</string>
+    <string name="join_action">Join</string>
+    <string name="join_action_n">Join %1$d trips</string>
+    <string name="join_ready">They become one trip. The time between them is shown as parked. Notes, tags and moments stay.</string>
+    <string name="join_one">Tap the other trips to join with this one.</string>
+    <string name="join_vehicle">Only trips of the same vehicle can be joined.</string>
+    <string name="join_overlap">Two of these trips were recorded at the same time, so they cannot be joined.</string>
+    <plurals name="join_between">
+        <item quantity="one">%1$d drive in between is not selected. It has to be part of the trip.</item>
+        <item quantity="other">%1$d drives in between are not selected. They have to be part of the trip.</item>
+    </plurals>
+    <plurals name="join_add">
+        <item quantity="one">Select it too</item>
+        <item quantity="other">Select them too</item>
+    </plurals>
     <string name="detail_merge">Merge with another trip</string>
     <string name="detail_merge_previous_at">Trip before, %1$s</string>
     <string name="detail_merge_next_at">Trip after, %1$s</string>

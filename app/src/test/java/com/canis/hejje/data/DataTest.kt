@@ -9,6 +9,8 @@ import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.domain.RawPoint
 import com.canis.hejje.domain.StatsCalculator
+import com.canis.hejje.domain.Vehicle
+import com.canis.hejje.domain.VehicleKind
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -138,6 +140,36 @@ class DataTest {
         trips.undo(delete)
         assertEquals(1, trips.segments(id).size)
         assertEquals(listOf("Work"), trips.tagNames(id))
+    }
+
+    @Test fun joiningSeveral_makesOne_leavesNothingOut_andOneUndoBringsAllBack() = runBlocking {
+        val trips = TripRepository(db, garage = { listOf(Vehicle(1, "Swift", VehicleKind.CAR), Vehicle(2, "Cycle", VehicleKind.BICYCLE)) })
+        val h = 3_600_000L
+        val ids = (0..3).map { trips.insertTrip("j$it", listOf(sim(DriveSim.T0 + it * 5 * h).segment()), "note $it", "from $it", "to $it", listOf("tag$it"), vehicleId = 1) }
+        val other = trips.insertTrip("bike", listOf(sim(DriveSim.T0 + 6 * h + h / 2).segment()), "", null, null, emptyList(), vehicleId = 2)
+        val before = ids.map { trips.trip(it)!! }
+        assertNull("one alone", trips.join(setOf(ids[0])))
+        assertNull("the second would be lost without a word", trips.join(setOf(ids[0], ids[2])))
+        assertNull("another vehicle", trips.join(ids.toSet() + other))
+        assertEquals(5, trips.all().size)
+        val undo = trips.join(ids.reversed().toSet())!!
+        assertEquals("the bicycle's drive in between stays its own", setOf(ids[0], other), trips.all().map { it.id }.toSet())
+        val one = trips.trip(ids[0])!!
+        assertEquals(before.sumOf { it.distanceM }, one.distanceM, 1.0)
+        assertEquals(before.sumOf { it.driveMs }, one.driveMs)
+        assertEquals(before[3].endTime, one.endTime)
+        assertEquals("from 0" to "to 3", one.startPlace to one.endPlace)
+        assertEquals("note 0\nnote 1\nnote 2\nnote 3", one.note)
+        assertEquals(listOf("tag0", "tag1", "tag2", "tag3"), trips.tagNames(one.id).sorted())
+        assertEquals(4, trips.segments(one.id).size)
+        trips.undo(undo)
+        assertEquals(5, trips.all().size)
+        ids.forEachIndexed { i, id ->
+            val t = trips.trip(id)!!
+            assertEquals(before[i].copy(editedAt = 0).toString(), t.copy(editedAt = 0).toString())
+            assertEquals(listOf("tag$i"), trips.tagNames(id))
+            assertEquals(1, trips.segments(id).size)
+        }
     }
 
     @Test fun backup_exportsEverything_andImportSkipsDuplicates() = runBlocking {

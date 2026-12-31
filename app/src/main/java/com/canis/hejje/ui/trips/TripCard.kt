@@ -1,5 +1,6 @@
 package com.canis.hejje.ui.trips
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,9 +13,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.canis.hejje.R
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.domain.Formatter
@@ -22,7 +27,9 @@ import com.canis.hejje.domain.NamedPlace
 import com.canis.hejje.domain.Places
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.ObdFormat
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.RouteThumb
+import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.TripVehicleIcon
 import com.canis.hejje.ui.theme.FigureStyle
 import com.canis.hejje.ui.theme.LocalPalette
@@ -64,9 +71,12 @@ fun tripTitle(trip: TripEntity, f: Formatter, places: List<NamedPlace> = emptyLi
     return "$from → $to"
 }
 
-/** A trip as a row; several under each other are one group, round at the [first] and the [last]. */
+/** A trip as a row; several under each other are one group, round at the [first] and the [last]. [chosen]: picked with others by a long press; null: nothing is being picked. */
 @Composable
-fun TripCard(item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, fuelUnit: String? = null, first: Boolean = true, last: Boolean = true, onClick: () -> Unit) {
+fun TripCard(
+    item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, fuelUnit: String? = null, first: Boolean = true, last: Boolean = true,
+    chosen: Boolean? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
     val trip = item.trip
     val title = tripTitle(trip, f, LocalPlaces.current)
     // No-break spaces keep "69 km/h" together when the line wraps.
@@ -76,9 +86,12 @@ fun TripCard(item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, fu
     val top = if (first) 22.dp else 6.dp
     val bottom = if (last) 22.dp else 6.dp
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(top, top, bottom, bottom), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(top, top, bottom, bottom)
+    val tap = Modifier.combinedClickable(onLongClickLabel = onLongClick?.let { stringResource(R.string.trips_select) }, onLongClick = onLongClick, onClick = onClick)
+    Surface(modifier.fillMaxWidth().clip(shape).then(tap).then(if (chosen != null) Modifier.semantics { selected = chosen } else Modifier), shape = shape, color = if (chosen == true) colors.primaryContainer else colors.surfaceContainerLow) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            RouteThumb(trip.thumb, Modifier.size(52.dp))
+            if (chosen == true) ShapeMark(HejjeIcons.Check, size = 52.dp, back = LocalPalette.current.accent, ink = LocalPalette.current.onAccent) else RouteThumb(trip.thumb, Modifier.size(52.dp))
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {

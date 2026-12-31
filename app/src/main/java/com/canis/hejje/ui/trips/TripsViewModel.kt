@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.canis.hejje.AppContainer
 import com.canis.hejje.data.SettingsData
+import com.canis.hejje.data.Undo
+import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Insights
@@ -19,6 +21,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class DayGroup(val day: LocalDate, val trips: List<TripWithTags>) {
     val distanceM: Double get() = trips.sumOf { it.trip.distanceM }
@@ -34,6 +38,8 @@ data class TripsState(
     val settings: SettingsData = SettingsData(),
     /** Name of the place where the newest drive ended, when the car is still parked there. */
     val parkedPlace: String? = null,
+    /** Every trip, also those the chosen tag hides: what lies between two chosen ones must be known. */
+    val all: List<TripEntity> = emptyList(),
 )
 
 class TripsViewModel(private val container: AppContainer) : ViewModel() {
@@ -59,9 +65,20 @@ class TripsViewModel(private val container: AppContainer) : ViewModel() {
             query = f.query,
             settings = settings,
             parkedPlace = parkedPlace(trips.maxByOrNull { it.trip.endTime }?.trip, settings),
+            all = trips.map { it.trip },
         )
     }.flowOn(Dispatchers.Default) // filtering and grouping every trip stays off the main thread
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TripsState())
+
+    /** Joins the chosen trips into one. It goes on also when the page is left meanwhile. */
+    fun join(ids: Set<Long>, done: (Undo?) -> Unit) {
+        container.scope.launch {
+            val undo = runCatching { container.trips.join(ids) }.getOrNull()
+            // The route changed: the names on the way are looked up again.
+            if (undo != null) undo.restore.forEach { container.places.forgetVia(it.trip.id) }
+            withContext(Dispatchers.Main) { done(undo) }
+        }
+    }
 
     fun selectTag(tag: String?) = filter.update { it.copy(tag = if (it.tag == tag) null else tag) }
 

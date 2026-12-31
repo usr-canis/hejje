@@ -1,8 +1,5 @@
 package com.canis.hejje.data
 
-import com.canis.hejje.domain.Extras
-import com.canis.hejje.domain.Garage
-import com.canis.hejje.domain.Vehicle
 import androidx.room.withTransaction
 import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.SegmentEntity
@@ -12,17 +9,21 @@ import com.canis.hejje.data.db.TripExtraEntity
 import com.canis.hejje.data.db.TripRawEntity
 import com.canis.hejje.data.db.TripTagEntity
 import com.canis.hejje.data.db.TripWithTags
+import com.canis.hejje.domain.Extras
+import com.canis.hejje.domain.Garage
+import com.canis.hejje.domain.Joining
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TripEditor
 import com.canis.hejje.domain.TripRaw
 import com.canis.hejje.domain.TripTrack
+import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.obd.FuelScale
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 /** Everything needed to put a trip back exactly as it was. */
 class TripBundle(val trip: TripEntity, val segments: List<SegmentEntity>, val tagIds: List<Long>, val raw: List<TripRawEntity> = emptyList(), val extras: List<TripExtraEntity> = emptyList())
@@ -431,7 +432,20 @@ class TripRepository(
      * Joins two trips. The time between them becomes a stop. Trips that overlap in time are not
      * joined (null): their minutes would be counted twice.
      */
-    suspend fun merge(idA: Long, idB: Long): Undo? = db.withTransaction {
+    suspend fun merge(idA: Long, idB: Long): Undo? = db.withTransaction { joinTwo(idA, idB) }?.also { afterEdit?.invoke() }
+
+    /** Joins several trips into the first of them, or none at all (null), with one undo for the lot. */
+    suspend fun join(ids: Set<Long>): Undo? = db.withTransaction {
+        val all = dao.all()
+        if (Joining.check(ids, all) { vehicleOf(it).id }.no != null) return@withTransaction null
+        val order = all.filter { it.id in ids }.map { it.id }
+        val before = order.map { bundle(it) ?: return@withTransaction null }
+        // Undone as a whole should one of them not go: an exception takes the transaction back.
+        for (next in order.drop(1)) checkNotNull(joinTwo(order[0], next)) { "not joined" }
+        Undo(before)
+    }?.also { afterEdit?.invoke() }
+
+    private suspend fun joinTwo(idA: Long, idB: Long): Undo? = db.withTransaction {
         val a = bundle(idA) ?: return@withTransaction null
         val b = bundle(idB) ?: return@withTransaction null
         val (first, second) = if (a.trip.startTime <= b.trip.startTime) a to b else b to a
@@ -445,7 +459,7 @@ class TripRepository(
         edited(first.trip.id)
         dao.delete(second.trip.id)
         Undo(listOf(a, b))
-    }?.also { afterEdit?.invoke() }
+    }
 
     suspend fun undo(undo: Undo) { putBack(undo); afterEdit?.invoke() }
 

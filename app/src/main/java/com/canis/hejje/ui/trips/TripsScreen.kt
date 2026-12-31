@@ -1,5 +1,6 @@
 package com.canis.hejje.ui.trips
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -31,10 +32,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -43,11 +47,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
+import com.canis.hejje.domain.Joining
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.hejjeViewModel
@@ -76,6 +84,15 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
     val obd by container.obd.live.collectAsStateWithLifecycle()
     val f = rememberFormatter(state.settings.miles)
     val haptics = rememberHaptics()
+    val undo = LocalUndo.current
+    val context = LocalContext.current
+    // Trips picked to be joined: a long press begins it, then every tap picks. One that is gone is no longer picked.
+    var picked by rememberSaveable { mutableStateOf(LongArray(0)) }
+    val chosen = remember(picked, state.all) { state.all.filter { it.id in picked } }
+    val ids = remember(chosen) { chosen.mapTo(HashSet()) { it.id } }
+    val picking = ids.isNotEmpty()
+    fun pick(id: Long) { haptics.tick(); picked = (if (id in ids) ids - id else ids + id).toLongArray() }
+    BackHandler(picking) { picked = LongArray(0) }
     Column(Modifier.fillMaxSize()) {
         val today = LocalDate.now()
         val driving by remember { derivedStateOf { live != null } }
@@ -85,7 +102,15 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
         val away by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
         val top by animateColorAsState(if (away) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.primaryContainer, label = "top")
         val ink = MaterialTheme.colorScheme.onPrimaryContainer
-        Row(Modifier.fillMaxWidth().background(top).statusBarsPadding().height(64.dp).padding(start = ScreenPadding, end = ScreenPadding - 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (picking) Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).statusBarsPadding().height(64.dp).padding(start = ScreenPadding - 12.dp, end = ScreenPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val on = MaterialTheme.colorScheme.onPrimaryContainer
+            IconButton(onClick = { picked = LongArray(0) }) { Icon(HejjeIcons.Close, stringResource(R.string.action_cancel), tint = on) }
+            Text(stringResource(R.string.trips_picked, ids.size), Modifier.weight(1f).padding(start = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = on)
+            Text(f.distance(chosen.sumOf { it.distanceM }), style = MaterialTheme.typography.titleSmall, color = on)
+        } else Row(Modifier.fillMaxWidth().background(top).statusBarsPadding().height(64.dp).padding(start = ScreenPadding, end = ScreenPadding - 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Wordmark(TextStyle(fontSize = 28.sp, color = ink), LocalPalette.current.accentText, Modifier.semantics { heading() }) }
             IconButton(onClick = onSearch) { Icon(HejjeIcons.Search, stringResource(R.string.action_search), tint = ink) }
             IconButton(onClick = onSettings) { Icon(HejjeIcons.Settings, stringResource(R.string.tab_settings), tint = ink) }
@@ -103,7 +128,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
         val ui = state
         // The tag marks a fully loaded list, so screen tests can wait for it before moving on.
         LazyColumn(
-            Modifier.fillMaxSize().then(if (ui.loading) Modifier else Modifier.testTag(TRIPS_READY)), list,
+            Modifier.weight(1f).fillMaxWidth().then(if (ui.loading) Modifier else Modifier.testTag(TRIPS_READY)), list,
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item(key = "summary") {
@@ -158,11 +183,36 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
                     }
                 }
                 itemsIndexed(group.trips, key = { _, t -> t.trip.id }) { i, item ->
-                    TripCard(item, f, Modifier.padding(horizontal = ScreenPadding).padding(top = if (i == 0) 0.dp else 3.dp).animateItem(), first = i == 0, last = i == group.trips.lastIndex, fuelUnit = ui.settings.fuelUnit(item.trip.vehicleId, item.trip.startTime)) { onTrip(item.trip.id) }
+                    TripCard(item, f, Modifier.padding(horizontal = ScreenPadding).padding(top = if (i == 0) 0.dp else 3.dp).animateItem(), first = i == 0, last = i == group.trips.lastIndex, chosen = if (picking) item.trip.id in ids else null, onLongClick = { pick(item.trip.id) }, fuelUnit = ui.settings.fuelUnit(item.trip.vehicleId, item.trip.startTime)) { if (picking) pick(item.trip.id) else onTrip(item.trip.id) }
                 }
             }
         }
+        if (picking) JoinBar(remember(ids, state.all) { Joining.check(ids, state.all) { state.settings.vehicle(it).id } }, ids.size, onMore = { more -> haptics.tick(); picked = (ids + more).toLongArray() }) {
+            val done = R.string.detail_merged
+            vm.join(ids) { u -> haptics.confirm(); undo.show(context.getString(if (u != null) done else R.string.detail_edit_failed), u) }
+            picked = LongArray(0)
+        }
     }
+}
+
+/** What will be joined, or why it cannot be; a drive left out in between can be picked from here. */
+@Composable
+private fun JoinBar(check: Joining.Check, n: Int, onMore: (List<Long>) -> Unit, onJoin: () -> Unit) = Column(
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = ScreenPadding, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+) {
+    val between = check.between.size
+    Text(
+        when (check.no) {
+            null -> stringResource(R.string.join_ready)
+            Joining.No.ONE -> stringResource(R.string.join_one)
+            Joining.No.OTHER_VEHICLE -> stringResource(R.string.join_vehicle)
+            Joining.No.OVERLAP -> stringResource(R.string.join_overlap)
+            Joining.No.SKIPPED -> pluralStringResource(R.plurals.join_between, between, between)
+        },
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (check.no == Joining.No.SKIPPED) TonalButton({ onMore(check.between) }, Modifier.fillMaxWidth()) { Text(pluralStringResource(R.plurals.join_add, between, between)) }
+    MainButton(onJoin, Modifier.fillMaxWidth(), enabled = check.no == null) { Text(if (n < 2) stringResource(R.string.join_action) else stringResource(R.string.join_action_n, n)) }
 }
 
 /** Test tag on the trip list once it has loaded. */

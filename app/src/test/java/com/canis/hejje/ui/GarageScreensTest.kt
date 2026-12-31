@@ -7,6 +7,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.canis.hejje.HejjeApp
@@ -215,5 +217,25 @@ class GarageScreensTest {
             org.junit.Assert.assertEquals("drives for $who", listOf(n), vm.segments.value.map { it.drives })
         }
         looking.cancel()
+    }
+
+    @Test fun severalTrips_areJoinedFromTheList() {
+        runBlocking { for (i in 1..2) app.container.trips.insertTrip("m$i", drive((100 + i * 4) * hour), "", "Place $i", "Place ${i + 1}", emptyList(), vehicleId = 1) }
+        awaitTrips()
+        val list = rule.onNode(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY))
+        fun card(text: String): androidx.compose.ui.test.SemanticsNodeInteraction { list.performScrollToNode(hasText(text, substring = true)); return rule.onAllNodesWithText(text, substring = true).onFirst() }
+        card("Koramangala").performTouchInput { longClick() }
+        await("1 selected")
+        card("Place 3").performClick()
+        await("2 selected")
+        await("1 drive in between is not selected")
+        shot("join-between")
+        rule.onNodeWithText("Select it too").performClick()
+        await("3 selected"); await("They become one trip")
+        shot("join-ready")
+        val before = runBlocking { app.container.trips.all().size }
+        rule.onNodeWithText("Join 3 trips").performClick()
+        rule.waitUntil("the trips to be one", 20_000) { runBlocking { app.container.trips.all().size } == before - 2 }
+        rule.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
     }
 }
