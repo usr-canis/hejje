@@ -72,7 +72,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -384,6 +386,8 @@ fun TripMap(
                 else -> Unit
             }
         }
+        // Another one was chosen meanwhile: the map never got here.
+        currentCoroutineContext().ensureActive()
         aimedAt = part
     }
 
@@ -412,6 +416,10 @@ fun TripMap(
         runCatching { if (reduceMotion) m.moveCamera(camera) else m.animateCamera(camera, GLIDE_MS) }
     }
 
+    val shown = remember(routes, markers, circles, center) {
+        MapGround.box(routes.asSequence().flatMap { r -> (0 until r.size).asSequence().map { r.lat[it] to r.lon[it] } } + markers.asSequence().map { it.lat to it.lon } +
+            circles.asSequence().map { it.lat to it.lon } + listOfNotNull(center).asSequence())
+    }
     val lights = remember(style) { style?.let(::PartLights) }
     LaunchedEffect(style, routes, markers, circles, dashed) {
         val s = style ?: return@LaunchedEffect
@@ -454,9 +462,11 @@ fun TripMap(
         if (to != o.shown) {
             val k = l.index(lit)
             if (to != null) withTimeoutOrNull(4_000) { snapshotFlow { k in o.ready }.first { it } }
+            // Bare ground is as it was then, on the whole map as it is now ([MapLand]).
             val middle = l.samples[l.samples.size / 2]
+            val land = if (to != null) Season.of(middle.lat, middle.time) else Season.of(shown?.let { (it.south + it.north) / 2 } ?: middle.lat, System.currentTimeMillis())
             runCatching {
-                LightLayers.turn(o, l, to, palette, Season.of(middle.lat, middle.time).ground, MapGround.tone(palette.isDark), farthest(fit ?: 10.0) - 1.2 - SHEET_ZOOM, if (reduceMotion || !o.drawn) 0 else LIGHT_MS)
+                LightLayers.turn(o, l, to, palette, land.ground, MapGround.tone(palette.isDark), farthest(fit ?: 10.0) - 1.2 - SHEET_ZOOM, if (reduceMotion || !o.drawn) 0 else LIGHT_MS)
                 LightLayers.moments(o.style, l, to, fit ?: 0.0, density.density, palette.isDark) { m -> skyText(resources, f, m) }
             }
             o.shown = to
@@ -480,10 +490,6 @@ fun TripMap(
         if (reduceMotion || abs(way) < 2) { sunAt.snapTo(sunAt.value + way); set() } else sunAt.animateTo(sunAt.value + way, tween(LIGHT_MS)) { set() }
     }
     // Every map lies on the land in the theme's colours; a part of a drive on that of its own days, laid over it.
-    val shown = remember(routes, markers, circles, center) {
-        MapGround.box(routes.asSequence().flatMap { r -> (0 until r.size).asSequence().map { r.lat[it] to r.lon[it] } } + markers.asSequence().map { it.lat to it.lon } +
-            circles.asSequence().map { it.lat to it.lon } + listOfNotNull(center).asSequence())
-    }
     MapLand(style, shown, MapGround.tone(palette.isDark), reduceMotion, ground) { light == null }
     // What the middle of the map had for a sky, and what is behind the buttons.
     DisposableEffect(map, style, light, lit, lights?.ready?.size, aim, frame) {
