@@ -359,7 +359,7 @@ class ScreensTest {
         shot("detail-parts")
         rule.onNodeWithText("Day 1").performClick()
         shows("Day 1")
-        await("The map shows Day 1")
+        await("The map shows it in the light it had")
         shot("detail-day")
         rule.onNodeWithText("Night 1").performClick()
         shows("Night 1")
@@ -824,7 +824,7 @@ class ScreensTest {
         fromLiveToTrips()
         rule.mainClock.advanceTimeBy(2_000)
         rule.onAllNodesWithContentDescription("Live map").onFirst().performClick()
-        await("Tiger Reserve · drive gently")
+        await("Tiger Reserve")
         rule.onNodeWithContentDescription("GPS signal", substring = true).assertIsDisplayed()
         shot(name)
         rule.onNodeWithContentDescription("Show more of the drive").performClick()
@@ -840,7 +840,7 @@ class ScreensTest {
             rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             rule.waitUntil(20_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
             rule.onAllNodesWithContentDescription("Live map").onFirst().performClick()
-            await("Tiger Reserve · drive gently")
+            await("Tiger Reserve")
         }
         // The drive ends: the page closes by itself.
         rule.runOnUiThread { controller.manualStop() }

@@ -109,7 +109,7 @@ object TripReport {
 
         // Timeline.
         out += title(str(R.string.detail_timeline))
-        out += timeBar(s, c.cover, f)
+        out += timeLine(s, c.cover, f)
         c.cover?.let { com.canis.hejje.ui.detail.coverText(context.resources, it, f) }?.let { out += paragraph(it, 10f, Paper.MUTED, gap = 4f) }
         val stops = c.cover?.parked(s.stops) ?: s.stops
         out += figures(
@@ -125,7 +125,14 @@ object TripReport {
         if (parts.graphs) {
         // Speed.
         out += title(str(R.string.detail_speed))
-        if (c.speeds.size >= 2) out += chart(c.speeds, 0f, max(1f, c.speeds.max()) * 1.1f, f.speed(max(1f, c.speeds.max())), Paper.ACCENT)
+        val from = f.timeIn(s.start, s.start, s.end)
+        val to = f.timeIn(s.end, s.start, s.end)
+        if (c.speeds.size >= 2) {
+            // The same scale as on the trip's page.
+            val unit = if (f.miles) 2.236936f else 3.6f
+            val high = max(20f, kotlin.math.ceil(c.speeds.max() * unit / 20f) * 20f) / unit
+            out += chart(c.speeds, 0f, high, f.speed(high), f.speed(0f), from, to, Paper.ACCENT)
+        }
         out += bands(str(R.string.detail_speed_bands), s.bandsMs.toList(), f) { f.band(it, s.kind) + " " + f.speedUnit }
         out += note(str(R.string.cruising_note))
 
@@ -139,7 +146,8 @@ object TripReport {
                 val lo = known.min()
                 val hi = known.max()
                 val span = maxOf(20f, hi - lo)
-                out += chart(c.alts, (lo + hi) / 2 - span / 2, (lo + hi) / 2 + span / 2, f.height(hi), Paper.ACCENT)
+                val mid = (lo + hi) / 2
+                out += chart(c.alts, mid - span / 2, mid + span / 2, f.height(mid + span / 2), f.height(mid - span / 2), from, to, Paper.ACCENT)
             }
             out += figures(
                 listOf(
@@ -222,11 +230,11 @@ object TripReport {
             out += figures(
                 buildList {
                     if (o.fuel != null) {
-                        add(str(R.string.obd_fuel_used) to ObdFormat.about(ObdFormat.fuel(o.fuel, o.fuelUnit)))
-                        add(str(R.string.obd_economy) to ObdFormat.about(o.economy?.let { ObdFormat.economy(it, o.fuelUnit, f.miles) } ?: "–"))
+                        add(str(R.string.obd_fuel_used) to ObdFormat.fuel(o.fuel, o.fuelUnit))
+                        add(str(R.string.obd_economy) to (o.economy?.let { ObdFormat.economy(it, o.fuelUnit, f.miles) } ?: "–"))
                     }
                     o.idleMs?.let { add(str(R.string.obd_idling) to f.duration(it)) }
-                    if (o.idleMs != null) o.idleFuel?.let { add(str(R.string.obd_idle_fuel) to ObdFormat.about(ObdFormat.fuel(it, o.fuelUnit))) }
+                    if (o.idleMs != null) o.idleFuel?.let { add(str(R.string.obd_idle_fuel) to ObdFormat.fuel(it, o.fuelUnit)) }
                     if (o.rpmMax != null) add(str(R.string.obd_rpm_avg_top) to (if (o.rpmAvg == null) "–" else "%,d / %,d".format(o.rpmAvg.roundToInt(), o.rpmMax.roundToInt())))
                     o.coolantMax?.let { add(str(R.string.obd_coolant_peak) to ObdFormat.temp(it)) }
                     if (o.voltStart != null && o.voltEnd != null) add(str(R.string.obd_battery) to "%.1f → %.1f V".format(o.voltStart, o.voltEnd))

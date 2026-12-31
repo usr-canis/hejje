@@ -111,7 +111,7 @@ class ScaleTest {
             // Upgraded from the version before.
             val want = sums(db); db.close()
             val file = app.getDatabasePath("scale-a.db")
-            android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("DROP TABLE saved_views"); it.version = 11 }
+            android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("DROP TABLE saved_views"); it.execSQL("ALTER TABLE trips DROP COLUMN hardSeen"); it.version = 11 }
             val up = phone("scale-a")
             timed("copy, check, upgrade, compare") { up.openHelper.writableDatabase }
             assertEquals(want, sums(up)); up.close()

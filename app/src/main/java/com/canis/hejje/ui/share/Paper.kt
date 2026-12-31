@@ -9,18 +9,24 @@ import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.withSave
 import androidx.core.graphics.withTranslation
 import com.canis.hejje.BuildConfig
 import com.canis.hejje.R
 import com.canis.hejje.domain.Coverage
+import com.canis.hejje.domain.DriveWave
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.TripStats
+import com.canis.hejje.ui.components.drawWave
+import com.canis.hejje.ui.components.waveLabel
+import com.canis.hejje.ui.components.waveMark
 import com.canis.hejje.ui.theme.LightPalette
 import com.canis.hejje.ui.theme.drawWordmark
 import java.io.OutputStream
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Pages of A4 made of blocks one below the other: what the trip report and the logbook share. [kind] stands at the
@@ -157,39 +163,42 @@ internal class Paper(val context: Context, val kind: String, val running: String
     /** What the app keeps behind an ⓘ, printed small under the section. */
     fun note(t: String) = paragraph(t, 8.5f, MUTED, gap = 6f, withPrevious = true)
 
-    fun timeBar(s: TripStats, cover: Coverage?, f: Formatter): Block {
+    /** The drive as one line, as on the trip's page, and under it what its looks mean, each with its time. */
+    fun timeLine(s: TripStats, cover: Coverage?, f: Formatter): Block {
         val times = com.canis.hejje.ui.detail.TimeParts.of(s, cover)
-        val parts = listOf(
-            Triple(context.getString(R.string.stat_moving), times.moving, ACCENT),
-            Triple(context.getString(R.string.stat_idle), times.idle, (ACCENT and 0x00FFFFFF) or 0x66000000),
-            Triple(context.getString(R.string.stat_stopped), times.parked, RULE),
-            Triple(context.getString(R.string.stat_no_gps), times.noGps, MUTED),
-            Triple(context.getString(R.string.stat_unrecorded), times.unrecorded, (MUTED and 0x00FFFFFF) or 0x99000000.toInt()),
-        ).filter { it.second > 0 }
-        val total = parts.sumOf { it.second }.coerceAtLeast(1).toFloat()
-        return Block(30f, gapBefore = 6f) { cv, top ->
-            var x = MARGIN
-            cv.withSave {
-                clipPath(Path().apply { addRoundRect(RectF(MARGIN, top, WIDTH - MARGIN, top + 8f), 4f, 4f, Path.Direction.CW) })
-                for ((_, ms, colour) in parts) {
-                    val w = CONTENT * ms / total
-                    drawRect(x, top, x + w, top + 8f, fill(colour))
-                    x += w
+        val wave = DriveWave.of(s, cover)
+        val quiet = Color(MUTED)
+        val p = text(8.5f, MUTED)
+        val marks = listOf(
+            DriveWave.Kind.MOVING to times.moving, DriveWave.Kind.STANDING to times.idle, DriveWave.Kind.PARKED to times.parked,
+            DriveWave.Kind.NO_GPS to times.noGps, DriveWave.Kind.UNRECORDED to times.unrecorded,
+        ).filter { it.second > 0 }.map { (kind, ms) -> kind to context.getString(waveLabel(kind)) + " " + f.duration(ms) }
+        // As many on a line as fit.
+        val rows = ArrayList<MutableList<Pair<DriveWave.Kind, String>>>()
+        var left = 0f
+        for (m in marks) {
+            val w = 22f + p.measureText(m.second) + 14f
+            if (rows.isEmpty() || w > left) { rows += arrayListOf(m); left = CONTENT - w } else { rows.last() += m; left -= w }
+        }
+        return Block(24f + rows.size * 13f, gapBefore = 4f) { cv, top ->
+            drawWave(cv, wave, MARGIN, top + 9f, CONTENT, Color(ACCENT), quiet)
+            rows.forEachIndexed { r, row ->
+                var x = MARGIN
+                val y = top + 27f + r * 13f
+                for ((kind, t) in row) {
+                    waveMark(cv, kind, x, x + 18f, y - 3f, Color(ACCENT), quiet)
+                    cv.drawText(t, x + 22f, y, p)
+                    x += 22f + p.measureText(t) + 14f
                 }
-            }
-            var lx = MARGIN
-            val p = text(8.5f, MUTED)
-            for ((label, ms, colour) in parts) {
-                cv.drawCircle(lx + 3f, top + 21f, 3f, fill(colour))
-                val t = "$label ${f.duration(ms)}"
-                cv.drawText(t, lx + 10f, top + 24f, p)
-                lx += 10f + p.measureText(t) + 16f
             }
         }
     }
 
-    /** A line chart of [values] (NaN where unknown) between [low] and [high]. */
-    fun chart(values: FloatArray, low: Float, high: Float, topLabel: String, colour: Int) = Block(86f, gapBefore = 8f) { cv, top ->
+    /** A graph of [values] (NaN where unknown) between [low] and [high], which its two lines are, from [from] to [to]. */
+    fun chart(values: FloatArray, low: Float, high: Float, topLabel: String, lowLabel: String, from: String, to: String, colour: Int) = Block(98f, gapBefore = 8f) { cv, top ->
+        val small = text(8f, MUTED)
+        cv.drawText(from, MARGIN, top + 94f, small)
+        cv.drawText(to, WIDTH - MARGIN - small.measureText(to), top + 94f, small)
         val h = 70f
         val y0 = top + 14f
         cv.drawText(topLabel, MARGIN, top + 8f, text(8f, MUTED))
@@ -215,22 +224,40 @@ internal class Paper(val context: Context, val kind: String, val running: String
         if (open) { area.lineTo(x(values.size - 1), y0 + h); area.lineTo(x(first), y0 + h); area.close() }
         cv.drawPath(area, fill((colour and 0x00FFFFFF) or 0x22000000))
         cv.drawPath(line, stroke(colour, 1.4f))
+        // Its lowest value, on the graph's own foot: a line of its own would read as a time.
+        cv.drawRoundRect(RectF(MARGIN + 2f, y0 + h - 13f, MARGIN + 8f + small.measureText(lowLabel), y0 + h - 2f), 2f, 2f, fill(0xCCFFFFFF.toInt()))
+        cv.drawText(lowLabel, MARGIN + 5f, y0 + h - 4.5f, small)
     }
 
-    /** Time per band as labelled bars, like the app's. */
+    /** Parts of the time as one bar, and under it each with its colour, name, share and time, as in the app. */
     fun bands(heading: String, ms: List<Long>, f: Formatter, label: (Int) -> String): List<Block> {
-        val peak = ms.maxOrNull()?.coerceAtLeast(1) ?: 1
-        val head = Block(16f, keepWithNext = true, gapBefore = 8f) { cv, top -> cv.drawText(heading, MARGIN, top + 10f, text(8.5f, MUTED, medium = true)) }
+        val total = ms.sum().coerceAtLeast(1).toFloat()
+        val colours = LightPalette.steps(ms.size).map { it.toArgb() }
+        val head = Block(30f, keepWithNext = true, gapBefore = 8f) { cv, top ->
+            cv.drawText(heading, MARGIN, top + 10f, text(8.5f, MUTED, medium = true))
+            var x = MARGIN
+            cv.withSave {
+                clipPath(Path().apply { addRoundRect(RectF(MARGIN, top + 16f, WIDTH - MARGIN, top + 27f), 5.5f, 5.5f, Path.Direction.CW) })
+                val parts = ms.indices.filter { ms[it] > 0 }
+                for (i in parts) {
+                    val w = CONTENT * ms[i] / total
+                    drawRect(x, top + 16f, x + max(.5f, w - if (i == parts.last()) 0f else 1f), top + 27f, fill(colours[i]))
+                    x += w
+                }
+            }
+        }
         return listOf(head) + ms.mapIndexed { i, v ->
             Block(15f) { cv, top ->
-                val p = text(9f, INK)
-                cv.drawText(label(i), MARGIN, top + 10f, p)
-                val bx = MARGIN + 110f
-                val bw = CONTENT - 110f - 60f
-                cv.drawRoundRect(RectF(bx, top + 4f, bx + bw, top + 10f), 3f, 3f, fill(PANEL))
-                if (v > 0) cv.drawRoundRect(RectF(bx, top + 4f, bx + max(6f, bw * v / peak), top + 10f), 3f, 3f, fill(ACCENT))
+                val p = text(9f, if (v > 0) INK else MUTED)
+                val quiet = text(9f, MUTED)
+                cv.drawRoundRect(RectF(MARGIN, top + 3.5f, MARGIN + 7f, top + 10.5f), 2f, 2f, fill(colours[i]))
+                cv.drawText(label(i), MARGIN + 13f, top + 10f, p)
+                val percent = (v * 100 / total).roundToInt()
+                val share = if (percent == 0 && v > 0) str(R.string.percent_under, 1) else str(R.string.percent, percent)
+                cv.drawText(share, WIDTH - MARGIN - 70f - quiet.measureText(share), top + 10f, quiet)
                 val t = f.duration(v)
                 cv.drawText(t, WIDTH - MARGIN - p.measureText(t), top + 10f, p)
+                if (i < ms.lastIndex) cv.drawLine(MARGIN, top + 14.5f, WIDTH - MARGIN, top + 14.5f, stroke(RULE, .5f))
             }
         }
     }
@@ -284,7 +311,7 @@ internal class Paper(val context: Context, val kind: String, val running: String
         val lastW = CONTENT * widths.last() - 4f
         val last = wrap(cells.last(), p, lastW)
         val h = max(16f, last.height + 6f)
-        return Block(h, gapBefore = if (header) 6f else 0f) { cv, top ->
+        return Block(h, keepWithNext = header, gapBefore = if (header) 6f else 0f) { cv, top ->
             var x = MARGIN
             cells.forEachIndexed { i, cell ->
                 val w = CONTENT * widths[i]

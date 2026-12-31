@@ -318,7 +318,7 @@
     <string name="live_map_description">Live map of the drive</string>
     <string name="live_more">Show more of the drive</string>
     <string name="live_recording">Recording</string>
-    <string name="live_reserve">%1$s Tiger Reserve · drive gently</string>
+    <string name="live_reserve">%1$s Tiger Reserve</string>
     <string name="live_time">Time</string>
     <string name="live_chart_hint">Tap or drag a chart to see that moment.</string>
     <string name="live_now">Now</string>
@@ -1335,29 +1335,29 @@
     <!-- The engine, at rest: calm observations, only from what the adapter read. No pronouns at all: no I, you, he or she. -->
     <string name="engine_title">The engine</string>
     <string name="engine_mostly">Mostly %1$s</string>
-    <string name="engine_main_cruising">Cruised %1$s of this drive. Steady is where the least is wasted.</string>
-    <string name="engine_main_calm">Calm for %1$s, steady and light. Rest, even while working.</string>
-    <string name="engine_main_idling">Mostly waiting: %1$s idling with the engine on, standing still.</string>
+    <string name="engine_main_cruising">Cruised %1$s of this drive.</string>
+    <string name="engine_main_calm">Calm for %1$s: steady, under a light load.</string>
+    <string name="engine_main_idling">Mostly standing still: %1$s idling with the engine on.</string>
     <string name="engine_main_pushing">Worked hard for %1$s of this drive.</string>
-    <string name="engine_main_cold">Never warmed up on this drive. Short drives are hard on a cold engine.</string>
-    <string name="engine_main_labouring">Laboured for %1$s, most of this drive. A lower gear asks less.</string>
-    <string name="engine_main_other">Not an easy drive. The lines below say why.</string>
-    <string name="engine_main_short">A short drive. Barely woke.</string>
+    <string name="engine_main_cold">Never warmed up on this drive.</string>
+    <string name="engine_main_labouring">Laboured for %1$s, most of this drive.</string>
+    <string name="engine_main_other">What was read is in the lines below.</string>
+    <string name="engine_main_short">A short drive.</string>
     <plurals name="engine_lugged">
-        <item quantity="one">Laboured once, %2$s, below 1,400 rpm under a heavy load. A lower gear there asks less.</item>
-        <item quantity="other">Laboured %1$d times, %2$s in all, below 1,400 rpm under a heavy load. A lower gear there asks less.</item>
+        <item quantity="one">Laboured once, %2$s, below 1,400 rpm under a heavy load.</item>
+        <item quantity="other">Laboured %1$d times, %2$s in all, below 1,400 rpm under a heavy load.</item>
     </plurals>
-    <string name="engine_never_lugged">Never laboured. The right gears, all the way.</string>
+    <string name="engine_never_lugged">Never laboured on this drive.</string>
     <string name="engine_cold_start">A cold start at %1$s. Warm in %2$s.</string>
-    <string name="engine_cold_gentle">A cold start at %1$s. Warm in %2$s, kept under %3$s until then. That matters most.</string>
-    <string name="engine_cold_hard">A cold start at %1$s. Reached %3$s before warm, in %2$s. Cold oil is slow; the first minutes wear an engine most.</string>
+    <string name="engine_cold_gentle">A cold start at %1$s. Warm in %2$s, kept under %3$s until then.</string>
+    <string name="engine_cold_hard">A cold start at %1$s. Warm in %2$s, and reached %3$s before that.</string>
     <string name="engine_not_lugged_seen">Did not labour while the adapter was read.</string>
     <string name="engine_cold_not_warm_seen">A cold start at %1$s. Had not reached 70 °C when the readings ended.</string>
     <string name="engine_cold_never_warm">A cold start at %1$s, and never reached 70 °C.</string>
-    <string name="engine_hot">Ran hot: %1$s at most. The cooling is worth a look.</string>
+    <string name="engine_hot">Ran hot: %1$s at most.</string>
     <string name="engine_warning_codes">The warning light was on (%1$s). Car health on this page says what is known of it.</string>
     <string name="engine_warning">The warning light was on. No fault code was read.</string>
-    <string name="engine_idled">Idled %1$s with the engine on. Standing still burns fuel too.</string>
+    <string name="engine_idled">Idled %1$s with the engine on.</string>
     <string name="engine_rough_diary">Only a rough diary was kept of this drive, so calm and labouring can’t be told.</string>
     <string name="engine_no_load">The adapter doesn’t report load, so labouring can’t be told.</string>
     <string name="engine_rough_diary_period">Some of these drives have only a rough diary, so labouring isn’t counted.</string>
@@ -1366,7 +1366,7 @@
         <item quantity="other">Rode along on %1$d drives.</item>
     </plurals>
     <string name="engine_period_cruise">Cruising %1$d%% of the time.</string>
-    <string name="engine_period_cruise_up">Cruising %1$d%% of the time, up from %2$d%%. Patience is becoming a habit.</string>
+    <string name="engine_period_cruise_up">Cruising %1$d%% of the time, up from %2$d%%.</string>
     <string name="engine_period_cruise_down">Cruising %1$d%% of the time, down from %2$d%%.</string>
     <string name="engine_period_cruise_same">Cruising %1$d%% of the time, as before.</string>
     <string name="engine_period_never_lugged">Never laboured.</string>
@@ -1375,20 +1375,20 @@
         <item quantity="other">Laboured %1$d times.</item>
     </plurals>
     <plurals name="engine_period_lugged_down">
-        <item quantity="one">Laboured once, down from %2$d. Listening better now.</item>
-        <item quantity="other">Laboured %1$d times, down from %2$d. Listening better now.</item>
+        <item quantity="one">Laboured once, down from %2$d.</item>
+        <item quantity="other">Laboured %1$d times, down from %2$d.</item>
     </plurals>
     <plurals name="engine_period_lugged_up">
         <item quantity="one">Laboured once, up from %2$d.</item>
-        <item quantity="other">Laboured %1$d times, up from %2$d. A lower gear on climbs helps.</item>
+        <item quantity="other">Laboured %1$d times, up from %2$d.</item>
     </plurals>
     <plurals name="engine_period_lugged_same">
         <item quantity="one">Laboured once, as before.</item>
         <item quantity="other">Laboured %1$d times, as before.</item>
     </plurals>
     <plurals name="engine_period_cold">
-        <item quantity="one">One cold start. The first minutes wear an engine most.</item>
-        <item quantity="other">%1$d cold starts. The first minutes wear an engine most.</item>
+        <item quantity="one">One cold start.</item>
+        <item quantity="other">%1$d cold starts.</item>
     </plurals>
     <plurals name="engine_period_warning">
         <item quantity="one">The warning light was on during one drive.</item>

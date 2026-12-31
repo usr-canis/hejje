@@ -38,7 +38,7 @@ class ObdSectionsTest {
 
     @Test fun noFuelGraph_averageAndTopRpmStay() {
         show(stats(.8f, FloatArray(40) { 1.5f + it % 7 * .4f }))
-        rule.onNodeWithText("Fuel use over time · est.").assertDoesNotExist()
+        rule.onNodeWithText("Fuel use over time").assertDoesNotExist()
         rule.onNodeWithText("1,407 / 3,127").assertExists()
     }
 
@@ -60,7 +60,7 @@ class ObdSectionsTest {
         rule.onNodeWithText("Speed source", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Off").assertDoesNotExist()
         rule.onAllNodesWithText("Not read").fetchSemanticsNodes().let { org.junit.Assert.assertEquals(2, it.size) }
-        rule.onNodeWithText("Fuel while idling · est.", substring = true).assertExists()
+        rule.onNodeWithText("Fuel while idling", substring = true).assertExists()
     }
 
     @Test fun healthNobodyKnowsAbout_isNotShown() {

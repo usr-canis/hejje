@@ -50,11 +50,11 @@ internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, h
         // Only what the car reported on this trip: no tiles of dashes for readings it never gives.
         val tiles = buildList {
             if (s.fuel != null) {
-                add(stringResource(R.string.obd_fuel_used) to ObdFormat.about(ObdFormat.fuel(s.fuel, s.fuelUnit)))
-                add(stringResource(R.string.obd_economy) to ObdFormat.about(s.economy?.let { ObdFormat.economy(it, s.fuelUnit, f.miles) } ?: "–"))
+                add(stringResource(R.string.obd_fuel_used) to ObdFormat.fuel(s.fuel, s.fuelUnit))
+                add(stringResource(R.string.obd_economy) to (s.economy?.let { ObdFormat.economy(it, s.fuelUnit, f.miles) } ?: "–"))
             }
             s.idleMs?.let { add(stringResource(R.string.obd_idling) to f.duration(it)) }
-            s.idleFuel?.takeIf { s.idleMs != null }?.let { add(stringResource(R.string.obd_idle_fuel) to ObdFormat.about(ObdFormat.fuel(it, s.fuelUnit))) }
+            s.idleFuel?.takeIf { s.idleMs != null }?.let { add(stringResource(R.string.obd_idle_fuel) to ObdFormat.fuel(it, s.fuelUnit)) }
             if (s.rpmMax != null) {
                 add(stringResource(R.string.obd_rpm_avg_top) to (if (s.rpmAvg == null) "–" else "%,d / %,d".format(s.rpmAvg.roundToInt(), s.rpmMax.roundToInt())))
             }

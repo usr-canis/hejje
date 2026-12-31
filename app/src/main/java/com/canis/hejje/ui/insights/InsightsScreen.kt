@@ -504,10 +504,10 @@ fun InsightsScreen(
                         // Litres and kilograms stand apart.
                         fuels.forEach { x ->
                             StatRow(last = false) {
-                                StatTile(stringResource(R.string.obd_fuel_used), ObdFormat.about(ObdFormat.fuel(x.fuel.toFloat(), x.unit)), Modifier.weight(1f))
-                                StatTile(stringResource(R.string.obd_economy), ObdFormat.about(x.economy?.let { ObdFormat.economy(it.toFloat(), x.unit, f.miles) } ?: "–"), Modifier.weight(1f))
+                                StatTile(stringResource(R.string.obd_fuel_used), ObdFormat.fuel(x.fuel.toFloat(), x.unit), Modifier.weight(1f))
+                                StatTile(stringResource(R.string.obd_economy), x.economy?.let { ObdFormat.economy(it.toFloat(), x.unit, f.miles) } ?: "–", Modifier.weight(1f))
                             }
-                            StatRow(first = false) { StatTile(stringResource(R.string.insights_fuel_standing), ObdFormat.about(x.idle?.let { ObdFormat.fuel(it.toFloat(), x.unit) } ?: "–"), Modifier.weight(1f)) }
+                            StatRow(first = false) { StatTile(stringResource(R.string.insights_fuel_standing), x.idle?.let { ObdFormat.fuel(it.toFloat(), x.unit) } ?: "–", Modifier.weight(1f)) }
                         }
                         // What it rests on: not every trip had the adapter, nor all of its way.
                         Text(

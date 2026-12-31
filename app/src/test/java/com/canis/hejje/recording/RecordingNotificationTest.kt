@@ -56,7 +56,7 @@ class RecordingNotificationTest {
         return RoadNet(12.9, 77.6, emptyList(), listOf(line("Hosur Road", doubleArrayOf(-900.0, 900.0), doubleArrayOf(0.0, 0.0)), line("Side Street", doubleArrayOf(0.0, 0.0), doubleArrayOf(-900.0, 900.0))))
     }
 
-    private fun RoadNow.at(p: RawPoint, scope: CoroutineScope) = runBlocking { see(p, scope); scope.coroutineContext.job.children.forEach { it.join() }; see(p.copy(t = p.t + 1), scope); name }
+    private fun RoadNow.at(p: RawPoint, scope: CoroutineScope) = runBlocking { see(p, scope); scope.coroutineContext.job.children.forEach { it.join() }; for (ms in 1..2) see(p.copy(t = p.t + ms), scope); name }
 
     @Test fun theRoadIsNamed_aStreetOnlyCrossedIsNot() {
         val scope = CoroutineScope(Job())

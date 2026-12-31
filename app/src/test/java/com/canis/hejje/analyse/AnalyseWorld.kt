@@ -4,6 +4,7 @@ import com.canis.hejje.data.TripRepository
 import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.DriveSim
+import com.canis.hejje.domain.Route
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SegmentData
 import com.canis.hejje.obd.FuelType
@@ -30,7 +31,11 @@ internal object AnalyseWorld {
             from.drive(40 + r.nextInt(200), 9f + r.nextInt(14)).drive(6, 0f, accel = 4.5f).idle(20 + r.nextInt(120)).drive(60 + r.nextInt(300), 12f + r.nextInt(10), turnPerSec = r.nextDouble(-.4, .4))
                 .drive(15, 0f, accel = 1.8f).idle(r.nextInt(1, 40))
             val parts = ArrayList<Segment>()
-            parts += segment(from, obd, r, vehicle)
+            // An imported track, without how precise a position was: nobody could have seen it brake hard.
+            parts += segment(from, obd, r, vehicle).let { s ->
+                val d = s.data
+                if (n % 11 != 7) s else Segment(s.start, s.end, SegmentData(d.route.let { Route(it.lat, it.lon, it.t, it.v) }, d.profile, emptyList(), d.baro, d.obd))
+            }
             if (n % 7 == 2) {
                 val again = DriveSim(t = from.t + r.nextLong(30_000, 2_400_000), lat = from.lat, lon = from.lon, seed = n + 500).apply { heading = 200.0 }
                 again.drive(120, 13f).drive(12, 0f, accel = 1.5f).idle(9)
