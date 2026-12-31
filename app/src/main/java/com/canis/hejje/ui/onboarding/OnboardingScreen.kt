@@ -169,6 +169,10 @@ fun OnboardingScreen() {
                 Text(stringResource(ph.title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(ph.body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                if (st.icon == null) Text(
+                    stringResource(R.string.onboarding_bring), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                )
                 if (ph.fix == HealthId.BLUETOOTH_PERMISSION) {
                     val first = Garage.of(s.vehicles, Vehicle.FIRST_ID)
                     Spacer(Modifier.height(20.dp))

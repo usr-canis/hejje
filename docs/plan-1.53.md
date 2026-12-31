@@ -45,7 +45,7 @@ Based on "Native", with these changes:
 - Time by speed, time by RPM, road details and the land: one bar, and under it a list with colour, name, share and value.
 - Wildlife: the marks stay on the map, with today's `AnimalIcons`; a shape may hold them in lists.
 - Replay (video) goes, with a headstone. `replay/Weather.kt` and what others use of `domain/Replay.kt` stay.
-- The shared picture has a light map with town names only, private places cut out; without tiles, the plain route.
+- The shared picture has a light map with town names only, hidden places cut out; without tiles, the plain route.
 - Insights keeps every figure of today.
 - Suggested, not decided: no colours from the wallpaper in 1.53.
 - **Approved 30 December.** Replay goes; no colours from the wallpaper in 1.53. Build, test, merge and release 1.53.0 once every test passes.

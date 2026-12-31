@@ -249,6 +249,12 @@
     <string name="drive_stopped">Drive stopped</string>
     <string name="drive_continue">Continue</string>
     <string name="trips_months">Go to a month</string>
+    <string name="trips_bring">Coming from another phone?\nBring your trips back</string>
+    <plurals name="trips_alone">
+        <item quantity="one">Your %1$d trip is only on this phone</item>
+        <item quantity="other">Your %1$d trips are only on this phone</item>
+    </plurals>
+    <string name="trips_alone_note">Choose where to copy them</string>
     <string name="trips_no_match">No trips match this filter.</string>
     <string name="trips_search_hint">Places, notes, tags, dates</string>
     <string name="search_map_row">Find “%1$s” on the map</string>
@@ -755,10 +761,10 @@
     <string name="settings_privacy">Places and privacy</string>
     <string name="settings_zones">Places</string>
     <string name="settings_zones_none">None yet. Add Home, Work and more</string>
-    <string name="settings_zones_in_app">Hide private places on the in-app map too</string>
+    <string name="settings_zones_in_app">Leave hidden places out of the maps in the app too</string>
     <string name="settings_zones_in_app_summary">Shared pictures, PDFs and GPX files always hide them</string>
     <string name="settings_place_lookup">Look up place names</string>
-    <string name="settings_place_lookup_summary">Sends where trips start, end and pass every few km to OpenStreetMap, never from inside a private place</string>
+    <string name="settings_place_lookup_summary">Sends where trips start, end and pass every few km to OpenStreetMap, never from inside a hidden place</string>
     <string name="settings_maps_summary">Trip maps, live map, storage</string>
     <string name="settings_drives">Your drives</string>
     <string name="settings_phone">On your phone</string>
@@ -908,7 +914,7 @@
     <string name="health_open_settings">Open Android settings for this app</string>
 
     <!-- Privacy zones -->
-    <string name="zones_intro">Name the places you drive to. Trips show these names, Home \u2194 Work trips are tagged Commute, and private places are cut out of shared pictures, PDFs and GPX files.</string>
+    <string name="zones_intro">Name the places you drive to. Trips show these names, Home \u2194 Work trips are tagged Commute, and hidden places are cut out of shared pictures, PDFs and GPX files.</string>
     <string name="zones_empty">Add places like Home and Work.</string>
     <string name="zones_add">Add place</string>
     <string name="zones_edit">Edit place</string>
@@ -919,7 +925,7 @@
     <string name="zones_map_description">Map for choosing the centre of the zone</string>
     <string name="zones_default_work">Work</string>
     <string name="place_icon">Icon</string>
-    <string name="place_private">Private</string>
+    <string name="place_private">Hidden place</string>
     <string name="place_private_summary">Cut out of shared pictures, PDFs and GPX files</string>
     <string name="place_tag">Tag trips that end here</string>
     <string name="place_tag_none">No tag</string>
@@ -938,7 +944,7 @@
     <!-- About -->
     <string name="about_meaning">“Hejje” is Kannada for footprint.</string>
     <string name="about_privacy_title">Your data</string>
-    <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, and for place names, weather, land and wildlife, each with its own switch in Settings. Weather, land and wildlife get only a rough area. Place names need exact points: where a trip starts, ends and passes every few km, never inside your private places. A backup goes only where you send it.</string>
+    <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, and for place names, weather, land and wildlife, each with its own switch in Settings. Weather, land and wildlife get only a rough area. Place names need exact points: where a trip starts, ends and passes every few km, never inside your hidden places. A backup goes only where you send it.</string>
     <string name="about_credits_title">Maps and place names</string>
     <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Landscapes from Natural Earth (public domain). Names of fault codes from OBDex (CC0). Wildlife records by iNaturalist contributors and the publishers in GBIF.org, under CC0, CC BY and CC BY-NC. Maps use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0) and MapLibre Native.</string>
     <string name="about_link_osm">OpenStreetMap copyright</string>
@@ -950,6 +956,7 @@
     <string name="about_link_privacy">Privacy policy</string>
 
     <!-- Onboarding -->
+    <string name="onboarding_bring">Coming from another phone? After this, Settings › Backup brings your trips back.</string>
     <string name="onboarding_welcome_title">Every drive, recorded for you</string>
     <string name="onboarding_welcome_body">Recording starts when your phone connects to your vehicle’s Bluetooth, and ends when it disconnects or after 15 minutes standing still. You can also start by hand. Your trips are kept on this phone. To draw maps and name places, Hejje asks map, weather and nature services on the internet; most of it can be turned off in Settings.</string>
     <string name="onboarding_start">Get started</string>
@@ -1102,10 +1109,14 @@
     <string name="obd_intake_high">Highest</string>
     <string name="obd_battery">Battery</string>
     <string name="obd_health_section">Car health</string>
-    <string name="obd_fault_lamp">Fault lamp</string>
+    <string name="obd_fault_lamp">Check engine light</string>
+    <string name="fault_lamp">Check engine light on</string>
+    <string name="fault_lamp_code">Check engine light on: %1$s</string>
+    <string name="fault_misfire">misfire in cylinder %1$d</string>
+    <string name="fault_code">New fault code: %1$s</string>
     <string name="obd_lamp_on">On</string>
     <string name="obd_lamp_off">Off</string>
-    <string name="obd_codes">Stored codes</string>
+    <string name="obd_codes">Fault codes</string>
     <string name="obd_codes_none">None</string>
     <string name="obd_source_share">The adapter was read for %1$d%% of this drive.</string>
     <string name="obd_part_read">The adapter was read for %1$d%% of this drive. The figures above, fuel and idling too, are for that part only.</string>
@@ -1185,7 +1196,7 @@
     <string name="segment_to">To %1$s</string>
     <string name="segment_untitled">Segment %1$d</string>
     <string name="segment_usual">usually %1$s</string>
-    <string name="segment_best">best %1$s</string>
+    <string name="segment_best">fastest %1$s</string>
     <string name="segment_title">Segment</string>
     <string name="segment_select">Select a segment</string>
     <string name="segment_save">Save segment</string>
@@ -1222,7 +1233,7 @@
     <string name="pdf_report">Trip report</string>
     <string name="pdf_page">Page %1$d of %2$d</string>
     <string name="pdf_made">Recorded with Hejje Guruthu %1$s</string>
-    <string name="pdf_private">Private place</string>
+    <string name="pdf_private">Hidden place</string>
     <string name="pdf_tags">Tags: %1$s</string>
     <string name="pdf_note">Note: %1$s</string>
     <string name="pdf_col_time">Time</string>
@@ -1462,7 +1473,7 @@
     <string name="usual_segment_last">Last time %1$s</string>
     <string name="usual_segment_two">Before: %1$s and %2$s</string>
     <string name="settings_map_wildlife">Wildlife on trips</string>
-    <string name="settings_map_wildlife_summary">Animals people recorded near the forests you drove through. Asks iNaturalist and GBIF about squares some 22 km wide and that time of year, never private places</string>
+    <string name="settings_map_wildlife_summary">Animals people recorded near the forests you drove through. Asks iNaturalist and GBIF about squares some 22 km wide and that time of year, never hidden places</string>
     <string name="wild_title">Wildlife</string>
     <string name="wild_note">Other people recorded these animals here in these months, in any year. It does not mean you saw them.\n\nThe animals on the map stand loosely in their forest, never where they were recorded: the places of rare ones are kept hidden on purpose.\n\nWhat you saw yourself is only on this phone and in your backups, never in anything you share. It comes back on later trips through the same place.</string>
     <string name="wild_through">%1$s through %2$s</string>
@@ -1725,7 +1736,7 @@
     <string name="road_highway">Highway</string>
     <string name="road_main">Main road</string>
     <string name="road_small">Small road</string>
-    <string name="road_unknown">%1$s not known: in private places, off the road, not on the map, or not looked up yet.</string>
+    <string name="road_unknown">%1$s not known: in hidden places, off the road, not on the map, or not looked up yet.</string>
     <string name="percent_under">&lt;%1$d%%</string>
     <string name="land_title">The land you crossed</string>
     <string name="land_note">Landscapes from Natural Earth. Their edges are approximate, by some kilometres. Where that map names nothing, it says not named.</string>
@@ -1780,6 +1791,8 @@
     <string name="db_upgrade_ok">%1$s: counted before and after, nothing missing</string>
     <string name="db_upgrade_none">None since Hejje keeps note of them</string>
     <string name="db_copies">Copies elsewhere</string>
+    <string name="db_alone">No second copy</string>
+    <string name="db_alone_note">Neither GitHub nor a folder is on, so these trips are only here, except in a file you exported yourself.</string>
     <string name="db_github">GitHub</string>
     <string name="db_off">Off</string>
     <string name="db_github_ok">Everything was there: %1$s</string>
@@ -1810,18 +1823,18 @@
     <string name="share_names">Place names on the map</string>
     <string name="share_names_note">Towns only</string>
     <string name="share_note">The map is always light. Moments and animals are never on the picture.</string>
-    <string name="share_note_cut">The map is always light. Private places are cut out of the line. Moments and animals are never on the picture.</string>
+    <string name="share_note_cut">The map is always light. Hidden places are cut out of the line. Moments and animals are never on the picture.</string>
     <string name="share_no_map">The map could not be fetched, so only the drive’s line is on it. With internet, open this page again.</string>
     <string name="share_map_coming">Fetching the map</string>
     <string name="share_send_picture">Share picture</string>
     <string name="share_picture_description">Preview of the picture</string>
     <string name="share_pdf_description">Preview of the first page</string>
     <string name="share_pdf_note">The whole report: map, figures, timeline with your moments, graphs and engine. Animals are not in it.</string>
-    <string name="share_pdf_note_cut">The whole report: map, figures, timeline with your moments, graphs and engine. Private places are cut out and not named. Animals are not in it.</string>
+    <string name="share_pdf_note_cut">The whole report: map, figures, timeline with your moments, graphs and engine. Hidden places are cut out and not named. Animals are not in it.</string>
     <string name="share_save_pdf">Save PDF</string>
     <string name="share_send_pdf">Share PDF</string>
     <string name="share_gpx_about">The drive’s line with time and height, for other map apps. No figures, moments or engine data.</string>
-    <string name="share_gpx_cut">Private places are cut out of it.</string>
+    <string name="share_gpx_cut">Hidden places are cut out of it.</string>
     <string name="share_save_gpx">Save GPX file</string>
     <string name="logbook">Logbook</string>
     <string name="logbook_summary">Your trips as a table: PDF or CSV</string>
@@ -1834,7 +1847,7 @@
     <string name="logbook_parked_note">Parked between parts of a trip, %1$s in all, is not in it.</string>
     <string name="logbook_gap_note">Some of the way was not measured, %1$s in all: the distance may be short.</string>
     <string name="logbook_no_purpose">No note was written on the trip.</string>
-    <string name="logbook_about">The purpose is the note you wrote on a trip. Private places are not named.</string>
+    <string name="logbook_about">The purpose is the note you wrote on a trip. Hidden places are not named.</string>
     <string name="logbook_none">No trips in this time.</string>
     <string name="logbook_save_pdf">Save PDF</string>
     <string name="logbook_save_csv">Save CSV</string>

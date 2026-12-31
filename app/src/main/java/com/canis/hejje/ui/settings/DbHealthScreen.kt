@@ -125,6 +125,7 @@ internal fun DbHealthPage(r: DbHealth.Report?, c: Copies, f: Formatter, driving:
             item {
                 SectionTitle(stringResource(R.string.db_copies))
                 RowGroup(inset = 0.dp) {
+                if (!c.github && !c.folder && (r.trips ?: 0) > 0) Line(null, R.string.db_alone, stringResource(R.string.db_alone_note))
                 Line(
                     if (!c.github) null else c.verified > 0 && c.waiting == 0, R.string.db_github,
                     when {

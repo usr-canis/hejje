@@ -80,7 +80,7 @@ internal suspend fun shareFile(context: Context, name: String, type: String, tit
 
 /**
  * Taking a trip out of the app: as a report, a picture or the bare line, each seen before it goes. The maps are
- * always light; [card] and [report] come with private places cut out. [cut]: some of the drive is.
+ * always light; [card] and [report] come with hidden places cut out. [cut]: some of the drive is.
  */
 @Composable
 fun SharePage(card: ShareCard.Content?, report: suspend () -> TripReport.Content?, f: Formatter, file: String, cut: Boolean, onGpx: () -> Unit, onBack: () -> Unit) {

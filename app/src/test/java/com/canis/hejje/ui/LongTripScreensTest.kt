@@ -4,29 +4,24 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.MainActivity
 import com.canis.hejje.domain.DriveSim
-import com.canis.hejje.domain.MyRoute
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SegmentData
 import com.canis.hejje.obd.FuelType
-import com.canis.hejje.obd.ObdHealth
 import com.canis.hejje.obd.ObdSample
 import com.canis.hejje.obd.ObdTrack
 import java.io.File
@@ -34,8 +29,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -104,7 +97,7 @@ class LongTripScreensTest {
         there("Time / parked"); shot("long-trip")
         // Under the drive's line each day has its heading, with how far it went on it.
         val last = dated(day.minusDays(2)) + ","
-        wait("the page's list") { val n = rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().size; (0 until n).any { i -> runCatching { rule.onAllNodes(hasScrollToNodeAction())[i].performScrollToNode(hasText("At night", substring = true)) }.isSuccess } }
+        wait("the timeline") { rule.onAllNodesWithText(last, substring = true).onLast().performScrollTo(); true }
         shot("long-timeline"); there(last)
     }
 

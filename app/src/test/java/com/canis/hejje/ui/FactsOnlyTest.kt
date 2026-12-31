@@ -62,4 +62,13 @@ class FactsOnlyTest {
         val hours = byHour(listOf(at(18, 5, 50), at(9, 0, 30), at(9, 59, 40), at(0, 1, 20)), zone)
         assertEquals(listOf(0 to 1, 9 to 2, 18 to 1), hours.map { (h, l) -> h to l.size })
     }
+
+    /** The engine says what was read, in its own way: never what to do about it, nor why it might be. */
+    @Test fun theEnginesLines_giveNoAdvice() {
+        val c = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val said = com.canis.hejje.R.string::class.java.fields.filter { it.name.startsWith("engine_") }.associate { it.name to c.resources.getText(it.getInt(null)).toString() }
+        assertTrue(said.size > 20)
+        val advice = Regex("\\b(should|worth|try|avoid|better|please|soon|might|probably|recommend|needs?|consider|have it|look at it)\\b", RegexOption.IGNORE_CASE)
+        assertEquals(emptyMap<String, String>(), said.filterValues { advice.containsMatchIn(it) })
+    }
 }

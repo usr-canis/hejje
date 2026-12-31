@@ -66,7 +66,7 @@ class RecordingService : Service() {
     private val road by lazy {
         RoadNow { keys, at ->
             val c = container()
-            // Nothing is asked for around private places: there the road has no name.
+            // Nothing is asked for around hidden places: there the road has no name.
             val tiles = c.roadTiles.get(keys, c.db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) })
             RoadNet.build(tiles, at.lat, at.lon, controller.live.value?.let { c.settings.current.vehicle(it.vehicleId).kind } == VehicleKind.BICYCLE)
         }

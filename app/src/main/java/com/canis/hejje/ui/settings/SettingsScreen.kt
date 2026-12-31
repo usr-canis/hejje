@@ -78,7 +78,7 @@ private fun backupEveryLabel(v: Int) = backupEveryLabels.firstOrNull { it.first 
 private enum class Picker { MERGE_GAP, MIN_TRIP, GPS, UNITS, CACHE, SUMMARY, KEEP, BACKUP_EVERY }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, open: Int = -1, onOpen: (String) -> Unit) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val s by container.settings.data.collectAsStateWithLifecycle()
@@ -113,7 +113,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) work { undo.show(runCatching { container.backup.export(uri) }.getOrNull()?.let { listOfNotNull(msgExported, lacks(it.unread)).joinToString(". ") } ?: msgFailed) }
+        if (uri != null) work { undo.show(runCatching { container.backup.export(uri) }.getOrNull()?.also { container.settings.update { s -> s.copy(copyAsked = true) } }?.let { listOfNotNull(msgExported, lacks(it.unread)).joinToString(". ") } ?: msgFailed) }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) work {
@@ -142,8 +142,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     }
 
     // Six groups on the first page, each opening its own page: fewer choices at a time (Hick's law).
-    var group by rememberSaveable { mutableIntStateOf(-1) }
-    BackHandler(group >= 0) { group = -1 }
+    var group by rememberSaveable { mutableIntStateOf(open) }
+    // Opened at one of its pages, back leaves it again.
+    fun leave() { if (group < 0 || group == open) onBack() else group = -1 }
+    BackHandler(group >= 0) { leave() }
     val groups = listOf(
         R.string.settings_recording to R.string.settings_recording_summary,
         R.string.obd_section to R.string.settings_obd_summary,
@@ -156,7 +158,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val icons = listOf(HejjeIcons.Record, HejjeIcons.Chip, HejjeIcons.Sun, HejjeIcons.Lock, HejjeIcons.Bell, HejjeIcons.Cloud, HejjeIcons.Map)
 
     Column(Modifier.fillMaxSize()) {
-        HejjeTopBar("", onBack = { if (group < 0) onBack() else group = -1 })
+        HejjeTopBar("", onBack = { leave() })
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item(key = "head-$group") {
                 if (group < 0) {
@@ -167,7 +169,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     ThemePick(s.theme) { v -> haptics.tick(); set { it.copy(theme = v) } }
                 } else PageHead(
                     stringResource(groups[group].first), icons[group],
-                    when (group) { 5 -> stringResource(R.string.backup_real_copy); else -> null },
+                    when (group) { BACKUP_GROUP -> stringResource(R.string.backup_real_copy); else -> null },
                 )
             }
             if (group < 0) item {
@@ -233,7 +235,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 RowGroup { SettingRow(stringResource(R.string.settings_summary), stringResource(summaryLabels[s.summaryTiming.coerceIn(0, 3)]), icon = HejjeIcons.Bell) { picker = Picker.SUMMARY } }
                 HomeScreenRows()
             }
-            if (group == 5) item {
+            if (group == BACKUP_GROUP) item {
                 BackupState(s, f)
                 Header(R.string.backup_where)
                 RowGroup {
@@ -408,6 +410,9 @@ private fun mergeGapLabel(minutes: Int): String = when {
     minutes % 60 == 0 -> pluralStringResource(R.plurals.hour_count, minutes / 60, minutes / 60)
     else -> stringResource(R.string.settings_hours_minutes, minutes / 60, minutes % 60)
 }
+
+/** Where Backup is among the groups. */
+internal const val BACKUP_GROUP = 5
 
 internal val sensitivityLabels = listOf(R.string.settings_sensitivity_low, R.string.settings_sensitivity_normal, R.string.settings_sensitivity_high)
 private val themeLabels = listOf(R.string.settings_theme_system, R.string.settings_theme_light, R.string.settings_theme_dark)

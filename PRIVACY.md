@@ -59,25 +59,25 @@ The app uses the internet for these things only:
    one point every few kilometres; for a wild part it is one point, rounded to about 1 km. This happens in the
    background after a trip, and also for older trips whose names are still missing. When you press
    Search on the keyboard in trip search, it also sends the text you typed and the rough area
-   your drives cover, in whole degrees (about 110 km) and without the places you marked private, to find that place on the map; your trips are not sent. All of this can
+   your drives cover, in whole degrees (about 110 km) and without the places you marked as hidden, to find that place on the map; your trips are not sent. All of this can
    be switched off in Settings ("Look up place names").
 3. **Weather on trip maps**: a trip's map shows the weather it had. After a trip, or when you open one, the app
    asks [Open-Meteo](https://open-meteo.com) once per trip, sending the date and the vehicle's rough
-   position each hour, rounded to about 10 km, and keeps the answer on your phone. Private places
+   position each hour, rounded to about 10 km, and keeps the answer on your phone. Hidden places
    are left out of the request. It can be switched off in Settings ("Weather on trip maps"); the light of
    day and night on the map is worked out on the phone and needs no request.
 4. **Real land on maps**: every map shows the forests, grassland and farmland around it as green as satellites see them,
    and one day or night of a trip as they were at that time of year. The app asks NASA's [Global Imagery Browse Services](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api)
    for map tiles about 150 km across or larger, for the 16 days of the trip, or those of today (and earlier ones when those are
    not published yet), and keeps them on your phone. Like any web request, this tells NASA your IP address.
-   Your position and route are not sent, and nothing is asked after a trip that lies wholly in private places; opening a map asks for the wide area it lies in.
+   Your position and route are not sent, and nothing is asked after a trip that lies wholly in hidden places; opening a map asks for the wide area it lies in.
    It can be switched off in Settings ("Real land on maps"); maps then show the usual colours of the
    season, worked out on the phone.
 5. **Wildlife on trips**, also after a trip: where it went through forest, scrub, grassland or wetland, the app asks
    [iNaturalist](https://www.inaturalist.org) and [GBIF](https://www.gbif.org) which animals were recorded
    there, for squares about 22 km across and three months of the year, and keeps the answer on your phone.
    Like any web request, this tells them your IP address. Your position, your route and the date are not sent,
-   and private places are left out. It can be switched off in Settings ("Wildlife on trips"). Sightings you
+   and hidden places are left out. It can be switched off in Settings ("Wildlife on trips"). Sightings you
    add yourself are kept on your phone and in your backups, and are never in anything you share.
 6. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
    token. After each trip (or daily, weekly or monthly, as you choose), the app sends your trips
@@ -97,7 +97,7 @@ for trips recorded before version 1.52.0 (on Wi-Fi or mobile data), never during
 phone and goes into your backups. The landscapes come with the app: nothing is asked for them.
 
 The **desktop app** talks to that repository and, for its maps, to the services under 1, 3, 4 and 5 above, in the same way
-and with private places left out in the same way. Each can be switched off in its Settings, and "Fetch maps" switches them all
+and with hidden places left out in the same way. Each can be switched off in its Settings, and "Fetch maps" switches them all
 off. It asks nobody for place names. It keeps your trips in your home folder, what it fetched and Ask Engine's copy of your trips
 in your cache folder, and the token in your keyring.
 
@@ -134,7 +134,7 @@ read it. Nothing is sent to work out a figure or a query. The map for choosing a
 app's other maps.
 
 A CSV file you download is written only to the place you choose. It holds what you asked for, which can include
-place names, notes and exact positions; private places are not cut out of it.
+place names, notes and exact positions; hidden places are not cut out of it.
 
 A query you copy or share goes only where you send it. It can hold a place name or a position you wrote into it. What
 you ask and the answers are gone when you leave the page; only queries you pin are stored.

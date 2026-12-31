@@ -25,7 +25,7 @@
 | **Every trip in detail** | Route map coloured by speed, a timeline of stops, linked speed, elevation and braking charts, cruising and top speed. |
 | **Insights** | Week, month, year or all time: totals, highlights, a driving calendar, speed, idle and RPM bands, a map of all roads driven, and Segments you drive often. |
 | **Car data (optional)** | A Bluetooth OBD-II adapter adds engine speed, coolant, fuel use and economy. Read-only. |
-| **Share** | A picture of the trip on a light map, a printable PDF report, a GPX file, or a logbook of many trips as PDF or CSV. Private places are cut out of pictures, PDF reports and GPX files. |
+| **Share** | A picture of the trip on a light map, a printable PDF report, a GPX file, or a logbook of many trips as PDF or CSV. Hidden places are cut out of pictures, PDF reports and GPX files. |
 
 ## What it does
 
@@ -106,8 +106,8 @@
 ## Private by design
 
 - No account, no ads, no analytics. Trips are stored only on your phone.
-- **Private places:** add Home, Work and more. Routes near them are always hidden on shared pictures, trip PDFs and GPX files, and can be hidden in the app too.
-- What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), areas about 22 km wide sent to iNaturalist and GBIF for the wildlife of a trip, and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names (never from inside a private place), and the text of a map search.
+- **Hidden places:** add Home, Work and more. Routes near them are always hidden on shared pictures, trip PDFs and GPX files, and can be hidden in the app too.
+- What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), areas about 22 km wide sent to iNaturalist and GBIF for the wildlife of a trip, and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names (never from inside a hidden place), and the text of a map search.
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
 - Pinned queries of Ask Engine are in the backup file as well. Hejje 1.46 and older ignore them.
 - Optional automatic backups, both keeping each trip's vehicle:

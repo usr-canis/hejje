@@ -113,7 +113,7 @@ class RoutesViewModel(private val container: AppContainer) : ViewModel() {
 
 /** One route. Seen from [tripId]: with [mine] that very trip and the roads it took first, else the route in My routes this trip is on. */
 class RouteViewModel(private val container: AppContainer, private val tripId: Long, private val mine: Boolean) : ViewModel() {
-    class State(val loading: Boolean = true, val shown: RouteShown? = null, /** The line of each of its roads, without the private places the maps hide. */ val lines: List<List<MapRoute>> = emptyList())
+    class State(val loading: Boolean = true, val shown: RouteShown? = null, /** The line of each of its roads, without the hidden places the maps hide. */ val lines: List<List<MapRoute>> = emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<State> = changes(container).transformLatest {

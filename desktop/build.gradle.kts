@@ -60,7 +60,7 @@ sourceSets.main {
         "com/canis/hejje/data/GithubApi.kt",
         "com/canis/hejje/data/db/Entities.kt",
         "com/canis/hejje/engine/EngineMood.kt", "com/canis/hejje/engine/EngineDiary.kt", "com/canis/hejje/engine/EngineVoice.kt",
-        "com/canis/hejje/data/AnalyseDb.kt", "com/canis/hejje/data/LandTiles.kt", "com/canis/hejje/data/SimilarDrives.kt", "com/canis/hejje/data/RouteBook.kt", "com/canis/hejje/data/RoadTiles.kt", "com/canis/hejje/data/WildlifeRecords.kt", "com/canis/hejje/data/Weather.kt",
+        "com/canis/hejje/data/AnalyseDb.kt", "com/canis/hejje/data/LandTiles.kt", "com/canis/hejje/data/SimilarDrives.kt", "com/canis/hejje/data/RouteBook.kt", "com/canis/hejje/data/NewFaults.kt", "com/canis/hejje/data/RoadTiles.kt", "com/canis/hejje/data/WildlifeRecords.kt", "com/canis/hejje/data/Weather.kt",
         "com/canis/hejje/data/Codec.kt", "com/canis/hejje/data/ExtraForm.kt", "com/canis/hejje/data/SettingsData.kt", "com/canis/hejje/data/PlaceMapping.kt", "com/canis/hejje/data/MomentMapping.kt", "com/canis/hejje/data/RouteMapping.kt",
         "com/canis/hejje/obd/ObdTrack.kt", "com/canis/hejje/obd/ObdRows.kt", "com/canis/hejje/obd/ObdCalibration.kt", "com/canis/hejje/obd/FuelScale.kt",
         "com/canis/hejje/obd/IntakeTrend.kt", "com/canis/hejje/obd/EngineLimits.kt", "com/canis/hejje/obd/ObdPoller.kt", "com/canis/hejje/obd/Elm.kt", "com/canis/hejje/obd/ElmSession.kt",

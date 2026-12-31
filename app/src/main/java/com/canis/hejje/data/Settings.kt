@@ -2,6 +2,8 @@ package com.canis.hejje.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
@@ -9,24 +11,22 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.preferencesOf
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.canis.hejje.R
 import java.io.File
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** One for the whole app. */
 @Volatile private var opened: DataStore<Preferences>? = null
@@ -64,6 +64,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val backupFailed = booleanPreferencesKey("backupFailed")
         val backupUnread = intPreferencesKey("backupUnread")
         val backupStayed = intPreferencesKey("backupStayed")
+        val copyAsked = booleanPreferencesKey("copyAsked")
         val backupKeep = intPreferencesKey("backupKeep")
         val backupEvery = intPreferencesKey("backupEvery")
         val zonesInApp = booleanPreferencesKey("zonesInApp")
@@ -125,7 +126,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             locationPrompts = p[K.locationPrompts] ?: d.locationPrompts,
             theme = p[K.theme] ?: d.theme,
             backupUri = p[K.backupUri], lastBackup = p[K.lastBackup] ?: 0, backupFailed = p[K.backupFailed] ?: false,
-            backupUnread = p[K.backupUnread] ?: 0, backupStayed = p[K.backupStayed] ?: 0,
+            backupUnread = p[K.backupUnread] ?: 0, backupStayed = p[K.backupStayed] ?: 0, copyAsked = p[K.copyAsked] ?: false,
             backupKeep = p[K.backupKeep] ?: d.backupKeep, backupEvery = p[K.backupEvery] ?: d.backupEvery,
             zonesInApp = p[K.zonesInApp] ?: d.zonesInApp,
             showEngine = p[K.showEngine] ?: d.showEngine,
@@ -161,7 +162,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.gpsMode, s.gpsMode); set(K.brakeSensitivity, s.brakeSensitivity); set(K.placeLookup, s.placeLookup)
         set(K.tileCacheMb, s.tileCacheMb); set(K.summaryTiming, s.summaryTiming); set(K.widgetLastTrip, s.widgetLastTrip)
         set(K.locationPrompts, s.locationPrompts)
-        set(K.theme, s.theme); set(K.backupUri, s.backupUri); set(K.lastBackup, s.lastBackup); set(K.backupFailed, s.backupFailed); set(K.backupUnread, s.backupUnread); set(K.backupStayed, s.backupStayed); set(K.backupKeep, s.backupKeep); set(K.backupEvery, s.backupEvery)
+        set(K.theme, s.theme); set(K.backupUri, s.backupUri); set(K.lastBackup, s.lastBackup); set(K.backupFailed, s.backupFailed); set(K.backupUnread, s.backupUnread); set(K.backupStayed, s.backupStayed); set(K.copyAsked, s.copyAsked); set(K.backupKeep, s.backupKeep); set(K.backupEvery, s.backupEvery)
         set(K.zonesInApp, s.zonesInApp)
         set(K.showEngine, s.showEngine)
         set(K.mapWeather, s.mapWeather)

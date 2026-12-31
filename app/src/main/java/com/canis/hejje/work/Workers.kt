@@ -12,9 +12,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.canis.hejje.domain.Coverage
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.data.SettingsData
+import com.canis.hejje.domain.Coverage
 import java.util.concurrent.TimeUnit
 
 private val Context.container get() = (applicationContext as HejjeApp).container
@@ -54,7 +54,10 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (trip.vehicleId == com.canis.hejje.domain.Vehicle.UNSET_ID && !trip.passenger) return Result.success()
         // No score when its speed is hardly known, and an estimate when hard events could not be seen on this drive.
         val score = runCatching { c.trips.segments(trip.id).let { if (it.isEmpty()) Coverage.Score.MEASURED else Coverage.of(it, c.trips.raw(trip.id)).fluidity } }.getOrDefault(Coverage.Score.MEASURED)
-        c.notifier.summary(trip, fluidity = score != Coverage.Score.NOT && c.trips.vehicleOf(trip.vehicleId).hasFluidity(trip.passenger), about = score == Coverage.Score.ABOUT)
+        val fault = if (!c.settings.current.obdEnabled) null else runCatching {
+            com.canis.hejje.data.NewFaults(c.trips).of(trip)?.let { com.canis.hejje.data.NewFaults.text(it, runCatching { c.faultCodes }.getOrNull()) { id, a -> applicationContext.getString(id, *a) } }
+        }.getOrNull()
+        c.notifier.summary(trip, fluidity = score != Coverage.Score.NOT && c.trips.vehicleOf(trip.vehicleId).hasFluidity(trip.passenger), about = score == Coverage.Score.ABOUT, fault = fault)
         return Result.success()
     }
 

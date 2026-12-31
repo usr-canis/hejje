@@ -3,6 +3,8 @@ package com.canis.hejje.data
 import com.canis.hejje.data.db.PlaceDao
 import com.canis.hejje.data.db.PlaceEntity
 import com.canis.hejje.domain.MapHit
+import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -15,8 +17,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.IOException
-import java.util.Locale
 
 /**
  * Place names from OpenStreetMap's Nominatim service, following its usage policy:
@@ -30,7 +30,7 @@ class PlaceRepository(
     private val settings: SettingsStore,
     /** Where the names of places each route passed through are kept (made again if lost). */
     private val viaFile: java.io.File? = null,
-    /** The user's private places: nothing inside them is ever looked up. */
+    /** The user's hidden places: nothing inside them is ever looked up. */
     private val private: suspend () -> List<com.canis.hejje.domain.Zone> = { emptyList() },
 ) {
     private val gate = Mutex()
@@ -225,7 +225,7 @@ class PlaceRepository(
     suspend fun fillMissing(limit: Int = 20) {
         if (!settings.current.placeLookup) return
         lastFailed = false
-        // Trips that end in a private place stay without a name there: they must not keep older ones waiting.
+        // Trips that end in a hidden place stay without a name there: they must not keep older ones waiting.
         val before = asked
         for (t in trips.withoutPlaces(Int.MAX_VALUE)) {
             if (asked - before >= limit * 2) return

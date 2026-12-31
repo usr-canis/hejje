@@ -17,8 +17,8 @@ import com.canis.hejje.R
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.StillWatch
-import com.canis.hejje.recording.LiveState
 import com.canis.hejje.recording.ControlReceiver
+import com.canis.hejje.recording.LiveState
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.formatter
 
@@ -153,7 +153,7 @@ class Notifier(private val context: Context) {
     fun cancelMoment() = manager.cancel(ID_MOMENT)
 
     /** [fluidity]: the drive has a score worth showing (not as a passenger, not on a bicycle). */
-    fun summary(trip: TripEntity, f: Formatter = context.formatter(), fluidity: Boolean = true, about: Boolean = false) {
+    fun summary(trip: TripEntity, f: Formatter = context.formatter(), fluidity: Boolean = true, about: Boolean = false, fault: String? = null) {
         if (!canPost()) return
         val title = context.getString(R.string.notif_summary_title, f.distance(trip.distanceM), f.duration(trip.driveMs))
         val stops = context.resources.getQuantityString(R.plurals.stop_count, trip.stopCount, trip.stopCount)
@@ -163,7 +163,8 @@ class Notifier(private val context: Context) {
             .setSmallIcon(R.drawable.ic_stat_hejje)
             .setColor(ContextCompat.getColor(context, R.color.accent))
             .setContentTitle(title)
-            .setContentText(text)
+            .setContentText(fault ?: text)
+            .apply { if (fault != null) setStyle(NotificationCompat.BigTextStyle().bigText(text + "\n" + fault)) }
             .setContentIntent(open({ putExtra(EXTRA_TRIP_ID, trip.id) }, requestCode = 2))
             .setAutoCancel(true)
             .build()

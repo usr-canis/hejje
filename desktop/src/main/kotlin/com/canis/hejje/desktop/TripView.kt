@@ -162,7 +162,7 @@ private class Opened(
             val stats = StatsCalculator.compute(p.segments, p.vehicle)
             val chart = ChartSeries.of(p.segments)
             val obd = ObdStats.compute(p.segments, car.rpmLimit, car.rpmTop)
-            // As on the phone: private places are cut out when Settings says so, and the car's own fuel scale is learned from its drives.
+            // As on the phone: hidden places are cut out when Settings says so, and the car's own fuel scale is learned from its drives.
             val unit = p.segments.firstNotNullOfOrNull { seg -> seg.data.obd?.takeIf { it.hasFuel }?.fuelUnit }
             val scale = (if (car.fuelLearned && unit != null) container.trips.learnedFuelScale(unit, settings.vehicle(p.row.vehicle).id) else null) ?: car.fuelScale
             val routes = p.segments.flatMap { s ->
@@ -317,7 +317,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                         val d = FileDialog(null as Frame?, "Save GPX", FileDialog.SAVE).apply { file = "hejje-$day-${f.time(trip.startTime).replace(":", "")}.gpx"; isVisible = true }
                         d.file?.let { name ->
                             work.launch(Dispatchers.IO) {
-                                // As on the phone: private places are cut out.
+                                // As on the phone: hidden places are cut out.
                                 val ok = runCatching { File(d.directory, name).writeText(Gpx.write(title, "Hejje", Gpx.pointsOf(o.page.segments, Places.zones(places)), about)) }.isSuccess
                                 undo.show(if (ok) "Saved to $name" else "Could not write $name")
                             }

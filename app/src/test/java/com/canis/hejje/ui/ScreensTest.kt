@@ -957,7 +957,7 @@ class ScreensTest {
         scrollTo("Suggested")
         rule.onAllNodesWithText("Home", substring = true).onFirst().assertExists()
         shot("routes-found-segments")
-        rule.onAllNodesWithText("best", substring = true).onFirst().performClick()
+        rule.onAllNodesWithText("fastest", substring = true).onFirst().performClick()
         await("Usually")
         shot("found-segment")
         rule.onNodeWithContentDescription("Save segment").performClick()

@@ -14,10 +14,10 @@ import com.canis.hejje.HejjeApp
 import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.domain.roads.RoadNet
 import com.canis.hejje.domain.roads.RoadSnap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Puts trips on the roads (new ones after each drive, older ones once), or takes them off again
@@ -53,7 +53,7 @@ class RoadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                             val keys = RoadSnap.tiles(s)
                             // An extremely long drive (over ~1,000 km of new ground) is left as recorded.
                             if (keys.size > MAX_TILES) return@map RoadSnap.apply(s, RoadNet(0.0, 0.0, emptyList(), emptyList()))
-                            // Nothing is asked for around private places: there the GPS line stays.
+                            // Nothing is asked for around hidden places: there the GPS line stays.
                             val tiles = c.roadTiles.get(keys, hidden)
                             withContext(Dispatchers.Default) {
                                 val r = RoadSnap.gps(s).data.route

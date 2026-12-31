@@ -40,7 +40,7 @@ object Extras {
     const val MAIN = "main"
     const val SMALL = "small"
     val ROADS = listOf(CITY, HIGHWAY, MAIN, SMALL)
-    /** Driven, but not known where on: private places, no road near, or no GPS. */
+    /** Driven, but not known where on: hidden places, no road near, or no GPS. */
     const val UNKNOWN = ""
 
     /** Only what lies from [from] to [to]: a trip that was cut shows its own part of what was found before. */
@@ -188,7 +188,7 @@ object Extras {
     /** Whether a trip is long enough for its landscapes to be worth a section. */
     fun long(distanceM: Double) = distanceM >= LONG_M
 
-    /** The squares of the road map that hold a private place: never asked for. */
+    /** The squares of the road map that hold a hidden place: never asked for. */
     fun isPrivate(k: TileKey, hidden: List<Zone>): Boolean {
         if (hidden.isEmpty()) return false
         val west = TileKey.lon(k.x.toDouble()); val east = TileKey.lon(k.x + 1.0)

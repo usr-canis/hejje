@@ -64,7 +64,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - No tiger stripes on trip maps, not on the land and not on the road: the stripes are the live map's Tiger skin only.
 - The tiger first, then mammals before birds. Line drawings only (`AnimalIcons`): outlined for what others recorded, filled for the user's own.
 - Own sightings are private: in backups, never in anything shared. No alerts about animals nearby, no lists to collect.
-- Only whole squares (`Wildlife.CELL`) are asked for, private places left out, records without a licence dropped.
+- Only whole squares (`Wildlife.CELL`) are asked for, hidden places left out, records without a licence dropped.
 
 ## What is looked up about a trip
 - Five kinds (`Extras.KINDS`): roads, landscapes, wildlife, weather, land colours. One row each in `trip_extras`, apart from the recording, with source and date. Pages read only from there.
@@ -79,7 +79,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - One tap keeps the place and time (`MomentStore`): in the notification and on the live map. What it was can be said later.
 - Kinds: Food, Tea or coffee, Fuel, View, Car trouble, Road blocked, Other. A word of the person's own is a kind of its own from then on. Never the word "Noise".
 - They are on the trip, on its map and in Search; no page of their own, no reminders near a place.
-- Private like sightings: in backups, and in nothing shared but the person's own trip PDF, those in private places left out.
+- Private like sightings: in backups, and in nothing shared but the person's own trip PDF, those in hidden places left out.
 
 ## Sharing
 - The share page (`SharePage`) shows what goes out before it does: picture, PDF, GPX. Maps on paper and pictures are always light, town names only (`PaperMap`). Without tiles the plain route stands there, and the PDF says so.

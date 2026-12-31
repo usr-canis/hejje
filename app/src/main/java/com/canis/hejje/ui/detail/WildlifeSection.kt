@@ -64,7 +64,7 @@ class WildPlace(
 class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1, /** A place's name could not be asked for now. */ val nameless: Boolean = false) {
     companion object {
         /**
-         * What others recorded along [segments]. Private places are left out of everything asked for. What
+         * What others recorded along [segments]. Hidden places are left out of everything asked for. What
          * was looked up before is there at once; the rest comes place by place. [whole]: it is to be kept, so it
          * throws when any of it cannot be had now.
          */

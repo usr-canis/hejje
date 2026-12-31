@@ -19,9 +19,7 @@ import com.canis.hejje.domain.Coverage
 import com.canis.hejje.domain.DriveWave
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.TripStats
-import com.canis.hejje.ui.components.drawWave
 import com.canis.hejje.ui.components.waveLabel
-import com.canis.hejje.ui.components.waveMark
 import com.canis.hejje.ui.theme.LightPalette
 import com.canis.hejje.ui.theme.drawWordmark
 import java.io.OutputStream

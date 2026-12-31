@@ -20,7 +20,7 @@ import java.io.File
 
 /**
  * The picture shared of a trip: the drive on a light map, whatever the phone's theme, with its distance, date and
- * key figures below. The caller passes a route that already has private places cut out; no place is named but
+ * key figures below. The caller passes a route that already has hidden places cut out; no place is named but
  * the towns of the map.
  */
 object ShareCard {

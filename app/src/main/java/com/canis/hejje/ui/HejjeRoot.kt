@@ -241,6 +241,7 @@ object Routes {
     const val ROUTES = "routes"
     const val INSIGHTS = "insights"
     const val SETTINGS = "settings"
+    const val BACKUP = "settings-backup"
     const val PARKED = "parked"
     const val SEARCH = "search"
     const val HEALTH = "health"
@@ -465,7 +466,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                         Box(Modifier.fillMaxSize().padding(bottom = under).consumeWindowInsets(PaddingValues(bottom = under))) { this@composable.content(at) }
                     }
                     page(Routes.TRIPS) {
-                        ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSettings = { nav.navigate(Routes.SETTINGS) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
+                        ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSettings = { nav.navigate(Routes.SETTINGS) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onBackup = { nav.navigate(Routes.BACKUP) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
                     }
                     page(Routes.ROUTES) {
                         ScreenBackground { com.canis.hejje.ui.routes.RoutesScreen(onRoute = { nav.navigate(Routes.route(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }) }
@@ -473,6 +474,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                     page(Routes.INSIGHTS) {
                         ScreenBackground { InsightsScreen(onChoice = { k, b, w -> chosen = Routes.analyse(k.name, b, w) }, onTrip = { nav.navigate(Routes.trip(it)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }, onLogbook = { kind, back, who -> nav.navigate("logbook/${kind.name}/$back/$who") }) }
                     }
+                    page(Routes.BACKUP) { ScreenBackground { SettingsScreen(onBack = { nav.popBackStack() }, open = com.canis.hejje.ui.settings.BACKUP_GROUP, onOpen = { nav.navigate(it) }) } }
                     page(Routes.SETTINGS) { ScreenBackground { SettingsScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) } }
                     page("trip/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                         val id = back.arguments?.getLong("id") ?: -1L

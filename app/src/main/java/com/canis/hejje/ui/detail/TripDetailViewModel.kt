@@ -193,7 +193,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
             timeline = loaded.timeline, obd = loaded.obd, elevation = loaded.elevation, fuelScale = loaded.fuelScale,
             startGap = gap, startGapM = gapM, startGapLine = gapLine, engine = loaded.engine,
         )
-    }.flowOn(Dispatchers.Default) // trimming the route to private places stays off the main thread
+    }.flowOn(Dispatchers.Default) // trimming the route to hidden places stays off the main thread
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
 
     /** The light of the drive for its map: worked out again only when the trip, the hidden places or the weather switch change. */
@@ -253,6 +253,12 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
     val codes: StateFlow<com.canis.hejje.domain.FaultCodes?> = loaded.mapLatest { l -> if (l?.obd?.codes.isNullOrEmpty()) null else runCatching { container.faultCodes }.getOrNull() }
         .flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** What the car's own check said on this drive for the first time. */
+    val fault: StateFlow<com.canis.hejje.domain.NewFault?> = loaded.mapLatest { l ->
+        if (l?.obd?.let { it.mil || it.codes.isNotEmpty() } != true) null
+        else runCatching { trips.trip(tripId)?.let { com.canis.hejje.data.NewFaults(trips).of(it) } }.getOrNull()
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     init {
         // What still waits for this trip is looked up now, not when its turn comes.
         viewModelScope.launch(Dispatchers.Default) {
@@ -265,7 +271,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
     val mine: StateFlow<List<MySighting>> = combine(loaded, container.db.sightings().observe()) { l, all -> l?.let { MySighting.on(all, it.segments) }.orEmpty() }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Whether the map hides what lies in private places, and so an own sighting there. */
+    /** Whether the map hides what lies in hidden places, and so an own sighting there. */
     val hiding: StateFlow<List<Zone>> = combine(container.settings.data.map { it.zonesInApp }.distinctUntilChanged(), container.db.zones().observe()) { hide, zones ->
         if (hide) zones.filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -337,6 +343,6 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         }
     }
 
-    /** Private places, which share cards leave out. */
+    /** Hidden places, which share cards leave out. */
     suspend fun zones(): List<Zone> = container.db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) }
 }

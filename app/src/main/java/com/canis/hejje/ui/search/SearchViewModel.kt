@@ -276,7 +276,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
-/** Where to look for a place: around the [ends] of the drives in whole degrees, so that no one end can be told from it, and without those in private places. */
+/** Where to look for a place: around the [ends] of the drives in whole degrees, so that no one end can be told from it, and without those in hidden places. */
 internal fun searchBox(ends: List<Pair<Double, Double>>, private: List<Zone>): DoubleArray? {
     val l = ends.filter { (a, b) -> (a != 0.0 || b != 0.0) && private.none { Geo.distance(a, b, it.lat, it.lon) <= it.radiusM } }.ifEmpty { return null }
     return doubleArrayOf(

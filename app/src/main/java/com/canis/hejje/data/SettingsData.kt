@@ -30,6 +30,8 @@ data class SettingsData(
     /** Of the last folder backup: trips that could not be read and are not in it, and older copies with more trips that stayed. */
     val backupUnread: Int = 0,
     val backupStayed: Int = 0,
+    /** Trips asked where copies should go, and was told no; or a copy was written by hand. It asks only once. */
+    val copyAsked: Boolean = false,
     val backupKeep: Int = 4,
     /** The folder backup: [BackupEvery.DAILY], [BackupEvery.WEEKLY], [BackupEvery.MONTHLY] or [BackupEvery.MANUAL]. */
     val backupEvery: Int = BackupEvery.WEEKLY,

@@ -4,7 +4,7 @@ import kotlin.math.max
 
 /** A drive's route as few points with their time: where and when to ask for the weather it had. */
 object DrivePoints {
-    /** One route point. [d] is metres along the visible route; [piece] changes where a private place was cut out. */
+    /** One route point. [d] is metres along the visible route; [piece] changes where a hidden place was cut out. */
     class Pt(val lat: Double, val lon: Double, val time: Long, val ele: Float, val piece: Int, val d: Double)
 
     private const val MAX_POINTS = 4000

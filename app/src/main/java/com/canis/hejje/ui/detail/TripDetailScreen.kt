@@ -93,14 +93,17 @@ import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.ui.ObdFormat
+import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeDialog
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.MomentIcons
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.SheetShape
 import com.canis.hejje.ui.components.SheetTitle
 import com.canis.hejje.ui.components.StatRow
@@ -242,7 +245,7 @@ fun TripDetailScreen(
                 ).joinToString(" · "),
             )
         }
-        // Moments keep their number on the map, in the order they came; those in private places stay out.
+        // Moments keep their number on the map, in the order they came; those in hidden places stay out.
         val marked = vm.moments.value.filter { m -> m.lat == null || m.lon == null || !PrivacyZones.inside(m.lat, m.lon, hidden) }
         val numbers = marked.withIndex().associate { (n, m) -> m.id to "${n + 1}" }
         val rows = state.timeline.map { e -> e.at to row(e) } +
@@ -507,6 +510,22 @@ fun TripDetailScreen(
                         StatTile(labelAvg, f.speed(countUp(trip.avgMovingSpeed)), Modifier.weight(1f))
                         StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, trip.movingMs, f), Modifier.weight(1.25f))
                         StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
+                    }
+                    // New on this drive: said here too, for the car's health is far down the page.
+                    val fault by vm.fault.collectAsStateWithLifecycle()
+                    fault?.takeIf { state.settings.obdEnabled }?.let { new ->
+                        val codes by vm.codes.collectAsStateWithLifecycle()
+                        Spacer(Modifier.height(8.dp))
+                        ListRow(
+                            com.canis.hejje.data.NewFaults.text(new, codes) { id, a -> res.getString(id, *a) }, null,
+                            { ShapeMark(HejjeIcons.Warning, blob = Blob.TRIANGLE, back = colors.tertiaryContainer, ink = colors.onTertiaryContainer) }, inset = 0.dp,
+                            end = { Icon(HejjeIcons.ChevronDown, null, tint = colors.onSurfaceVariant) },
+                        ) {
+                            haptics.tick()
+                            // The car's health is the foot of its section, just above the route's.
+                            val below = if (state.engine != null && state.settings.showEngine) 2 else 1
+                            scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount - below, -(list.layoutInfo.viewportSize.height * .6f).toInt()) }
+                        }
                     }
                     sky.scene?.let { partText(it, part, f, state.segments) }?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
                     // Started by motion: the first part isn't in the figures above, and the page says so.

@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,11 +50,15 @@ import com.canis.hejje.R
 import com.canis.hejje.domain.Joining
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.rememberHaptics
@@ -66,7 +71,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Unit, onSettings: () -> Unit = {}, onSetUp: () -> Unit = {}, onLive: () -> Unit = {}) {
+fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Unit, onSettings: () -> Unit = {}, onSetUp: () -> Unit = {}, onLive: () -> Unit = {}, onBackup: () -> Unit = {}) {
     val container = LocalContainer.current
     val vm = hejjeViewModel { TripsViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -122,6 +127,11 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
             // The card and the tags come before the days.
             scope.launch { list.scrollToItem(m.index + if (state.tags.isEmpty()) 1 else 2) }
         }
+        val github by container.github.config.collectAsStateWithLifecycle()
+        val alone = remember(state.all, state.settings, github) {
+            !state.loading && !state.settings.copyAsked && state.settings.backupUri == null && !github.on &&
+                (state.all.size >= ALONE_TRIPS || state.all.any { it.startTime < System.currentTimeMillis() - ALONE_MS })
+        }
         // A plain snapshot of the state for the list: built from a State read, the list's items could
         // change in the middle of laying out one frame.
         val ui = state
@@ -138,6 +148,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
                     obd = obd.takeIf { ui.settings.obdEnabled && it.status != com.canis.hejje.obd.ObdStatus.OFF },
                     modifier = Modifier.padding(bottom = 16.dp),
                 )
+                if (alone) CopyRow(ui.totalTrips, onOpen = onBackup) { scope.launch { container.settings.update { it.copy(copyAsked = true) } } }
             }
             if (ui.tags.isNotEmpty()) {
                 item(key = "tags") {
@@ -156,7 +167,10 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
             // While the first drive is being recorded there is nothing to explain.
             if (!ui.loading && ui.groups.isEmpty() && !(driving && ui.totalTrips == 0)) {
                 item(key = "empty") {
-                    EmptyState(stringResource(if (ui.totalTrips == 0) R.string.trips_empty else R.string.trips_no_match))
+                    EmptyState(
+                        stringResource(if (ui.totalTrips == 0) R.string.trips_empty else R.string.trips_no_match),
+                        action = if (ui.totalTrips > 0) null else ({ TextAction(onBackup) { Text(stringResource(R.string.trips_bring), textAlign = TextAlign.Center) } }),
+                    )
                 }
             }
             ui.groups.forEachIndexed { index, group ->
@@ -193,6 +207,20 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
         }
     }
 }
+
+/** Said once, after some trips or some time: there is no second copy of them. */
+@Composable
+private fun CopyRow(n: Int, onOpen: () -> Unit, onNo: () -> Unit) = Box(Modifier.padding(horizontal = ScreenPadding).padding(bottom = 8.dp)) {
+    RowGroup(inset = 0.dp) {
+        ListRow(
+            pluralStringResource(R.plurals.trips_alone, n, n), stringResource(R.string.trips_alone_note), { ShapeMark(HejjeIcons.Cloud) }, inset = 0.dp,
+            end = { IconButton(onClick = onNo) { Icon(HejjeIcons.Close, stringResource(R.string.action_dismiss), tint = MaterialTheme.colorScheme.onSurfaceVariant) } }, onClick = onOpen,
+        )
+    }
+}
+
+private const val ALONE_TRIPS = 10
+private const val ALONE_MS = 14 * 86_400_000L
 
 /** What will be joined, or why it cannot be; a drive left out in between can be picked from here. */
 @Composable

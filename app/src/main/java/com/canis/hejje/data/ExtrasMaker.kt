@@ -1,27 +1,24 @@
 package com.canis.hejje.data
 
 import com.canis.hejje.AppContainer
+import com.canis.hejje.data.Weather
 import com.canis.hejje.domain.DriveLight
+import com.canis.hejje.domain.DrivePoints
 import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Gpx
-import com.canis.hejje.domain.LandCover
-import com.canis.hejje.domain.DrivePoints
-import com.canis.hejje.domain.Reserves
 import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.domain.roads.RoadNet
 import com.canis.hejje.domain.roads.RoadSnap
-import com.canis.hejje.domain.roads.TileKey
-import com.canis.hejje.data.Weather
 import com.canis.hejje.ui.detail.WildState
-import kotlinx.coroutines.flow.lastOrNull
 import java.io.IOException
+import kotlinx.coroutines.flow.lastOrNull
 
 /**
  * Works out what is kept with a trip, one kind at a time. Only squares of maps, places rounded to 10 km with
- * their dates, and for the name of a wild part one place rounded to about 1 km are asked for, and nothing around private places. An [IOException] means: not now.
+ * their dates, and for the name of a wild part one place rounded to about 1 km are asked for, and nothing around hidden places. An [IOException] means: not now.
  */
 class ExtrasMaker(private val c: AppContainer, private val weatherUrl: (String) -> String = { it }) {
     /** The kinds the settings allow. The landscapes come with the app, so nothing is asked for them. */

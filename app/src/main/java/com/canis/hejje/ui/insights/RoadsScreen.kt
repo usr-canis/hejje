@@ -94,7 +94,7 @@ class RoadLines(private val container: AppContainer) {
     private val lock = Mutex()
     private var kept: Pair<Any, List<DrivenRoads.Drive>>? = null
 
-    /** Newest first, as [trips] are; without the private places the maps hide. */
+    /** Newest first, as [trips] are; without the hidden places the maps hide. */
     suspend fun of(trips: List<TripWithTags>): List<DrivenRoads.Drive> = lock.withLock {
         val hidden = if (container.settings.current.zonesInApp) container.db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList()
         val key = trips.map { listOf(it.trip.id, it.trip.startTime, it.trip.endTime, it.trip.distanceM) } to hidden.map { listOf(it.lat, it.lon, it.radiusM) }

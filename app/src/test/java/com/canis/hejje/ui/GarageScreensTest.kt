@@ -201,7 +201,7 @@ class GarageScreensTest {
         shot("parked-others")
     }
 
-    @Test fun segments_followTheVehicleChosenInInsights() {
+    @Test fun segments_followTheVehicleChosenInMyRoutes() {
         runBlocking {
             val r = app.container.trips.segments(app.container.trips.trips.first().first { it.trip.vehicleId == 2L }.trip.id).first().data.route
             app.container.db.roadSegments().upsert(com.canis.hejje.data.db.RoadSegmentEntity(name = "Mine", aLat = r.latAt(r.indexAt(30f)), aLon = r.lonAt(r.indexAt(30f)), bLat = r.latAt(r.indexAt(130f)), bLon = r.lonAt(r.indexAt(130f)), createdAt = 1))

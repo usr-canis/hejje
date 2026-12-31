@@ -275,7 +275,7 @@ private fun Beside(s: RouteShown, f: Formatter) {
     }
 }
 
-/** The parts of one drive as one line where they meet; where they do not (a private place left out), the longest of them. */
+/** The parts of one drive as one line where they meet; where they do not (a hidden place left out), the longest of them. */
 internal fun joined(parts: List<MapRoute>): MapRoute? {
     val out = ArrayList<MutableList<MapRoute>>()
     for (p in parts) {
