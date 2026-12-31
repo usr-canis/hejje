@@ -5,8 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +26,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,8 +63,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -113,11 +108,15 @@ import com.canis.hejje.ui.components.Tone
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.VehicleLabel
 import com.canis.hejje.ui.components.countUp
+import com.canis.hejje.ui.components.cover
+import com.canis.hejje.ui.components.heights
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.onlyHeadWhenDown
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
+import com.canis.hejje.ui.components.roomForButtons
 import com.canis.hejje.ui.components.sliderColors
+import com.canis.hejje.ui.components.touchedOn
 import com.canis.hejje.ui.components.tripLabel
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapButton
@@ -323,21 +322,9 @@ fun TripDetailScreen(
         val height = constraints.maxHeight.toFloat()
         val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         var headPx by rememberSaveable { mutableIntStateOf(0) }
-        var touched by remember { mutableFloatStateOf(0f) }
-        // Up, the page has the screen, with a strip of the map behind the buttons.
-        val strip = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp
-        val up = with(density) {
-            val low = height - (if (headPx > 0) headPx.toFloat() else 96.dp.toPx()) - navigation.toPx()
-            remember(height, low, strip) {
-                strip.toPx().coerceAtMost(low).also { sheet.measure(it, (height * 0.55f).coerceIn(it, low), low) }
-            }
-        }
-        // With the page all the way up the map is a strip: the sheet's edge comes down over what is above the
-        // graph or place touched, which stays where it is, under the finger.
-        fun showMap() = with(density) {
-            sheet.uncover(touched, keep = 190.dp.toPx(), least = height * 0.36f, most = height - navigation.toPx() - 96.dp.toPx(), list::dispatchRawDelta)
-        }
-        val frame = mapFrame(full = false, topButtons = true, cover = with(density) { (height - sheet.at(if (sheet.rest == PullSheet.Stop.UP) PullSheet.Stop.MIDDLE else sheet.rest)).toDp() })
+        // The same three heights as every other page over a map.
+        val up = sheet.heights(height, headPx)
+        val frame = mapFrame(full = false, topButtons = true, cover = sheet.cover(height))
         // Read by a screen reader, the list scrolls without a finger: the sheet comes up with it.
         LaunchedEffect(list) {
             snapshotFlow { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
@@ -375,7 +362,7 @@ fun TripDetailScreen(
                 ) { RouteSketch(state.routes, state.markers, frame, Modifier.fillMaxSize()) }
             }
             // These ride on the sheet's edge, and go when it comes up to the buttons on top.
-            if (sheet.top > up + with(density) { 96.dp.toPx() }) Box(Modifier.fillMaxSize().offset { IntOffset(0, (sheet.top - height).roundToInt()) }) {
+            if (sheet.roomForButtons(up)) Box(Modifier.fillMaxSize().offset { IntOffset(0, (sheet.top - height).roundToInt()) }) {
                 // The route's colour: speed, then fuel economy (trips with OBD fuel figures), then plain;
                 // a small legend beside the chip shows the colour scale.
                 RecentreButton(centre, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + MapButton + 8.dp + frame.bottom))
@@ -451,8 +438,7 @@ fun TripDetailScreen(
                 }
             }
             Surface(
-                Modifier.fillMaxWidth().height(with(density) { (height - up).toDp() }).offset { IntOffset(0, sheet.top.roundToInt()) }.nestedScroll(sheet.scroll)
-                    .pointerInput(Unit) { awaitEachGesture { touched = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position.y } },
+                Modifier.fillMaxWidth().height(with(density) { (height - up).toDp() }).offset { IntOffset(0, sheet.top.roundToInt()) }.nestedScroll(sheet.scroll).touchedOn(sheet, list, height),
                 shape = SheetShape, color = colors.background, shadowElevation = 4.dp,
             ) {
             LazyColumn(
@@ -580,7 +566,7 @@ fun TripDetailScreen(
                     val chart = state.chart
                     val pick: (Int) -> Unit = { if (it != selected) haptics.tick(); selected = it; spot = null; picked = null
                         chart.times.getOrNull(it)?.let(::showPartAt)
-                        if (it in 0 until chart.size) { follow = chart.lat[it] to chart.lon[it]; showMap() }
+                        if (it in 0 until chart.size) { follow = chart.lat[it] to chart.lon[it]; sheet.showMap() }
                     }
                     item(key = "timeline") {
                         TimeSection(stats, f, cover) {
@@ -596,7 +582,7 @@ fun TripDetailScreen(
                                     showPartAt(time)
                                     focus = points
                                     spot = at
-                                    showMap()
+                                    sheet.showMap()
                                 }
                             }
                         }
@@ -628,7 +614,7 @@ fun TripDetailScreen(
                                 picked = e
                                 // Show where it happened on the map, and line the other charts up with it.
                                 spot = e?.let { it.lat to it.lon }
-                                if (e != null) { haptics.tick(); follow = e.lat to e.lon; showPartAt(e.at); showMap() }
+                                if (e != null) { haptics.tick(); follow = e.lat to e.lon; showPartAt(e.at); sheet.showMap() }
                                 if (e != null && chart.size > 0) {
                                     selected = chart.times.indices.minBy { kotlin.math.abs(chart.times[it] - e.at) }
                                 }
@@ -652,7 +638,7 @@ fun TripDetailScreen(
                             com.canis.hejje.ui.engine.MoodGraph(engine, f, chart, chart.times.getOrNull(selected)) { run ->
                                 if (run == null) { focus = null; spot = null; return@MoodGraph }
                                 haptics.tick()
-                                showMap()
+                                sheet.showMap()
                                 showPartAt((run.from + run.to) / 2)
                                 val points = vm.pointsBetween(run.from, run.to)
                                 focus = points

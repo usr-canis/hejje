@@ -1,13 +1,13 @@
 package com.canis.hejje.domain
 
+import java.time.LocalDateTime
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 /** Drives north from Bengaluru, where the sun rose at about 06:33 and set at about 17:55 on this day. */
 class DriveLightTest {
@@ -113,36 +113,10 @@ class DriveLightTest {
         }
     }
 
-    @Test fun nightHasAnOutline_andNoEdge() {
+    @Test fun theNight_hasNoEdge() {
         for (km in listOf(3.0, 60.0, 500.0)) {
             val f = DriveLight.scene(listOf(leg(0.0, km, at(1), at(4))))!!.field(0)
             assertTrue("$km km: dark all over", f.argb.all { it ushr 24 > 190 })
-            assertTrue("night has an outline", f.night.isNotEmpty())
-            assertTrue(f.night.flatten().all { r -> r[0] == r[r.size - 2] && r[1] == r[r.size - 1] })
-            assertTrue(DriveLight.contains(f.night.first().first(), lon0, lat0 + km / 2 / 110.54))
-        }
-    }
-
-    @Test fun outlines_keepHolesWithTheirArea() {
-        val ring = DriveLight.outlines(9) { x, y -> x in 1..5 && y in 1..5 && !(x == 3 && y == 3) || x == 7 && y == 7 }
-        assertEquals(listOf(1, 2), ring.map { it.size }.sorted())
-    }
-
-    /** The map tests every road and name against the night's outline: thousands of corners made it slow to open. */
-    @Test fun nightOutline_hasFewCorners_andStillFollowsTheNight() {
-        val s = DriveLight.scene(listOf(leg(0.0, 60.0, at(5), at(6)), leg(60.0, 0.0, at(8), at(9)), leg(0.0, 90.0, at(16), at(19, 30), 0.0, 60.0)))!!
-        for (f in (0..s.parts.size).map(s::field).filter { it.night.isNotEmpty() }) {
-            val corners = f.night.sumOf { a -> a.sumOf { it.size / 2 } }
-            assertTrue("$corners corners", corners in 4..400)
-            var wrong = 0
-            for (y in 0 until f.size step 4) for (x in 0 until f.size step 4) {
-                val lon = f.box.west + (f.box.east - f.box.west) * (x + 0.5) / f.size
-                val top = DriveLight.merc(f.box.north)
-                val lat = DriveLight.unmerc(top - (top - DriveLight.merc(f.box.south)) * (y + 0.5) / f.size)
-                val inside = f.night.any { a -> DriveLight.contains(a[0], lon, lat) && a.drop(1).none { DriveLight.contains(it, lon, lat) } }
-                if (inside != (f.argb[y * f.size + x] ushr 24 > 143)) wrong++
-            }
-            assertTrue("$wrong of 6400 places wrong", wrong < 64)
         }
     }
 

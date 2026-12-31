@@ -1,7 +1,6 @@
 package com.canis.hejje.domain
 
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.exp
@@ -40,8 +39,8 @@ object DriveLight {
 
     class Box(val south: Double, val west: Double, val north: Double, val east: Double)
 
-    /** The light as a picture over [box] (rows evenly spaced on the map, north first), and where it is night as closed rings. */
-    class Field(val size: Int, val argb: IntArray, val box: Box, val night: List<List<DoubleArray>>) {
+    /** The light as a picture over [box] (rows evenly spaced on the map, north first). */
+    class Field(val size: Int, val argb: IntArray, val box: Box) {
         /** For a phone in dark mode: daylight is never brighter than half, the night stays as it is. */
         fun dimmed(): IntArray = IntArray(argb.size) {
             val c = argb[it]
@@ -339,85 +338,7 @@ object DriveLight {
                 argb[y * n + x] = ((a / w * 255 + 0.5).toInt().coerceIn(0, 255) shl 24) or (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
             }
         }
-        val night = outlines(n) { x, y -> (argb[y * n + x] ushr 24) > NIGHT_ALPHA }.mapNotNull(::plain).map { rings ->
-            rings.map { r ->
-                DoubleArray(r.size) { i -> if (i % 2 == 0) box.west + (box.east - box.west) * r[i] / n else unmerc(top - span * r[i] / n) }
-            }
-        }
-        // Each ring as lon, lat, lon, lat...; every area's outer ring first.
-        return Field(n, argb, box, night)
-    }
-
-    private const val NIGHT_ALPHA = 143
-
-    /** Outlines are followed to within this many cells of the picture, and specks smaller than this many are left out. */
-    private const val PLAIN_CELLS = 0.75
-    private const val SPECK_CELLS = 6.0
-
-    /**
-     * An area (outer ring, then holes) with as few corners as follow it closely: the map tests every
-     * road and name against these, so thousands of small steps make it slow to open. Null for a speck.
-     */
-    internal fun plain(rings: List<DoubleArray>): List<DoubleArray>? {
-        if (abs(area(rings[0])) < SPECK_CELLS) return null
-        return rings.filter { abs(area(it)) >= SPECK_CELLS }.map { r ->
-            val n = r.size / 2
-            val keep = Simplifier.simplify(DoubleArray(n) { r[2 * it] }, DoubleArray(n) { r[2 * it + 1] }, PLAIN_CELLS)
-            if (keep.size < 4) r else DoubleArray(keep.size * 2) { r[2 * keep[it / 2] + it % 2] }
-        }
-    }
-
-    /**
-     * The outlines of the marked cells: for every joined area its outer ring, then its holes. Rings
-     * run through the middle of the cell edges, which rounds the steps, and are closed.
-     */
-    internal fun outlines(n: Int, on: (Int, Int) -> Boolean): List<List<DoubleArray>> {
-        fun inside(x: Int, y: Int) = x in 0 until n && y in 0 until n && on(x, y)
-        // Directed edges with the marked cell on the right hand (map y grows downwards).
-        val next = HashMap<Pair<Int, Int>, ArrayList<Pair<Int, Int>>>()
-        fun edge(ax: Int, ay: Int, bx: Int, by: Int) { next.getOrPut(ax to ay) { ArrayList(2) }.add(bx to by) }
-        for (y in 0 until n) for (x in 0 until n) if (inside(x, y)) {
-            if (!inside(x, y - 1)) edge(x, y, x + 1, y)
-            if (!inside(x + 1, y)) edge(x + 1, y, x + 1, y + 1)
-            if (!inside(x, y + 1)) edge(x + 1, y + 1, x, y + 1)
-            if (!inside(x - 1, y)) edge(x, y + 1, x, y)
-        }
-        val outer = ArrayList<DoubleArray>()
-        val holes = ArrayList<DoubleArray>()
-        while (next.isNotEmpty()) {
-            val start = next.keys.first()
-            val pts = ArrayList<Pair<Int, Int>>()
-            var at = start
-            var dir = 0 to 0
-            do {
-                pts += at
-                val o = next.getValue(at)
-                // Where two areas touch at a corner, turn right to stay on the same one.
-                val here = at
-                val to = if (o.size == 1) o[0] else o.maxBy { dir.first * (it.second - here.second) - dir.second * (it.first - here.first) }
-                o.remove(to)
-                if (o.isEmpty()) next.remove(at)
-                dir = (to.first - at.first) to (to.second - at.second)
-                at = to
-            } while (at != start)
-            val m = pts.size
-            val ring = DoubleArray((m + 1) * 2)
-            for (i in 0..m) {
-                val a = pts[i % m]
-                val b = pts[(i + 1) % m]
-                ring[2 * i] = (a.first + b.first) / 2.0; ring[2 * i + 1] = (a.second + b.second) / 2.0
-            }
-            if (area(ring) > 0) outer += ring else holes += ring
-        }
-        val out = outer.map { arrayListOf(it) }
-        for (h in holes) out.filter { contains(it[0], h[0], h[1]) }.minByOrNull { area(it[0]) }?.add(h)
-        return out
-    }
-
-    private fun area(r: DoubleArray): Double {
-        var s = 0.0
-        for (i in 0 until r.size / 2 - 1) s += r[2 * i] * r[2 * i + 3] - r[2 * i + 2] * r[2 * i + 1]
-        return s / 2
+        return Field(n, argb, box)
     }
 
     internal fun contains(r: DoubleArray, x: Double, y: Double): Boolean {

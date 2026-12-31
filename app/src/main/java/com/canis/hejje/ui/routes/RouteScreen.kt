@@ -116,7 +116,7 @@ fun RouteScreen(tripId: Long, mine: Boolean, onBack: () -> Unit, onTrip: (Long) 
         map = { size ->
             StretchMap(
                 lines = others, frame = frame, a = line?.takeIf { it.size > 0 }?.let { it.lat.first() to it.lon.first() }, b = line?.takeIf { it.size > 0 }?.let { it.lat.last() to it.lon.last() },
-                stretch = line, onTap = { _, _, _ -> }, modifier = Modifier.fillMaxSize(), description = stringResource(R.string.route_map, title), size = size, centre = centre, fixed = true,
+                stretch = line, onTap = { _, _, _ -> }, modifier = Modifier.fillMaxSize(), description = stringResource(R.string.route_map, title), size = size, centre = centre, fixed = true, loading = state.loading,
             )
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
         },

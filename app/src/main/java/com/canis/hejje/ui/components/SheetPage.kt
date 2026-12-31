@@ -3,6 +3,8 @@ package com.canis.hejje.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -31,6 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -44,12 +49,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
@@ -73,6 +81,37 @@ class SheetParts(
 
 /** Puts the page beside its map instead, in a desktop window with room for both. Never set on a phone. */
 val LocalPageBesideMap = staticCompositionLocalOf<(@Composable (SheetParts) -> Unit)?> { null }
+
+/**
+ * The three heights every page over a map rests at, a trip's as well as a route's or a segment's: up, with a strip of the
+ * map behind the buttons; half way; and down, with only its head, [headPx] tall, to be seen. Returns the first, px.
+ */
+@Composable
+fun PullSheet.heights(height: Float, headPx: Int): Float {
+    val strip = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp
+    val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return with(LocalDensity.current) {
+        val low = height - (if (headPx > 0) headPx.toFloat() else 96.dp.toPx()) - navigation.toPx()
+        remember(height, low, strip) { strip.toPx().coerceAtMost(low).also { measure(it, (height * 0.55f).coerceIn(it, low), low) } }
+    }
+}
+
+/** How much of the map a sheet covers for what the map shows: all the way up it only slides over it, and the map stays as it was. */
+@Composable
+fun PullSheet.cover(height: Float): Dp = with(LocalDensity.current) { (height - at(if (rest == PullSheet.Stop.UP) PullSheet.Stop.MIDDLE else rest)).toDp() }
+
+/** The page itself, [height] px of screen with its map: what of it was touched last is what stays in place when [PullSheet.showMap] brings the map to view. */
+@Composable
+fun Modifier.touchedOn(sheet: PullSheet, list: LazyListState, height: Float): Modifier {
+    val below = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+    val density = LocalDensity.current
+    SideEffect { sheet.reveal = { at -> with(density) { sheet.uncover(at, keep = 190.dp.toPx(), least = height * 0.36f, most = height - below.toPx(), list::dispatchRawDelta) } } }
+    return pointerInput(sheet) { awaitEachGesture { sheet.touched = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position.y } }
+}
+
+/** Whether there is room on the map for its buttons above the sheet's edge, when the sheet is [up] px from the top at most. */
+@Composable
+fun PullSheet.roomForButtons(up: Float): Boolean = with(LocalDensity.current) { 96.dp.toPx() }.let { room -> remember(this, up, room) { derivedStateOf { top > up + room } } }.value
 
 /**
  * A page as a sheet over its map, as on the trip page: it rests up, in the middle, or down with only
@@ -107,20 +146,15 @@ fun SheetPage(
         val height = constraints.maxHeight.toFloat()
         val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         var headPx by rememberSaveable { mutableIntStateOf(0) }
-        val up = with(density) {
-            val low = height - (if (headPx > 0) headPx.toFloat() else 96.dp.toPx()) - navigation.toPx()
-            remember(height, low) {
-                maxOf(height * 0.32f, 230.dp.toPx()).coerceAtMost(low).also { sheet.measure(it, (height * 0.55f).coerceIn(it, low), low) }
-            }
-        }
-        val frame = mapFrame(full = false, topButtons = true, cover = with(density) { (height - sheet.at(sheet.rest)).toDp() })
+        val up = sheet.heights(height, headPx)
+        val frame = mapFrame(full = false, topButtons = true, cover = sheet.cover(height))
         // Read by a screen reader, the list scrolls without a finger: the sheet comes up with it.
         LaunchedEffect(list) {
             snapshotFlow { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
                 .collect { if (it && sheet.rest != PullSheet.Stop.UP) sheet.go(PullSheet.Stop.UP) }
         }
         Box(Modifier.fillMaxSize().offset { IntOffset(0, (-(height - sheet.top) / 2).roundToInt()) }) { map(frame) }
-        Box(Modifier.fillMaxSize().offset { IntOffset(0, (sheet.top - height).roundToInt()) }) {
+        if (sheet.roomForButtons(up)) Box(Modifier.fillMaxSize().offset { IntOffset(0, (sheet.top - height).roundToInt()) }) {
             RecentreButton(centre, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + MapButton + 8.dp))
             MapSizeButton(full, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge)) {
                 haptics.tick()
@@ -131,7 +165,7 @@ fun SheetPage(
             }
         }
         Surface(
-            Modifier.fillMaxWidth().height(with(density) { (height - up).toDp() }).offset { IntOffset(0, sheet.top.roundToInt()) }.nestedScroll(sheet.scroll),
+            Modifier.fillMaxWidth().height(with(density) { (height - up).toDp() }).offset { IntOffset(0, sheet.top.roundToInt()) }.nestedScroll(sheet.scroll).touchedOn(sheet, list, height),
             shape = SheetShape, color = colors.background, shadowElevation = 4.dp,
         ) {
             LazyColumn(

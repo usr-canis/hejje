@@ -23,7 +23,7 @@ internal fun onWindowThread(work: () -> Unit) = try { javax.swing.SwingUtilities
 private val LAKES = 47.05 to 8.3
 
 /** Waits on the window's thread, and lets what the map sends there happen meanwhile. */
-private fun pause(ms: Int) {
+internal fun pause(ms: Int) {
     val loop = java.awt.Toolkit.getDefaultToolkit().systemEventQueue.createSecondaryLoop()
     javax.swing.Timer(ms) { loop.exit() }.apply { isRepeats = false; start() }
     loop.enter()

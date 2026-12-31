@@ -45,6 +45,16 @@ class PullSheet internal constructor(private val scope: CoroutineScope, saved: M
     private var stops = floatArrayOf(0f, 0f, 0f)
     private var job: Job? = null
 
+    /** What of the page was touched last, px below its edge, and how the map is brought to view over it. */
+    internal var touched = 0f
+    internal var reveal: (Float) -> Unit = {}
+
+    /**
+     * With the page all the way up the map is a strip: its edge comes down over what is above the graph or place
+     * touched, which stays where it is, under the finger.
+     */
+    fun showMap() = reveal(touched)
+
     /** The top edge at [stop], px. */
     fun at(stop: Stop) = stops[stop.ordinal]
 

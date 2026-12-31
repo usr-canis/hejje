@@ -174,8 +174,9 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
     fun showPartAt(time: Long) { if (part != 0) sky.scene?.takeIf { it.parts.isNotEmpty() }?.let { part = it.partAt(time) } }
 
     val centre = remember { MapCentre() }
+    val sheet = rememberPullSheet()
     SheetPage(
-        rememberPullSheet(), rememberLazyListState(), onBack, centre,
+        sheet, rememberLazyListState(), onBack, centre,
         map = { frame ->
             if (sky.ready) TripMap(
                 state.routes, Modifier.fillMaxSize(), bySpeed = state.settings.routeBySpeed, markers = state.markers,
@@ -191,7 +192,7 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
                 return@SheetPage
             }
             val zone = ZoneId.systemDefault()
-            sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> haptics.tick(); part = p } }
+            sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> haptics.tick(); part = p; centre.recentre() } }
             Text(
                 f.daySpan(stats.start, stats.end),
                 style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() },
@@ -220,8 +221,8 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
         }
         sectionItems(
             state, vm.timelineNames, f, selected,
-            onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null; state.chart.times.getOrNull(it)?.let(::showPartAt); if (it in 0 until state.chart.size) follow = state.chart.lat[it] to state.chart.lon[it] },
-            onPlace = { points, at, time -> haptics.tick(); showPartAt(time); focus = points; spot = at },
+            onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null; state.chart.times.getOrNull(it)?.let(::showPartAt); if (it in 0 until state.chart.size) { follow = state.chart.lat[it] to state.chart.lon[it]; sheet.showMap() } },
+            onPlace = { points, at, time -> haptics.tick(); showPartAt(time); focus = points; spot = at; sheet.showMap() },
         )
     }
 }

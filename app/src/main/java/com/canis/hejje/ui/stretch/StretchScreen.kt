@@ -124,15 +124,16 @@ fun StretchScreen(
     // The flags stand where the drawn line begins and ends, not where a finger or another drive was.
     val a = shown?.takeIf { it.lat.isNotEmpty() }?.let { it.lat.first() to it.lon.first() } ?: state.a
     val b = shown?.takeIf { it.lat.isNotEmpty() }?.let { it.lat.last() to it.lon.last() } ?: state.b
+    val sheet = rememberPullSheet()
     SheetPage(
-        rememberPullSheet(), rememberLazyListState(), onBack, centre,
+        sheet, rememberLazyListState(), onBack, centre,
         map = { frame ->
             StretchMap(
                 lines = state.lines, frame = state.frame, a = a, b = b, stretch = stretchLine, centre = centre,
                 onTap = { lat, lon, reach -> if (!picked) { haptics.tick(); vm.tap(lat, lon, reach) } },
                 modifier = Modifier.fillMaxSize(), description = stringResource(R.string.stretch_map_description), size = frame,
                 onDrag = { end, lat, lon -> if (state.dragging < 0) haptics.tick(); vm.drag(end, lat, lon) }, onDragEnd = { haptics.tick(); vm.dragEnd() },
-                dragging = state.dragging, hold = state.hold, focus = focus,
+                dragging = state.dragging, hold = state.hold, focus = focus, loading = state.loading,
                 highlight = if (state.dragging >= 0 || tab != 0) null else spot ?: part?.chart?.takeIf { selected in 0 until it.size }?.let { it.lat[selected] to it.lon[selected] },
             )
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -274,8 +275,8 @@ fun StretchScreen(
                     part?.let { section ->
                         sectionItems(
                             section, vm.timelineNames, f, selected,
-                            onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null },
-                            onPlace = { points, at, _ -> haptics.tick(); focus = points; spot = at },
+                            onSelect = { if (it != selected) haptics.tick(); selected = it; spot = null; if (it >= 0) sheet.showMap() },
+                            onPlace = { points, at, _ -> haptics.tick(); focus = points; spot = at; sheet.showMap() },
                         )
                     }
                   }

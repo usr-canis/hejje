@@ -201,7 +201,7 @@ internal fun LiveScreen(onBack: () -> Unit) {
                     LaunchedEffect(lookups) { vm.names.lookUp(lookups) }
                     val container = LocalContainer.current
                     val moments by remember(live.startedAt) { container.db.moments().observe().map { all -> Moments.during(all.map { it.toMoment() }, live.startedAt, Long.MAX_VALUE) } }.collectAsStateWithLifecycle(emptyList())
-                    TripTimeline(told.timeline, names, null, place.road, f, moments = moments, ongoing = true) { points, _, _ -> haptics.tick(); look = points.toList() }
+                    TripTimeline(told.timeline, names, null, place.road, f, moments = moments, ongoing = true) { points, _, _ -> haptics.tick(); look = points.toList(); sheet.showMap() }
                 }
             }
             item(key = "speed") { TripSpeed(told.stats, told.chart, selected, { selected = it }, f, null, R.string.live_chart_hint) }
@@ -423,7 +423,8 @@ private fun LiveMapView(
                     mapView.onDestroy()
                 }
             }
-            LaunchedEffect(map, width, height, frame.top) { snapshotFlow { sheet?.top }.collect { map.visible = free(it) } }
+            // Under a sheet pulled all the way up there is hardly any map left: it stays as it was a little below that.
+            LaunchedEffect(map, width, height, frame.top) { snapshotFlow { sheet?.let { maxOf(it.top, height * 0.32f) } }.collect { map.visible = free(it) } }
             // The land along the whole drive so far; it changes only every half degree.
             var styled by remember { mutableStateOf<org.maplibre.android.maps.Style?>(null) }
             DisposableEffect(map) { map.onStyle = { styled = it }; onDispose { map.onStyle = null } }

@@ -1,13 +1,19 @@
 package com.canis.hejje.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.ui.map.MapCentre
@@ -41,6 +47,25 @@ class SharedPiecesTest {
             seen += sheet.rest
         }
         assertEquals(listOf(PullSheet.Stop.MIDDLE, PullSheet.Stop.UP, PullSheet.Stop.DOWN, PullSheet.Stop.MIDDLE), seen)
+    }
+
+    /** A route's page rests where a trip's does: with only a strip of map left, half way, and down to its head. */
+    @Test fun everyPageOverAMap_restsAtTheSameHeights() {
+        lateinit var sheet: PullSheet
+        var strip = 0f; var height = 0
+        rule.setContent {
+            HejjeTheme {
+                sheet = rememberPullSheet()
+                strip = with(LocalDensity.current) { (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp).toPx() }
+                SheetPage(sheet, rememberLazyListState(), {}, MapCentre(), map = { Box(Modifier.fillMaxSize().onSizeChanged { height = it.height }) }, head = { Text("Head") }) { item { Text("Body") } }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(strip, sheet.at(PullSheet.Stop.UP), 1f)
+        assertEquals(height * 0.55f, sheet.at(PullSheet.Stop.MIDDLE), 1f)
+        // And no page has heights of its own.
+        val own = java.io.File("src/main/java/com/canis/hejje/ui").walk().filter { it.extension == "kt" && it.name != "PullSheet.kt" }.filter { Regex("""sheet\.measure\(|also \{ measure\(""").containsMatchIn(it.readText()) }.map { it.name }.toList()
+        assertEquals(listOf("SheetPage.kt"), own)
     }
 
     /** The slider of a place goes in steps of 50 m: each says something else. */

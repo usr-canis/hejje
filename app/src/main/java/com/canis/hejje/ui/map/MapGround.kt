@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.AppContainer
@@ -102,15 +103,20 @@ internal object MapGround {
     fun source(id: String, b: DriveLight.Box, bitmap: Bitmap) =
         ImageSource(id, LatLngQuad(LatLng(b.north, b.west), LatLng(b.north, b.east), LatLng(b.south, b.east), LatLng(b.south, b.west)), bitmap)
 
-    /** Lays [bitmaps] on the ground, in place of those before. */
-    fun put(style: Style, pictures: List<LandCover.Picture>, bitmaps: List<Bitmap>, ms: Long) {
-        for (i in 0..2) if (style.getSource("ground-$i") != null) { style.removeLayer("ground-$i"); style.removeSource("ground-$i") }
-        var below = "background"
+    /** The land as it is now, in the map's own colours, and over it that of a drive's own days, for a part of the drive. */
+    const val NOW = "ground"
+    const val OWN = "own-ground"
+
+    /** Lays [bitmaps] on the ground, in place of those before; unseen where another land is shown ([seen]). */
+    fun put(style: Style, pictures: List<LandCover.Picture>, bitmaps: List<Bitmap>, ms: Long, own: Boolean = false, seen: Boolean = true) {
+        val name = if (own) OWN else NOW
+        for (i in 0..2) if (style.getSource("$name-$i") != null) { style.removeLayer("$name-$i"); style.removeSource("$name-$i") }
+        var below = (0..2).map { "$NOW-$it" }.lastOrNull { style.getLayer(it) != null } ?: "background"
         pictures.forEachIndexed { i, p ->
-            val id = "ground-$i"
+            val id = "$name-$i"
             style.addSource(source(id, p.box, bitmaps[i]))
             style.addLayerAbove(RasterLayer(id, id).withProperties(PropertyFactory.rasterFadeDuration(0f), PropertyFactory.rasterOpacity(0f)), below)
-            style.getLayerAs<RasterLayer>(id)?.apply {
+            if (seen) style.getLayerAs<RasterLayer>(id)?.apply {
                 rasterOpacityTransition = TransitionOptions(ms, 0)
                 setProperties(PropertyFactory.rasterOpacity(1f))
             }
@@ -118,7 +124,10 @@ internal object MapGround {
         }
     }
 
-    fun hills(style: Style, strong: Float = .45f) {
+    /** How strong the hills are on a part of a drive. */
+    const val HILLS = .45f
+
+    fun hills(style: Style, strong: Float = HILLS) {
         style.getLayerAs<HillshadeLayer>(MapStyle.HILLS)?.apply {
             hillshadeExaggerationTransition = TransitionOptions(600, 0)
             setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.hillshadeExaggeration(strong))
@@ -136,28 +145,27 @@ internal object MapGround {
 /**
  * Brings the land and the hills onto [style], last, so that they never hold up what the map is for. [box] is what the map
  * shows; [given] is land that is known already. Without internet the usual season's colour stays, and it is tried again.
- * [behind] says that something still covers the map: then nothing waits or fades, and [onThere] tells when it is all there.
+ * [seen] says whether the map shows it: a part of a drive lies on the land of its own days.
  */
 @Composable
-internal fun MapLand(style: Style?, box: DriveLight.Box?, tone: MapGround.Tone, still: Boolean, given: List<LandCover.Picture>? = null, behind: () -> Boolean = { false }, onThere: (Style) -> Unit = {}) {
+internal fun MapLand(style: Style?, box: DriveLight.Box?, tone: MapGround.Tone, still: Boolean, given: List<LandCover.Picture>? = null, seen: () -> Boolean = { true }) {
     val container = LocalContainer.current
     val settings by container.settings.data.collectAsStateWithLifecycle()
+    val shown by rememberUpdatedState(seen)
     val at = remember(box?.south, box?.west, box?.north, box?.east) { box }
     LaunchedEffect(style, at, tone, given, settings.mapLand) {
         val s = style ?: return@LaunchedEffect
         val b = at ?: return@LaunchedEffect
-        runCatching { MapGround.ground(s, tone, (b.south + b.north) / 2, System.currentTimeMillis()) }
-        if (!behind()) delay(500)
-        runCatching { MapGround.hills(s, tone.hills) }
-        if (given == null) onThere(s)
+        if (shown()) runCatching { MapGround.ground(s, tone, (b.south + b.north) / 2, System.currentTimeMillis()) }
+        delay(500)
+        runCatching { MapGround.hills(s, if (shown()) tone.hills else MapGround.HILLS) }
         // What a trip keeps comes a moment after its map: it is waited for before anything is asked for.
         if (given == null) delay(700)
         for (again in 0..3) {
             val pictures = given ?: MapGround.pictures(container, b)
             if (pictures != null) {
                 val bitmaps = withContext(Dispatchers.Default) { MapGround.bitmaps(pictures, tone) }
-                runCatching { MapGround.put(s, pictures, bitmaps, if (still || behind()) 0L else 600L) }
-                onThere(s)
+                runCatching { MapGround.put(s, pictures, bitmaps, if (still) 0L else 600L, seen = shown()) }
                 return@LaunchedEffect
             }
             if (!settings.mapLand) return@LaunchedEffect

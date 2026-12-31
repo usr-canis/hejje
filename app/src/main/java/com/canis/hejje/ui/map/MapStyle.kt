@@ -1,6 +1,5 @@
 package com.canis.hejje.ui.map
 
-import com.canis.hejje.domain.Season
 
 /**
  * The app's own muted map style, generated in code for light and dark mode so the route always
@@ -19,19 +18,49 @@ object MapStyle {
     }
 
     /**
-     * Where it was night on the whole drive, for the lights: its areas (rings of lon, lat...). With
-     * [parts] the map can also show a day alone and a night alone. [from] is one level beyond the
-     * farthest the map zooms out: the lights are full from there on.
+     * What a drive's own map shows: the whole of it in the theme's colours, or a day or a night of it in the
+     * country's own, under that one's light. One style has all three, so that going from one to another only
+     * changes colours: nothing is loaded again, and the map itself fades from one to the other.
      */
-    class Night(val from: Double, val areas: List<List<DoubleArray>>, val parts: Boolean = false)
+    enum class Look { WHOLE, DAY, NIGHT }
 
-    /** What the names and lights are drawn for: the whole drive, a day of it, or a night. */
-    const val WHOLE = 0
-    const val DAY = 1
-    const val NIGHT = 2
+    /** The colours of a map: what is filled or drawn with one (layer to colour), its names, and the names' outline. */
+    class Paint(val fills: Map<String, String>, val lines: Map<String, String>, val names: Map<String, String>, val halo: String, /** Shadow, light and accent. */ val hills: List<String>)
 
-    /** The layers shown only for [look]. */
-    fun looks(look: Int) = listOf("town-light", "road-glow", "road-lit", "street-lit", "road-label", "place-small", "place-town", "place-city").map { "$it-$look" }
+    /** How [look] is painted. In dark mode the day is dimmed too, so names are light on every part. */
+    fun paint(dark: Boolean, look: Look): Paint {
+        val c = colours(dark, look != Look.WHOLE)
+        val lit = look == Look.NIGHT || look == Look.DAY && dark
+        fun name(day: String) = if (lit) "#E4E0EE" else day
+        return Paint(
+            mapOf("water" to c.water, "building" to c.building),
+            mapOf("waterway" to c.water, "rail" to c.rail, "road-minor" to c.roadMinor, "road-major" to c.roadMajor, "motorway" to c.motorway, "boundary" to c.boundary),
+            mapOf("road-label" to name(c.labelMinor), "place-small" to name(c.labelMinor), "place-town" to name(c.label), "place-city" to name(c.label)),
+            if (lit) "#141A2A" else c.halo, hillColours(dark && look == Look.WHOLE),
+        )
+    }
+
+    private fun colours(dark: Boolean, real: Boolean) = if (real) this.real else if (dark) this.dark else light
+
+    /** The drawn woods, fields and parks, and how strong each is ([close]). On a part of a drive the land is colour alone. */
+    val DRAWN = mapOf("landcover" to 0.6, "park" to 0.9)
+
+    /**
+     * The street lights and the glow of towns: how strong each is at which zoom, for a night of the drive. [from] is one
+     * level beyond the farthest the map zooms out: they are full from there on. Zoom stops must rise: for a long trip the
+     * fade in ends before 7, for a very short one after it.
+     */
+    fun lights(from: Double): Map<String, List<Pair<Double, Double>>> {
+        fun fade(vararg stops: Pair<Double, Double>): List<Pair<Double, Double>> {
+            val first = stops.lastOrNull { it.first <= from + 1.2 }?.second ?: stops.first().second
+            return listOf(from + 0.1 to 0.0, from + 1.1 to first) + stops.filter { it.first > from + 1.2 }
+        }
+        // From far away a tile's roads are long lines that leave the night somewhere, so only scraps would be lit.
+        return mapOf(
+            "town-light" to fade(7.0 to 0.24, 10.0 to 0.18, 13.0 to 0.05), "road-glow" to fade(11.0 to 0.0, 11.7 to 0.13, 14.0 to 0.18),
+            "road-lit" to fade(11.0 to 0.0, 11.7 to 0.3, 14.0 to 0.38), "street-lit" to fade(14.0 to 0.0, 14.8 to 0.24),
+        )
+    }
 
     /** An empty layer the pictures of light go under. */
     const val LIGHT_TOP = "light-top"
@@ -89,17 +118,21 @@ object MapStyle {
     const val HEIGHTS = """"dem":{"type":"raster-dem","tiles":["$DEM"],"tileSize":512,"encoding":"terrarium","maxzoom":13,"attribution":"Terrain Tiles: Mapzen, AWS Open Data"}"""
 
     /** The shaded hills. Unseen until the map has drawn what it is for, or there from the start with [strong]: their heights are not fetched before. */
-    fun hills(dark: Boolean, strong: Float? = null) =
+    fun hills(dark: Boolean, strong: Float? = null) = hillColours(dark).let { (shadow, bright, accent) ->
         """{"id":"$HILLS","type":"hillshade","source":"dem","layout":{"visibility":"${if (strong == null) "none" else "visible"}"},"paint":{"hillshade-exaggeration":${strong ?: 0},"hillshade-illumination-anchor":"map",""" +
-            (if (dark) """"hillshade-shadow-color":"#000000","hillshade-highlight-color":"#6E7A70","hillshade-accent-color":"#05070A"}}"""
-            else """"hillshade-shadow-color":"#4A4636","hillshade-highlight-color":"#FFFBEA","hillshade-accent-color":"#5E5844"}}""")
+            """"hillshade-shadow-color":"$shadow","hillshade-highlight-color":"$bright","hillshade-accent-color":"$accent"}}"""
+    }
 
-    /** @param withTiles false gives just the plain background (used when tiles are not wanted). */
-    fun json(dark: Boolean, withTiles: Boolean = true, night: Night? = null, land: Season.Land? = null, names: Names = Names.ALL, /** Hills from the start, for a picture. */ hills: Float? = null): String {
-        val c = if (night != null) real else if (dark) this.dark else light
+    private fun hillColours(dark: Boolean) = if (dark) listOf("#000000", "#6E7A70", "#05070A") else listOf("#4A4636", "#FFFBEA", "#5E5844")
+
+    /**
+     * @param withTiles false gives just the plain background (used when tiles are not wanted).
+     * @param drive a drive's own map: what the light of its parts needs is there from the start, unseen.
+     */
+    fun json(dark: Boolean, withTiles: Boolean = true, drive: Boolean = false, names: Names = Names.ALL, /** Hills from the start, for a picture. */ hills: Float? = null): String {
+        val c = colours(dark, false)
         val layers = ArrayList<String>()
-        fun hex(rgb: Int) = String.format(java.util.Locale.US, "#%06X", rgb)
-        layers += """{"id":"background","type":"background","paint":{"background-color":"${land?.let { hex(it.ground) } ?: c.background}"}}"""
+        layers += """{"id":"background","type":"background","paint":{"background-color":"${c.background}"}}"""
         if (withTiles) {
             fun fill(id: String, layer: String, color: String, filter: String? = null, minzoom: Int = 0, opacity: Any = 1.0) {
                 layers += """{"id":"$id","type":"fill","source":"ofm","source-layer":"$layer","minzoom":$minzoom""" +
@@ -110,39 +143,26 @@ object MapStyle {
                     """"layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"$color","line-width":$width""" +
                     (dash?.let { ""","line-dasharray":$it""" } ?: "") + "}}"
             }
-            fun label(id: String, layer: String, filter: String, size: String, color: String, minzoom: Int = 0, maxzoom: Int = 24, line: Boolean = false, look: Int = -1) {
-                if (night != null && look < 0) {
-                    for (k in if (night.parts) WHOLE..NIGHT else WHOLE..WHOLE) label("$id-$k", layer, filter, size, color, minzoom, maxzoom, line, k)
-                    return
-                }
-                // Light names where it was night, from the zoom where the night shows.
-                val inside = if (look == WHOLE) within(night!!.areas) else null
-                // In dark mode the day is dimmed too, so names are light everywhere.
-                fun pick(atNight: String, day: String) =
-                    if (look == NIGHT || night != null && dark) "\"$atNight\"" else if (inside == null) "\"$day\"" else """["step",["zoom"],"$day",${kotlin.math.ceil(night!!.from).toInt()},["case",$inside,"$atNight","$day"]]"""
+            fun label(id: String, layer: String, filter: String, size: String, color: String, minzoom: Int = 0, maxzoom: Int = 24, line: Boolean = false) {
                 layers += """{"id":"$id","type":"symbol","source":"ofm","source-layer":"$layer","minzoom":$minzoom,"maxzoom":$maxzoom,"filter":$filter,""" +
                     """"layout":{"text-field":["coalesce",["get","name:latin"],["get","name"]],"text-font":["$FONT"],"text-size":$size,""" +
                     (if (line) """"symbol-placement":"line",""" else "") + """"text-max-width":8},""" +
-                    """"paint":{"text-color":${pick("#E4E0EE", color)},"text-halo-color":${pick("#141A2A", c.halo)},"text-halo-width":1.2}}"""
+                    """"paint":{"text-color":"$color","text-halo-color":"${c.halo}","text-halo-width":1.2}}"""
             }
             fun w(vararg stops: Pair<Int, Double>) =
                 """["interpolate",["exponential",1.5],["zoom"],${stops.joinToString(",") { "${it.first},${it.second}" }}]"""
 
-            // On a drive's own map the land is colour alone: woods and fields drawn by hand on the street
-            // map end in straight lines where the land itself does not.
-            if (night == null) {
-                fill("landcover", "landcover", c.green, """["in",["get","class"],["literal",["wood","grass","farmland"]]]""", opacity = close(0.6))
-                fill("park", "park", c.green, opacity = close(0.9))
-            }
-            layers += hills(dark && night == null, hills)
+            fill("landcover", "landcover", c.green, """["in",["get","class"],["literal",["wood","grass","farmland"]]]""", opacity = close(DRAWN.getValue("landcover")))
+            fill("park", "park", c.green, opacity = close(DRAWN.getValue("park")))
+            layers += hills(dark, hills)
             fill("water", "water", c.water)
             line("waterway", "waterway", c.water, """["==",["geometry-type"],"LineString"]""", w(8 to 0.5, 14 to 2.0), minzoom = 8)
             // Shadows fall from the buildings once the sun is known (moved by the map).
             // Taller ones cast a longer one, in steps.
-            if (night != null) SHADOWS.forEach { (id, above, _) ->
+            if (drive) SHADOWS.forEach { (id, above, _) ->
                 fill(id, "building", "#5A4B3A", if (above > 0) """[">=",["coalesce",["get","render_height"],0],$above]""" else null, minzoom = 13, opacity = 0.0)
             }
-            fill("building", "building", c.building, minzoom = if (night != null) 13 else 14)
+            fill("building", "building", c.building, minzoom = if (drive) 13 else 14)
             line("rail", "transportation", c.rail, """["==",["get","class"],"rail"]""", w(10 to 0.5, 16 to 1.5), minzoom = 10, dash = "[3,3]")
             line(
                 "road-minor", "transportation", c.roadMinor,
@@ -154,10 +174,9 @@ object MapStyle {
             )
             line("motorway", "transportation", c.motorway, """["==",["get","class"],"motorway"]""", w(5 to 0.6, 12 to 2.5, 14 to 5.0, 18 to 20.0), minzoom = 5)
             line("boundary", "boundary", c.boundary, """["<=",["get","admin_level"],4]""", w(2 to 0.5, 10 to 1.2), dash = "[4,3]")
-            if (night != null) {
+            if (drive) {
                 layers += """{"id":"$LIGHT_TOP","type":"background","paint":{"background-color":"#000000","background-opacity":0}}"""
-                within(night.areas)?.let { layers += lights(WHOLE, it, night.from) { s -> w(*s) } }
-                if (night.parts) layers += lights(NIGHT, null, night.from) { s -> w(*s) }
+                layers += lights { s -> w(*s) }
             }
             if (names == Names.ALL) {
                 label(
@@ -175,40 +194,19 @@ object MapStyle {
         return """{"version":8,"name":"Hejje ${if (dark) "dark" else "light"}","glyphs":"$GLYPHS","sources":{$sources},"layers":[${layers.joinToString(",")}]}"""
     }
 
-    private fun within(areas: List<List<DoubleArray>>): String? = if (areas.isEmpty()) null else
-        areas.joinToString(",", """["within",{"type":"MultiPolygon","coordinates":[""", "]}]") { area ->
-            area.joinToString(",", "[", "]") { r ->
-                (0 until r.size / 2).joinToString(",", "[", "]") { "[" + num(r[2 * it]) + "," + num(r[2 * it + 1]) + "]" }
-            }
-        }
-
-    private fun num(v: Double) = String.format(java.util.Locale.US, "%.4f", v)
-
-    /**
-     * Towns aglow and roads under street lights, where it was night ([inside]; null: everywhere). Kept low
-     * and soft, for eyes in the dark; the small streets only from close up.
-     */
-    private fun lights(look: Int, inside: String?, from: Double, w: (Array<out Pair<Int, Double>>) -> String): List<String> {
-        val here = inside?.let { ",$it" }.orEmpty()
-        fun roads(vararg names: String) = """["all",["in",["get","class"],["literal",[${names.joinToString(",") { "\"$it\"" }}]]]$here]"""
+    /** Towns aglow and roads under street lights, unseen until a night is shown ([lights]). Kept low and soft, for eyes in the dark; the small streets only from close up. */
+    private fun lights(w: (Array<out Pair<Int, Double>>) -> String): List<String> {
+        fun roads(vararg names: String) = """["in",["get","class"],["literal",[${names.joinToString(",") { "\"$it\"" }}]]]"""
         val main = roads("motorway", "primary", "secondary", "tertiary", "trunk")
         fun line(id: String, filter: String, min: Int, paint: String) =
-            """{"id":"$id-$look","type":"line","source":"ofm","source-layer":"transportation","minzoom":$min,"filter":$filter,"layout":{"line-cap":"round","line-join":"round"},"paint":{$paint}}"""
+            """{"id":"$id","type":"line","source":"ofm","source-layer":"transportation","minzoom":$min,"filter":$filter,"layout":{"line-cap":"round","line-join":"round"},"paint":{$paint,"line-opacity":0}}"""
         fun size(city: Int, town: Int) = """["match",["get","class"],"city",$city,$town]"""
-        // Zoom stops must rise: for a long trip the fade in ends before 7, for a very short one after it.
-        fun fade(vararg stops: Pair<Double, Double>): String {
-            val at = stops.filter { it.first > from + 1.2 }
-            val first = stops.lastOrNull { it.first <= from + 1.2 }?.second ?: stops.first().second
-            return """["interpolate",["linear"],["zoom"],${from + 0.1},0,${from + 1.1},$first${at.joinToString("") { ",${it.first},${it.second}" }}]"""
-        }
-        // From far away a tile's roads are long lines that leave the night somewhere, so only scraps would be lit.
         return listOf(
-            """{"id":"town-light-$look","type":"circle","source":"ofm","source-layer":"place","filter":["all",["in",["get","class"],["literal",["city","town"]]]$here],"paint":{""" +
-                """"circle-color":"#E8AE6C","circle-blur":1,"circle-radius":["interpolate",["exponential",1.5],["zoom"],6,${size(18, 6)},10,${size(76, 28)},13,${size(240, 110)}],""" +
-                """"circle-opacity":${fade(7.0 to 0.24, 10.0 to 0.18, 13.0 to 0.05)}}}""",
-            line("road-glow", main, 11, """"line-color":"#DE9A52","line-blur":${w(arrayOf(7 to 1.0, 14 to 5.0, 17 to 12.0))},"line-width":${w(arrayOf(7 to 1.4, 12 to 5.0, 14 to 10.0, 17 to 24.0))},"line-opacity":${fade(11.0 to 0.0, 11.7 to 0.13, 14.0 to 0.18)}"""),
-            line("road-lit", main, 11, """"line-color":"#E8BD82","line-width":${w(arrayOf(7 to 0.4, 12 to 1.2, 14 to 2.6, 18 to 12.0))},"line-opacity":${fade(11.0 to 0.0, 11.7 to 0.3, 14.0 to 0.38)}"""),
-            line("street-lit", roads("minor"), 14, """"line-color":"#C7A47A","line-width":${w(arrayOf(14 to 1.0, 18 to 7.0))},"line-opacity":${fade(14.0 to 0.0, 14.8 to 0.24)}"""),
+            """{"id":"town-light","type":"circle","source":"ofm","source-layer":"place","filter":["in",["get","class"],["literal",["city","town"]]],"paint":{""" +
+                """"circle-color":"#E8AE6C","circle-blur":1,"circle-radius":["interpolate",["exponential",1.5],["zoom"],6,${size(18, 6)},10,${size(76, 28)},13,${size(240, 110)}],"circle-opacity":0}}""",
+            line("road-glow", main, 11, """"line-color":"#DE9A52","line-blur":${w(arrayOf(7 to 1.0, 14 to 5.0, 17 to 12.0))},"line-width":${w(arrayOf(7 to 1.4, 12 to 5.0, 14 to 10.0, 17 to 24.0))}"""),
+            line("road-lit", main, 11, """"line-color":"#E8BD82","line-width":${w(arrayOf(7 to 0.4, 12 to 1.2, 14 to 2.6, 18 to 12.0))}"""),
+            line("street-lit", roads("minor"), 14, """"line-color":"#C7A47A","line-width":${w(arrayOf(14 to 1.0, 18 to 7.0))}"""),
         )
     }
 }

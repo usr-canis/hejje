@@ -116,6 +116,8 @@ fun StretchMap(
     capped: Boolean = false,
     /** The flags stay where they are. */
     fixed: Boolean = false,
+    /** What it shows is still to come: until then there is plain ground, not the whole world. */
+    loading: Boolean = false,
 ) {
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -208,8 +210,10 @@ fun StretchMap(
         }
     }
 
-    LaunchedEffect(map, palette.isDark) {
+    val waits = loading && lines.isEmpty() && frame.isEmpty()
+    LaunchedEffect(map, palette.isDark, waits) {
         val m = map ?: return@LaunchedEffect
+        if (waits) return@LaunchedEffect
         style = null
         m.setStyle(Style.Builder().fromJson(MapStyle.json(palette.isDark))) { style = it }
     }
