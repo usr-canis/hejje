@@ -3,11 +3,9 @@ package com.canis.hejje.ui.detail
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,10 +38,9 @@ import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.stretch.AllDrives
-import com.canis.hejje.ui.stretch.ByTimeOfDay
+import com.canis.hejje.ui.stretch.ByHour
 import com.canis.hejje.ui.stretch.ChartDrive
 import com.canis.hejje.ui.trips.tripTitle
-import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -66,7 +63,7 @@ class SimilarViewModel(private val container: AppContainer, tripId: Long) : View
     }
 }
 
-/** Every drive like this one: the best time to leave, the other ways there, and each of them. */
+/** Every drive like this one: how long each took, at which hour, the other ways there, and each of them. What was, and no advice. */
 @Composable
 fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
     val vm = hejjeViewModel(key = "similar-$tripId") { SimilarViewModel(it, tripId) }
@@ -77,13 +74,15 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         HejjeTopBar("", onBack)
         val found = state.found
-        val usual = found?.usual
-        if (usual == null) {
+        val me = found?.me
+        if (me == null || found.drives.isEmpty()) {
             if (state.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else { PageHead(stringResource(R.string.similar_title), HejjeIcons.History); EmptyState(stringResource(R.string.similar_none)) }
             return@Column
         }
-        val drives = usual.all
+        val drives = found.drives
+        // The same usual as on the trip's page; without one there, the middle of them all.
+        val usualMs = found.usual?.takeIf { it.n >= Usual.USUAL_FROM }?.usualMs ?: Usual.quartile(drives.map { it.totalMs }, 0.5)
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
@@ -92,16 +91,15 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
                 PageHead(stringResource(R.string.similar_title), HejjeIcons.History, tripTitle(found.trip, f, LocalPlaces.current) + "\n" + pluralStringResource(R.plurals.usual_drives, drives.size, drives.size), 0.dp)
             }
             if (drives.size >= Usual.USUAL_FROM) {
-                item(key = "best") {
-                    BestTime(drives + usual.me, f)
-                    val shown = drives + usual.me
-                    val times = shown.map { ChartDrive(it.start, it.totalMs, it === usual.me) }
+                item(key = "times") {
+                    val shown = drives + me
+                    val times = shown.map { ChartDrive(it.start, it.totalMs, it === me) }
                     SectionTitle(stringResource(R.string.times_all))
-                    AllDrives(times, Usual.quartile(drives.map { it.totalMs }, 0.5), f, f::duration) { i ->
-                        if (shown[i] !== usual.me) open(shown[i].tripId)
+                    AllDrives(times, usualMs, f, Usual.SAME_TRIP_MS, f::duration) { i ->
+                        if (shown[i] !== me) open(shown[i].tripId)
                     }
-                    SectionTitle(stringResource(R.string.stretch_by_time))
-                    ByTimeOfDay(times, f::duration)
+                    SectionTitle(stringResource(R.string.times_by_hour))
+                    ByHour(times, f::duration)
                 }
             }
             if (found.routes.isNotEmpty()) {
@@ -127,31 +125,4 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
             }
         }
     }
-}
-
-/** The hour of the day to set off at. It is said either way: also that it cannot be known yet, and what is missing. */
-@Composable
-internal fun BestTime(drives: List<com.canis.hejje.domain.DriveTime>, f: com.canis.hejje.domain.Formatter) {
-    val hours = Usual.hours(drives)
-    fun hour(h: Int) = String.format(Locale.ROOT, "%02d:00", h)
-    SectionTitle(stringResource(R.string.similar_best))
-    if (hours != null) {
-        val (best, worst) = hours
-        Headline(
-            stringResource(R.string.similar_around, hour(best.hour)),
-            stringResource(R.string.similar_best_note, f.duration(best.usualMs), f.duration(worst.usualMs), hour(worst.hour), best.drives, worst.drives),
-        )
-    } else {
-        val known = Usual.known(drives)
-        val one = known.firstOrNull()
-        if (one != null && known.size > 1) Headline(
-            stringResource(R.string.similar_best_same),
-            known.map { stringResource(R.string.similar_best_hour, hour(it.hour), f.duration(it.usualMs)) }.joinToString(" · "),
-        ) else Headline(
-            stringResource(R.string.similar_best_unknown),
-            if (one == null) stringResource(R.string.similar_best_few, Usual.USUAL_FROM)
-            else stringResource(R.string.similar_best_one, one.drives, hour(one.hour), f.duration(one.usualMs), Usual.USUAL_FROM),
-        )
-    }
-    Spacer(Modifier.height(16.dp))
 }

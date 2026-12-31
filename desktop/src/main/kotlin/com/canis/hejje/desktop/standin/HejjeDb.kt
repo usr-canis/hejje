@@ -1,23 +1,23 @@
 package com.canis.hejje.data.db
 
 import com.canis.hejje.AppContainer
-import com.canis.hejje.desktop.Library
-import com.canis.hejje.desktop.numberOf
-import com.canis.hejje.domain.BackupZone
-import com.canis.hejje.sync.Store
-import com.canis.hejje.domain.BackupRoadSegment
-import com.canis.hejje.domain.BackupMoment
-import com.canis.hejje.domain.BackupSighting
 import com.canis.hejje.data.entity
 import com.canis.hejje.data.packed
+import com.canis.hejje.desktop.Library
+import com.canis.hejje.desktop.numberOf
+import com.canis.hejje.domain.BackupMoment
+import com.canis.hejje.domain.BackupRoadSegment
+import com.canis.hejje.domain.BackupSighting
 import com.canis.hejje.domain.BackupView
+import com.canis.hejje.domain.BackupZone
 import com.canis.hejje.domain.SyncMeta
+import com.canis.hejje.sync.Store
 import com.canis.hejje.sync.Things
 import kotlinx.coroutines.Dispatchers
-import kotlinx.serialization.KSerializer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 
 class HejjeDb(container: AppContainer) {
     private val zones = Zones(container)
@@ -95,6 +95,8 @@ class HejjeDb(container: AppContainer) {
     class Trips(private val container: AppContainer) {
         /** Which recording each trip has; it changes when the drive does. */
         suspend fun segmentKeys(): List<SegmentKey> = withContext(Dispatchers.IO) { container.desk.library.recordings().map { (trip, drive) -> SegmentKey(numberOf(drive), numberOf(trip)) } }
+        /** Only trips parked on the way have parts of their own; the others are one, from start to end. */
+        suspend fun segmentTimes(): List<SegmentTime> = withContext(Dispatchers.IO) { container.desk.library.partTimes().flatMap { (id, parts) -> parts.map { SegmentTime(id, it.first, it.last) } } }
         suspend fun allWithTags(): List<TripWithTags> = withContext(Dispatchers.IO) { container.desk.library.everything() }
     }
 }

@@ -1,7 +1,9 @@
 package com.canis.hejje.domain
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -73,10 +75,14 @@ data class PeriodInsights(
 object Periods {
     val RUSH_HOURS = listOf(8..10, 17..20)
 
-    fun compute(all: List<TripSummary>, period: Period, today: LocalDate, zone: ZoneId): PeriodInsights {
+    fun compute(all: List<TripSummary>, period: Period, today: LocalDate, zone: ZoneId, /** The time of day the period has come to. */ clock: LocalTime = LocalTime.MAX): PeriodInsights {
         val day = { t: TripSummary -> Insights.dayOf(t.start, zone) }
         val trips = all.filter { day(it) in period }
-        val previous = previousRange(period, today)?.let { (a, b) -> Insights.totals(all.filter { day(it) in a..b }) }
+        val previous = previousRange(period, today)?.let { (a, b) ->
+            // While it runs, the last day counts up to the same time of day: the evening is still to come today as well.
+            val same = if (today in period) a.plusDays(ChronoUnit.DAYS.between(period.from, today)) else null
+            Insights.totals(all.filter { t -> day(t).let { it in a..b && (it != same || Instant.ofEpochMilli(t.start).atZone(zone).toLocalTime() <= clock) } })
+        }
         val days = trips.groupBy(day).keys
         val drivenDays = all.map(day).toSet()
         var current = 0
@@ -89,7 +95,7 @@ object Periods {
         trips.filter { it.kind.bandsKmh.contentEquals(bandsKind.bandsKmh) }
             .forEach { t -> t.bandsMs?.forEachIndexed { i, v -> if (i < bands.size) bands[i] += v } }
         val moving = trips.sumOf { it.movingMs }.coerceAtLeast(1)
-        val duration = trips.sumOf { it.end - it.start }.coerceAtLeast(1)
+        val driven = trips.sumOf { t -> t.parts.sumOf { it.last - it.first } }.coerceAtLeast(1)
         val km = trips.sumOf { it.distanceM } / 1000
         val circuities = trips.filter { it.distanceM >= 1_000 }.mapNotNull { it.circuity }.sorted()
         fun groups(of: (TripSummary) -> List<String>) = trips.flatMap { t -> of(t).map { it to t } }.groupBy({ it.first }, { it.second })
@@ -107,7 +113,7 @@ object Periods {
             longestStreak = longestRun(days),
             currentStreak = if (today in period) current else 0,
             nightShare = (trips.sumOf { it.nightShare.toDouble() * it.movingMs } / moving).toFloat(),
-            rushShare = (trips.sumOf { rushMs(it, zone) }.toDouble() / duration).toFloat(),
+            rushShare = (trips.sumOf { rushMs(it, zone) }.toDouble() / driven).toFloat(),
             idleMs = trips.sumOf { it.idleMs },
             bandsMs = bands,
             bandsKind = bandsKind,
@@ -166,7 +172,7 @@ object Periods {
         return best
     }
 
-    /** How much of a trip fell in weekday rush hours, ms. */
+    /** How much of a trip fell in weekday rush hours, ms. A night parked on the way is no part of it. */
     fun rushMs(t: TripSummary, zone: ZoneId): Long {
         var total = 0L
         var day = Insights.dayOf(t.start, zone)
@@ -176,7 +182,7 @@ object Periods {
                 for (h in RUSH_HOURS) {
                     val a = day.atTime(h.first, 0).atZone(zone).toInstant().toEpochMilli()
                     val b = day.atTime(h.last + 1, 0).atZone(zone).toInstant().toEpochMilli()
-                    total += (minOf(b, t.end) - maxOf(a, t.start)).coerceAtLeast(0)
+                    for (p in t.parts) total += (minOf(b, p.last) - maxOf(a, p.first)).coerceAtLeast(0)
                 }
             }
             day = day.plusDays(1)

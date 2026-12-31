@@ -26,6 +26,8 @@ data class TripSummary(
     val vehicleId: Long = Vehicle.FIRST_ID,
     val kind: VehicleKind = VehicleKind.CAR,
     val passenger: Boolean = false,
+    /** From when to when it was on the way; what lies between was parked. */
+    val parts: List<LongRange> = listOf(start..end),
 )
 
 data class Totals(val trips: Int = 0, val distanceM: Double = 0.0, val movingMs: Long = 0, val durationMs: Long = 0)

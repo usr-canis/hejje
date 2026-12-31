@@ -11,6 +11,9 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - A drive started by hand can be paused (`Pauses`): paused counts as parked, and the pause ends by itself once the vehicle drives. With Bluetooth there is no button.
 - What cannot be written or saved is told at once, and tried again. Positions too poor to draw are kept.
 
+## Only what was recorded
+- Hejje logs and shows. It never predicts, never advises and never invents: no best hour, no "leave by", no guess at what happens next. What was driven is told as it was, with how many drives it rests on.
+
 ## What was not measured
 - `Coverage` says what a trip does not know: time without GPS, a stretch nobody recorded, hard braking that could not be seen, a fault lamp that was not read. It is told apart from standing still, from none and from "Off".
 - An average says over what time it was made ("Avg moving").
@@ -51,7 +54,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
 
 ## Compared to usual
-- The best time to leave is on All similar drives, and on the row that leads there once it is known. When it is not known, that is said, with what is missing.
+- All similar drives shows every one of them, also those after the trip it was opened from, and what they took by the hour they set off. No best time to leave: that would be advice.
 - Similar: both ends within 300 m, same direction, 80% of the same roads, same kind of vehicle; never as a passenger. The rules are in `Usual`.
 - The fewer drives, the less it says. Neutral colours, no records, no badges.
 
@@ -119,7 +122,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 ## Live map
 - It comes up by itself when a drive starts, and when the app is opened during one. Back goes to the trips, and it stays closed until the app is opened anew.
 - The recording card on Trips has a map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording line, bar or dot anywhere else.
-- While recording, only: speed, distance, time, the road and the place. Never the engine's readings; they are recorded and shown on the trip's page. A warning (`WarningLine`: check engine, hot, battery, adapter lost) always shows, on the card and on the page also with the sheet down, and only while something is wrong. The timeline, speed and elevation stay in the sheet, pulled up.
+- While recording, only: speed, distance, time, the road and the place. Never the engine's readings; they are recorded and shown on the trip's page. A warning (`WarningLine`: hot, check engine, battery, adapter lost, in that order, each on its own line) always shows, on the card and on the page also with the sheet down, and only while something is wrong. The timeline, speed and elevation stay in the sheet, pulled up.
 - Said aloud are only three things (`EngineVoice`): check engine light, hot engine, battery not charging. Calm words, three times at most in a drive, never during a call, nothing else ever.
 - How well it records is four circles for GPS and four for OBD (`Signals`), wherever a recording shows: page, card, notification. OBD only with an adapter.
 - The page is the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, Stop. Up: the drive so far.

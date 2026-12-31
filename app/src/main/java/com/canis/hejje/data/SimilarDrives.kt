@@ -16,7 +16,8 @@ class SimilarDrives(private val trips: TripRepository) {
     /** Another way between the same two places: its drives (latest first) and the place that sets it apart. */
     class OtherRoute(val drives: List<DriveTime>, val lat: Double, val lon: Double)
 
-    class Found(val trip: TripEntity, val usual: Usual?, val routes: List<OtherRoute>)
+    /** [drives]: every drive the same way but this one, latest first, those after it too; [usual] looks only at those before it. */
+    class Found(val trip: TripEntity, val usual: Usual?, val routes: List<OtherRoute>, val drives: List<DriveTime> = emptyList(), val me: DriveTime? = null)
 
     /** @return null for a trip that is gone, or on which someone else drove. */
     suspend fun of(tripId: Long): Found? = withContext(Dispatchers.Default) {
@@ -24,7 +25,7 @@ class SimilarDrives(private val trips: TripRepository) {
         val trip = all.firstOrNull { it.id == tripId }?.takeIf { !it.passenger } ?: return@withContext null
         val kind = trips.vehicleOf(trip.vehicleId).kind
         val candidates = all.filter {
-            it.id != trip.id && !it.passenger && it.startTime < trip.startTime && trips.vehicleOf(it.vehicleId).kind == kind &&
+            it.id != trip.id && !it.passenger && trips.vehicleOf(it.vehicleId).kind == kind &&
                 Geo.distance(it.startLat, it.startLon, trip.startLat, trip.startLon) <= Course.ENDS_M &&
                 Geo.distance(it.endLat, it.endLon, trip.endLat, trip.endLon) <= Course.ENDS_M
         }.sortedByDescending { it.startTime }
@@ -34,9 +35,12 @@ class SimilarDrives(private val trips: TripRepository) {
         // The other ways, each named after the drives that share it.
         val routes = ArrayList<MutableList<Pair<TripEntity, Course>>>()
         for (d in other) (routes.firstOrNull { it.first().second.common(d.second) >= Course.SAME_ROADS } ?: ArrayList<Pair<TripEntity, Course>>().also { routes += it }) += d
+        val me = time(trip)
+        val drives = same.map { time(it.first) }
         Found(
-            trip, Usual.of(time(trip), same.map { time(it.first) }, Usual.SAME_TRIP_MS),
+            trip, Usual.of(me, drives, Usual.SAME_TRIP_MS),
             routes.sortedByDescending { it.size }.mapNotNull { r -> r.first().second.apart(mine)?.let { OtherRoute(r.map { d -> time(d.first) }, it.first, it.second) } },
+            drives, me,
         )
     }
 

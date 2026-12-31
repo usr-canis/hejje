@@ -94,6 +94,10 @@ interface TripDao {
     @Query("SELECT id, tripId FROM segments ORDER BY tripId, startTime")
     suspend fun segmentKeys(): List<SegmentKey>
 
+    /** From when to when each part of each trip was driven, without its data. */
+    @Query("SELECT tripId, startTime, endTime FROM segments ORDER BY tripId, startTime")
+    suspend fun segmentTimes(): List<SegmentTime>
+
     @Query("SELECT * FROM segments WHERE id = :id")
     suspend fun segment(id: Long): SegmentEntity?
 

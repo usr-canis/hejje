@@ -4,11 +4,13 @@ import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,6 +55,7 @@ import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.icon
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.detail.dayOf
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.rememberFormatter
@@ -77,11 +80,20 @@ fun ParkedScreen(onBack: () -> Unit) {
     val forgotten = stringResource(R.string.parked_forgotten)
     val near = stringResource(R.string.parked_near_place)
 
-    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+    // The other vehicles stand where their own last drive ended.
+    val trips by remember { container.trips.trips }.collectAsStateWithLifecycle(emptyList())
+    val others = remember(trips, s.vehicles, s.lastVehicleId) {
+        s.vehicles.filter { it.id != s.vehicle(s.lastVehicleId).id }.mapNotNull { v ->
+            trips.map { it.trip }.filter { s.vehicle(it.vehicleId).id == v.id && !it.passenger && (it.endLat != 0.0 || it.endLon != 0.0) }.maxByOrNull { it.endTime }?.let { v to it }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()) { val high = maxHeight; Column(Modifier.fillMaxSize()) {
         HejjeTopBar("", onBack)
         if (lat == null || lon == null) {
             PageHead(label, s.vehicle(s.lastVehicleId).kind.icon)
             EmptyState(stringResource(R.string.parked_empty))
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding)) { OtherVehicles(others, f) { t, name -> if (!com.canis.hejje.ui.trips.wayBack(context, t.endLat, t.endLon, name)) undo.show(noMaps) } }
             return@Column
         }
         var place by remember { mutableStateOf<String?>(null) }
@@ -102,7 +114,8 @@ fun ParkedScreen(onBack: () -> Unit) {
                 description = stringResource(R.string.parked_map_description),
             )
         }
-        Column(Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 16.dp)) {
+        // The map keeps a good part of the page, whatever stands below it.
+        Column(Modifier.heightIn(max = high * .55f).verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 16.dp)) {
             val within = remember(s.parkedAt) { com.canis.hejje.recording.ParkedFix.accuracy(context, s.parkedAt) }
             Text(
                 listOfNotNull(within?.let { stringResource(R.string.parked_within, f.height(it)) }, stringResource(R.string.parked_basement)).joinToString(" ") + "\n" + f.coordinates(lat, lon),
@@ -125,6 +138,24 @@ fun ParkedScreen(onBack: () -> Unit) {
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             ) { Text(stringResource(R.string.parked_forget), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            OtherVehicles(others, f) { t, name -> if (!com.canis.hejje.ui.trips.wayBack(context, t.endLat, t.endLon, name)) undo.show(noMaps) }
+        }
+    } }
+}
+
+/** Where each of the other vehicles was left: the end of its last drive, and since when. A tap leads there. */
+@Composable
+private fun OtherVehicles(others: List<Pair<com.canis.hejje.domain.Vehicle, com.canis.hejje.data.db.TripEntity>>, f: com.canis.hejje.domain.Formatter, onTap: (com.canis.hejje.data.db.TripEntity, String) -> Unit) {
+    if (others.isEmpty()) return
+    SectionTitle(stringResource(R.string.parked_others))
+    RowGroup(inset = 0.dp) {
+        for ((v, t) in others) {
+            val name = v.label()
+            LinkRow(
+                name,
+                listOfNotNull(t.endPlace?.substringBefore(", ")?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.parked_near_place, it) }, f.dayOf(t.endTime) + ", " + f.time(t.endTime)).joinToString("\n"),
+                v.kind.icon, inset = 0.dp,
+            ) { onTap(t, name) }
         }
     }
 }

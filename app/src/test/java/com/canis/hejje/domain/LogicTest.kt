@@ -1,14 +1,14 @@
 package com.canis.hejje.domain
 
 import com.canis.hejje.domain.RecordingStateMachine.Effect
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class LogicTest {
     @Test fun version_compare() {
@@ -167,6 +167,28 @@ class LogicTest {
         // A day without driving keeps yesterday's streak alive until the day is over.
         assertEquals(4, Periods.compute(trips, Period.of(PeriodKind.WEEK, today.plusDays(1), 0, null), today.plusDays(1), zone).currentStreak)
         assertEquals(0, Periods.compute(trips, Period.of(PeriodKind.WEEK, today.plusDays(2), 0, null), today.plusDays(2), zone).currentStreak)
+    }
+
+    @Test fun insights_aRunningWeekIsComparedUpToTheSameTimeOfDay() {
+        val zone = ZoneId.of("Asia/Kolkata")
+        fun trip(id: Long, d: LocalDate, h: Int, km: Double) = d.atTime(h, 0).atZone(zone).toInstant().toEpochMilli().let { TripSummary(id, it, it + 1_800_000, km * 1000, 1_500_000, 20f) }
+        val wednesday = LocalDate.of(2026, 1, 14)
+        val trips = listOf(trip(1, wednesday.minusDays(7), 8, 10.0), trip(2, wednesday.minusDays(7), 18, 10.0), trip(3, wednesday.minusDays(8), 18, 5.0), trip(4, wednesday, 8, 10.0))
+        fun before(clock: java.time.LocalTime, back: Int = 0) = Periods.compute(trips, Period.of(PeriodKind.WEEK, wednesday, back, null), wednesday, zone, clock).previous!!.distanceM
+        assertEquals("last Wednesday's evening is still to come today", 15_000.0, before(java.time.LocalTime.of(9, 0)), 0.1)
+        assertEquals(25_000.0, before(java.time.LocalTime.of(21, 0)), 0.1)
+        assertEquals("a week that is over is compared whole", 0.0, before(java.time.LocalTime.of(9, 0), back = 1), 0.1)
+    }
+
+    @Test fun insights_aParkedNightIsNoRushHour() {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val monday = LocalDate.of(2026, 1, 5)
+        fun at(d: LocalDate, h: Int) = d.atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
+        val commute = TripSummary(1, at(monday, 8), at(monday, 9), 10_000.0, 3_000_000, 20f)
+        // Monday noon to Tuesday 22:00, driven only 12 to 14 and 21 to 22: parked through two rushes.
+        val long = TripSummary(2, at(monday, 12), at(monday.plusDays(1), 22), 90_000.0, 9_000_000, 20f, parts = listOf(at(monday, 12)..at(monday, 14), at(monday.plusDays(1), 21)..at(monday.plusDays(1), 22)))
+        val week = Periods.compute(listOf(commute, long), Period.of(PeriodKind.WEEK, monday.plusDays(2), 0, null), monday.plusDays(2), zone)
+        assertEquals("one hour of the four driven", 0.25f, week.rushShare, 0.001f)
     }
 
     @Test fun insights_rushHoursAreWeekdayMorningsAndEvenings() {

@@ -88,26 +88,7 @@ class Usual(
             val low = floor(i).toInt()
             return (s[low] + (s[min(low + 1, s.size - 1)] - s[low]) * (i - low)).roundToLong()
         }
-
-        /** The hours of the day with at least [USUAL_FROM] drives, the one with most of them first. */
-        fun known(drives: List<DriveTime>, zone: ZoneId = ZoneId.systemDefault()): List<Hour> =
-            drives.groupBy { ((minute(it.start, zone) + 30) / 60) % 24 }.filterValues { it.size >= USUAL_FROM }
-                .map { (h, list) -> Hour(h, quartile(list.map { it.totalMs }, 0.5), list.size) }.sortedByDescending { it.drives }
-
-        /**
-         * The hour of the day that usually takes least, and the one that takes most, each with its time
-         * and how many drives; null when fewer than two hours have [USUAL_FROM] drives or they hardly differ.
-         */
-        fun hours(drives: List<DriveTime>, zone: ZoneId = ZoneId.systemDefault()): Pair<Hour, Hour>? {
-            val hours = known(drives, zone)
-            val best = hours.minByOrNull { it.usualMs } ?: return null
-            val worst = hours.maxBy { it.usualMs }
-            return if (same(worst.usualMs, best.usualMs, SAME_TRIP_MS)) null else best to worst
-        }
     }
-
-    /** Drives that set off around [hour] o'clock. */
-    class Hour(val hour: Int, val usualMs: Long, val drives: Int)
 }
 
 /** The way a drive went, as points about [STEP_M] apart, to tell whether two drives used the same roads. */

@@ -7,8 +7,8 @@ import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.domain.BackupZone
 import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Garage
-import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Geo
+import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.TripRaw
 import com.canis.hejje.domain.TripSearch
@@ -225,6 +225,14 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
 
     /** Every trip that counts, for the figures over all of them. */
     fun everything(): List<TripWithTags> = db.list("SELECT * FROM list WHERE twin IS NULL ORDER BY start DESC", read = ::row).map { it.item }
+
+    private val partsRead = java.util.concurrent.ConcurrentHashMap<String, List<LongRange>>()
+
+    /** From when to when each part was driven, of the trips that were parked on the way; each drive is read once. */
+    fun partTimes(): List<Pair<Long, List<LongRange>>> = everything().filter { it.trip.stoppedMs > 0 }.map { t ->
+        val drive = drive(store.fields(Engine.TRIP, t.trip.uuid))?.body ?: ""
+        t.trip.id to partsRead.getOrPut(t.trip.uuid + drive) { segments(t.trip.uuid).map { it.start..it.end } }
+    }.filter { it.second.isNotEmpty() }
 
     /** Its drive alone, as it is shown. */
     fun segments(id: String): List<Segment> = drive(store.fields(Engine.TRIP, id))?.let { store.held(it.body) }?.let(Content::decode)?.filter { it.end > it.start }.orEmpty()

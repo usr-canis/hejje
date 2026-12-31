@@ -105,6 +105,8 @@ data class TripTime(val uuid: String, val startTime: Long, val endTime: Long)
 
 data class SegmentKey(val id: Long, val tripId: Long)
 
+data class SegmentTime(val tripId: Long, val startTime: Long, val endTime: Long)
+
 @Entity(tableName = "tags", indices = [Index(value = ["name"], unique = true)])
 data class TagEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

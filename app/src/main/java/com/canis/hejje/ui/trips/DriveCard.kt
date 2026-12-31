@@ -208,7 +208,7 @@ internal fun DriveCard(
         if (large) Signals(live, obd, rememberNow(), Drive.text, bad, Modifier.padding(bottom = 8.dp))
         // The drive so far on its map. It opens the live page and takes no fingers itself, so the list scrolls.
         val label = stringResource(R.string.live_open)
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(mapHeight(260, .3f) - if (driveWarning(obd) != null) 52.dp else 0.dp).clip(CardShape).background(Drive.window)) {
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(mapHeight(260, .3f) - 52.dp * driveWarnings(obd, live.unwritten).size.coerceAtMost(2)).clip(CardShape).background(Drive.window)) {
             LivePreview(Modifier.fillMaxSize().clearAndSetSemantics {}, place)
             MapCredit(Modifier.align(Alignment.BottomEnd))
             Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onMap).semantics { contentDescription = label })

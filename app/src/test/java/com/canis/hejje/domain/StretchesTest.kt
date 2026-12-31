@@ -1,11 +1,11 @@
 package com.canis.hejje.domain
 
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.ZoneOffset
 
 class StretchesTest {
     private val lat0 = 12.9716
@@ -62,8 +62,6 @@ class StretchesTest {
         val s = Stretches.summarize(passes, ZoneOffset.UTC)!!
         assertEquals(1L, s.fastest.tripId)
         assertEquals(4L, s.slowest.tripId)
-        assertEquals(7, s.bestHour!!.first)
-        assertEquals(18, s.worstHour!!.first)
         assertTrue(s.passes.first().start > s.passes.last().start) // newest first
     }
 

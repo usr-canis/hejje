@@ -54,6 +54,7 @@ import androidx.lifecycle.viewModelScope
 import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
+import com.canis.hejje.data.db.SegmentTime
 import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.ExtraSums
@@ -122,7 +123,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
@@ -202,8 +205,9 @@ class FoundRow(val points: DoubleArray, val from: String?, val to: String?, val 
 fun FoundRow.title(): String = segmentTitle(from, to) ?: stringResource(R.string.segment_untitled, number)
 
 /** What Insights needs to know of each trip. */
-internal fun tripSummaries(trips: List<TripWithTags>, settings: SettingsData, zones: List<com.canis.hejje.data.db.ZoneEntity>): List<TripSummary> {
+internal fun tripSummaries(trips: List<TripWithTags>, settings: SettingsData, zones: List<com.canis.hejje.data.db.ZoneEntity>, times: List<SegmentTime> = emptyList()): List<TripSummary> {
     val places = zones.map { it.toPlace() }
+    val parts = times.groupBy({ it.tripId }, { it.startTime..it.endTime })
     return trips.map { t ->
         val e = t.trip
         TripSummary(
@@ -212,6 +216,7 @@ internal fun tripSummaries(trips: List<TripWithTags>, settings: SettingsData, zo
             altMax = e.altMax, nightShare = e.nightShare, idleMs = e.idleMs,
             bandsMs = e.bands.split(',').map { it.trim().toLongOrNull() ?: 0L }, cruising = e.cruising, hardEvents = e.hardBrakes + e.hardAccels,
             vehicleId = Garage.of(settings.vehicles, e.vehicleId).id, kind = settings.vehicle(e.vehicleId).kind, passenger = e.passenger,
+            parts = parts[e.id] ?: listOf(e.startTime..e.endTime),
         )
     }
 }
@@ -262,21 +267,25 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    val state: StateFlow<InsightsState> = combine(container.trips.trips, container.settings.data, container.db.zones().observe(), rpm, engine) { trips, settings, zones, rpmBands, engines ->
+    val state: StateFlow<InsightsState> = combine(container.trips.trips.map { it to container.db.trips().segmentTimes() }, container.settings.data, container.db.zones().observe(), rpm, engine) { (trips, times), settings, zones, rpmBands, engines ->
         val zone = ZoneId.systemDefault()
-        val summaries = tripSummaries(trips, settings, zones)
+        val summaries = tripSummaries(trips, settings, zones, times)
         InsightsState(
             false, summaries, trips, settings, LocalDate.now(zone),
             summaries.groupBy { Insights.dayOf(it.start, zone) }.mapValues { (_, l) -> l.sumOf { it.distanceM } }, rpmBands, engines,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 
-    /** Saved segments, each with its usual and best time over every drive that went through it. */
+    /** Whose drives the segments are worked out from: the ones chosen on the page. */
+    val who = MutableStateFlow(WHO_MINE)
+    private val chosen = combine(state, who) { s, w -> s.only(w).trips.mapTo(HashSet()) { it.trip.id } }.distinctUntilChanged()
+
+    /** Saved segments, each with its usual and best time over every drive of [who] that went through it. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val segments: StateFlow<List<SavedSegment>> = combine(container.db.roadSegments().observe(), container.trips.trips) { saved, _ -> saved }
-        .mapLatest { saved ->
+    val segments: StateFlow<List<SavedSegment>> = combine(container.db.roadSegments().observe(), chosen) { saved, ids -> saved to ids }
+        .mapLatest { (saved, ids) ->
             if (saved.isEmpty()) return@mapLatest emptyList()
-            val tracks = container.trips.tracks()
+            val tracks = container.trips.tracks().filter { it.tripId in ids }
             saved.map { s ->
                 val summary = Stretches.summarize(Stretches.find(s.aLat, s.aLon, s.bLat, s.bLon, tracks))
                 SavedSegment(s.id, s.name, summary?.passes?.size ?: 0, summary?.typicalMs, summary?.fastest?.durationMs, summary?.distanceM)
@@ -285,9 +294,9 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
 
     /** The stretches driven most, found on the phone: first named from saved places and names already known, then looked up. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val found: StateFlow<List<FoundRow>> = combine(container.db.roadSegments().observe(), container.trips.trips) { saved, _ -> saved }
-        .transformLatest { saved ->
-            val tracks = container.trips.tracks()
+    val found: StateFlow<List<FoundRow>> = combine(container.db.roadSegments().observe(), chosen) { saved, ids -> saved to ids }
+        .transformLatest { (saved, ids) ->
+            val tracks = container.trips.tracks().filter { it.tripId in ids }
             val segments = SegmentFinder.find(tracks, saved.map { doubleArrayOf(it.aLat, it.aLon, it.bLat, it.bLon) })
             if (segments.isEmpty()) { emit(emptyList()); return@transformLatest }
             val places = container.db.zones().all().map { it.toPlace() }
@@ -330,7 +339,7 @@ fun InsightsScreen(
     val haptics = rememberHaptics()
     var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
     var back by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(kind, back, who) { onChoice(kind, back, who) }
+    LaunchedEffect(kind, back, who) { vm.who.value = who; onChoice(kind, back, who) }
     // One list of trips open at a time: a bar, a calendar day, a place or a tag.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -349,7 +358,7 @@ fun InsightsScreen(
         val zone = ZoneId.systemDefault()
         val first = remember(state.daily) { state.daily.keys.minOrNull() }
         val period = Period.of(kind, state.today, back, first)
-        val data = remember(state.summaries, period, state.today) { Periods.compute(state.summaries, period, state.today, zone) }
+        val data = remember(state.summaries, period, state.today) { Periods.compute(state.summaries, period, state.today, zone, java.time.LocalTime.now(zone)) }
         val oldest = first ?: state.today
         // The roads of the chosen time; the ones before stay until these are drawn.
         val ids = remember(state.summaries, period) { state.summaries.filter { Insights.dayOf(it.start, zone) in period }.mapTo(HashSet()) { it.id } }
@@ -726,7 +735,7 @@ private fun SegmentRow(kept: Boolean, name: String, distanceM: Double?, drives: 
 
 /** The kinds of road, the wild land and the landscapes of the chosen trips, and how many of them it is known for. */
 @Composable
-private fun GroundParts(g: ExtraSums, f: Formatter, open: String?, toggle: (String) -> Unit, trips: @Composable (Set<Long>) -> Unit) {
+internal fun GroundParts(g: ExtraSums, f: Formatter, open: String?, toggle: (String) -> Unit, trips: @Composable (Set<Long>) -> Unit) {
     @Composable
     fun head(text: Int) = SectionTitle(stringResource(text))
 
@@ -742,7 +751,8 @@ private fun GroundParts(g: ExtraSums, f: Formatter, open: String?, toggle: (Stri
     }
     if (g.lands.isNotEmpty()) { head(R.string.insights_lands); rows("land", g.lands) { it.name.ifEmpty { stringResource(R.string.land_unnamed) } } }
     // Said as long as it is not all of them: the figures above are of the known ones only.
-    if (g.waiting > 0) Text(
+    // Before the first is known there is nothing above it to speak of.
+    if (g.waiting > 0 && g.known > 0) Text(
         pluralStringResource(R.plurals.insights_known, g.known + g.waiting, g.known, g.known + g.waiting), Modifier.padding(top = 16.dp),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

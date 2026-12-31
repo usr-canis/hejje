@@ -275,7 +275,7 @@ fun App(desk: Desk, work: CoroutineScope, keys: Keys, first: Page = Page.TRIPS, 
                                 if (top != null) { if (!full.on) VerticalDivider(color = line); Box(Modifier.weight(1.2f).fillMaxHeight()) { shown(top, ::back) } }
                             }
                             Page.SETTINGS -> {
-                                Box(Modifier.width(PANE).fillMaxHeight()) { kept.SaveableStateProvider("settings") { SettingsPage(desk, state) { page = it } } }
+                                Box(Modifier.width(PANE).fillMaxHeight()) { kept.SaveableStateProvider("settings") { SettingsPage(desk, state, if (page == Page.SETTINGS) Page.DISPLAY else page) { page = it } } }
                                 VerticalDivider(color = line)
                                 Box(Modifier.weight(1f).fillMaxHeight(), Alignment.TopCenter) {
                                     Box(Modifier.widthIn(max = READ)) { if (page == Page.SETTINGS) DisplayPage(desk, prefs, null) else pane() }

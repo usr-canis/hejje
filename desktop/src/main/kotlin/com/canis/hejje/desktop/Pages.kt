@@ -1,6 +1,8 @@
 package com.canis.hejje.desktop
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +39,7 @@ import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.tileShape
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.settings.ChoiceDialog
 import com.canis.hejje.ui.settings.SettingRow
@@ -65,15 +68,17 @@ private fun Note(text: String, modifier: Modifier = Modifier, error: Boolean = f
     Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-fun SettingsPage(desk: Desk, state: Desk.State, open: (Page) -> Unit) {
+fun SettingsPage(desk: Desk, state: Desk.State, /** The page open beside the list, marked like the open trip. */ chosen: Page? = null, open: (Page) -> Unit) {
     val container = LocalContainer.current
     val s by container.settings.data.collectAsState()
     val places by loaded(desk.library, state.version) { desk.library.places().size }
+    val accent = LocalPalette.current.accent
+    fun on(p: Page, i: Int) = if (p == chosen) Modifier.border(2.dp, accent, tileShape(i, 4)) else Modifier
     Rows(stringResource(R.string.tab_settings), null) { RowGroup {
-        SettingRow(stringResource(R.string.settings_display), "Units, theme, route colours, map", chevron = true, icon = HejjeIcons.Sun) { open(Page.DISPLAY) }
-        SettingRow(stringResource(R.string.settings_zones), if (places == 0) stringResource(R.string.settings_zones_none) else places?.let { "$it saved" }, chevron = true, icon = HejjeIcons.Pin) { open(Page.PLACES) }
-        SettingRow(stringResource(R.string.settings_backup), syncLine(state, rememberFormatter(s.miles)), chevron = true, icon = HejjeIcons.Cloud) { open(Page.BACKUP) }
-        SettingRow(stringResource(R.string.settings_about), "What Hejje is, credits, keyboard", chevron = true, icon = HejjeIcons.Info) { open(Page.ABOUT) }
+        Box(on(Page.DISPLAY, 0)) { SettingRow(stringResource(R.string.settings_display), "Units, theme, route colours, map", chevron = true, icon = HejjeIcons.Sun) { open(Page.DISPLAY) } }
+        Box(on(Page.PLACES, 1)) { SettingRow(stringResource(R.string.settings_zones), if (places == 0) stringResource(R.string.settings_zones_none) else places?.let { "$it saved" }, chevron = true, icon = HejjeIcons.Pin) { open(Page.PLACES) } }
+        Box(on(Page.BACKUP, 2)) { SettingRow(stringResource(R.string.settings_backup), syncLine(state, rememberFormatter(s.miles)), chevron = true, icon = HejjeIcons.Cloud) { open(Page.BACKUP) } }
+        Box(on(Page.ABOUT, 3)) { SettingRow(stringResource(R.string.settings_about), "What Hejje is, credits, keyboard", chevron = true, icon = HejjeIcons.Info) { open(Page.ABOUT) } }
     } }
 }
 

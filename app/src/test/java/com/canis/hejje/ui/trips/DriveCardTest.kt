@@ -38,21 +38,25 @@ class DriveCardTest {
     private fun engine(coolant: Float = 88f, volts: Float = 14.1f, rpm: Float = 2140f, mil: Boolean = false, low: Long? = null) =
         ObdLive(ObdStatus.LIVE, ObdSample(0, 0, speed = 86f, rpm = rpm, coolant = coolant, volts = volts), mil = mil, lowSince = low)
 
+    private fun first(live: ObdLive?) = driveWarnings(live).firstOrNull()
+
     @Test fun warnings_onlyWhenSomethingIsWrong_mostSeriousFirst() {
-        assertNull(driveWarning(null))
-        assertNull(driveWarning(engine()))
-        assertEquals(DriveWarning.HOT, driveWarning(engine(coolant = 106f)))
-        assertEquals(DriveWarning.BATTERY, driveWarning(engine(volts = 12.1f, low = -60_000)))
-        assertNull("only just", driveWarning(engine(volts = 12.1f, low = -20_000)))
-        assertEquals(DriveWarning.CHECK_ENGINE, driveWarning(engine(coolant = 110f, mil = true)))
+        assertNull(first(null))
+        assertNull(first(engine()))
+        assertEquals(DriveWarning.HOT, first(engine(coolant = 106f)))
+        assertEquals(DriveWarning.BATTERY, first(engine(volts = 12.1f, low = -60_000)))
+        assertNull("only just", first(engine(volts = 12.1f, low = -20_000)))
+        assertEquals("a lit lamp hides no hot engine", listOf(DriveWarning.HOT, DriveWarning.CHECK_ENGINE), driveWarnings(engine(coolant = 110f, mil = true)))
+        assertEquals(listOf(DriveWarning.HOT, DriveWarning.CHECK_ENGINE, DriveWarning.BATTERY), driveWarnings(engine(coolant = 110f, mil = true, volts = 12.1f, low = -60_000)))
+        assertEquals(listOf(DriveWarning.UNWRITTEN, DriveWarning.HOT), driveWarnings(engine(coolant = 110f), unwritten = true))
         fun since(before: Long?, volts: Float, rpm: Float) = EngineLimits.lowSince(before, ObdSample(9, 0, rpm = rpm, volts = volts))
         assertEquals(9L, since(null, 12.1f, 900f))
         assertEquals(5L, since(5, 12.1f, 900f))
         assertEquals("one reading missing", 5L, since(5, 12.1f, Float.NaN))
         assertNull("engine off", since(5, 12.1f, 0f))
         assertNull("charging", since(5, 13.9f, 900f))
-        assertEquals(DriveWarning.ADAPTER_LOST, driveWarning(ObdLive(ObdStatus.LOST, connected = true)))
-        assertEquals(DriveWarning.ADAPTER_MISSING, driveWarning(ObdLive(ObdStatus.LOST)))
+        assertEquals(DriveWarning.ADAPTER_LOST, first(ObdLive(ObdStatus.LOST, connected = true)))
+        assertEquals(DriveWarning.ADAPTER_MISSING, first(ObdLive(ObdStatus.LOST)))
     }
 
     private fun trip(lat: Double, lon: Double, place: String?) = TripEntity(

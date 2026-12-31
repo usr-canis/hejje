@@ -87,7 +87,7 @@
 ### Extras
 - **The map as it was:** choose a day or a night of a trip and the map shows it with its light and weather: street lights at night, dawn, rain and mist where they were.
 - **Logbook:** any dates, a vehicle and a tag, as a PDF or a CSV: date, start, from, to, purpose, distance and time. The purpose is the trip's note. Trips with missing GPS are marked.
-- **Compared to usual:** once you've made a similar drive before, a trip says how it went against the others: longer or shorter, how much of that was standing still, the normal range, the best time to leave and the other routes you take.
+- **Compared to usual:** once you've made a similar drive before, a trip says how it went against the others: longer or shorter, how much of that was standing still, the normal range and the other routes you take. All similar drives also shows what they took by the hour you set off.
 - **Road details:** how much of a drive was city, highway, main road and small road. **The land you crossed**, on drives of 100 km or more, names the landscapes in the order you passed them.
 - **Looked up once, kept for good:** roads, landscapes, wildlife, weather and land colours are fetched after a drive, kept with the trip and in your backups, and shown without internet from then on. Older trips are filled in by themselves, on Wi-Fi or mobile data.
 - **Wildlife:** where a drive went through forest, scrub, grassland or wetland, it lists the animals people recorded near there at that time of year, and names the tiger reserves of Karnataka, Kerala and Tamil Nadu. On the map the animals stand loosely in their forest, never where they were recorded. You can add what you saw yourself; that stays on your phone and in your backups.
@@ -158,7 +158,7 @@ The next release then appears in internal testing.
 
 ## On the desktop (Linux)
 
-[`desktop/`](desktop) is Hejje laid out for a large window: the trips beside a big map in the drive's own light, with its graphs under it and its figures at the side; Insights in columns; and Ask Engine with its pinned queries, tables and maps next to the chat. The pages, figures, graphs and maps are the phone's own, from the same files, and a narrow window looks like the phone. It syncs with the same private repository. Tags, notes, places, vehicles, segments, sightings and pinned queries can be edited; there is a search with filters, restore, and export as CSV. Recording and the live map, trimming, splitting, joining and deleting trips, replay, share cards and PDF are on the phone only. It keeps its own copy and works offline. How it all fits together: [`docs/architecture/sync.md`](docs/architecture/sync.md).
+[`desktop/`](desktop) is Hejje laid out for a large window: the trips beside a big map in the drive's own light, with its graphs under it and its figures at the side; Insights in columns; and Ask Engine with its pinned queries, tables and maps next to the chat. The pages, figures, graphs and maps are the phone's own, from the same files, and a narrow window looks like the phone. It syncs with the same private repository. Tags, notes, places, vehicles, segments, sightings and pinned queries can be edited; there is a search with filters, restore, and export as CSV. Recording and the live map, trimming, splitting, joining and deleting trips, share cards and PDF are on the phone only. It keeps its own copy and works offline. How it all fits together: [`docs/architecture/sync.md`](docs/architecture/sync.md).
 
 ```sh
 cd desktop

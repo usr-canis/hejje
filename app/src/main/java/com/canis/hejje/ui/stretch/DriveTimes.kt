@@ -60,7 +60,7 @@ internal class ChartDrive(val start: Long, val ms: Long, val mine: Boolean)
  * A tap opens a drive. [text] writes a time.
  */
 @Composable
-internal fun AllDrives(s: List<ChartDrive>, usualMs: Long, f: Formatter, text: (Long) -> String, onPick: (Int) -> Unit) {
+internal fun AllDrives(s: List<ChartDrive>, usualMs: Long, f: Formatter, /** Less than this apart is no difference. */ sameMs: Long, text: (Long) -> String, onPick: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val accent = LocalPalette.current.accent
     val sunny = remember(s) { s.indexOfFirst { it.mine }.let { if (it >= 0) it else s.indices.maxBy { i -> s[i].start } } }
@@ -93,7 +93,7 @@ internal fun AllDrives(s: List<ChartDrive>, usualMs: Long, f: Formatter, text: (
     val it = s[sunny]
     val diff = it.ms - usualMs
     val beside = when {
-        abs(diff) < 30_000 -> stringResource(R.string.times_same)
+        Usual.same(it.ms, usualMs, sameMs) -> stringResource(R.string.times_same)
         diff < 0 -> stringResource(R.string.times_shorter, text(-diff))
         else -> stringResource(R.string.times_longer, text(diff))
     }
@@ -105,20 +105,30 @@ internal fun AllDrives(s: List<ChartDrive>, usualMs: Long, f: Formatter, text: (
 
 /** The usual time of the drives that set off in the morning, the afternoon, the evening and at night; those there were. */
 @Composable
-internal fun ByTimeOfDay(s: List<ChartDrive>, text: (Long) -> String) {
-    val parts = remember(s) { timesOfDay(s) }
-    val most = parts.maxOf { it.usualMs }.coerceAtLeast(1)
+internal fun ByTimeOfDay(s: List<ChartDrive>, text: (Long) -> String) =
+    Parts(remember(s) { timesOfDay(s) }.map { Triple(stringResource(it.name), it.drives, it.usualMs) }, text)
+
+/** The same for each hour somebody set off in: what those drives took, no hour called better than another. */
+@Composable
+internal fun ByHour(s: List<ChartDrive>, text: (Long) -> String) =
+    Parts(remember(s) { byHour(s) }.map { (h, of) -> Triple(stringResource(R.string.times_hour, h, (h + 1) % 24), of.size, Usual.quartile(of.map { it.ms }, 0.5)) }, text)
+
+internal fun byHour(s: List<ChartDrive>, zone: ZoneId = ZoneId.systemDefault()): Map<Int, List<ChartDrive>> = s.groupBy { Instant.ofEpochMilli(it.start).atZone(zone).hour }.toSortedMap()
+
+@Composable
+private fun Parts(parts: List<Triple<String, Int, Long>>, text: (Long) -> String) {
+    val most = parts.maxOf { it.third }.coerceAtLeast(1)
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (p in parts) Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        for ((name, drives, usualMs) in parts) Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(96.dp)) {
-                Text(stringResource(p.name), style = MaterialTheme.typography.titleSmall)
-                Text(pluralStringResource(R.plurals.stretch_drives, p.drives, p.drives), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(name, style = MaterialTheme.typography.titleSmall)
+                Text(pluralStringResource(R.plurals.stretch_drives, drives, drives), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             Box(Modifier.weight(1f).padding(end = 12.dp)) {
-                Box(Modifier.fillMaxWidth(p.usualMs.toFloat() / most).height(16.dp).clip(CircleShape).background(LocalPalette.current.accent))
+                Box(Modifier.fillMaxWidth(usualMs.toFloat() / most).height(16.dp).clip(CircleShape).background(LocalPalette.current.accent))
             }
-            Text(text(p.usualMs), style = MaterialTheme.typography.titleSmall)
+            Text(text(usualMs), style = MaterialTheme.typography.titleSmall)
         }
     }
 }

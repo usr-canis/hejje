@@ -380,14 +380,15 @@ private fun androidx.compose.foundation.layout.RowScope.Action(title: String, wh
 
 /** Something only the person can decide: about deleting, so in plain words. */
 @Composable
-private fun Question(title: String, text: String, names: String, enabled: Boolean, yes: String, onYes: () -> Unit, no: String, onNo: () -> Unit) {
+internal fun Question(title: String, text: String, names: String, enabled: Boolean, yes: String, onYes: () -> Unit, no: String, onNo: () -> Unit) {
     Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.primaryContainer).padding(16.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
         if (names.isNotBlank()) Small(names, Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MainButton(onYes, enabled = enabled) { Text(yes) }
-            TonalButton(onNo, enabled = enabled) { Text(no) }
+            // What loses nothing stands out.
+            MainButton(onNo, enabled = enabled) { Text(no) }
+            TonalButton(onYes, enabled = enabled) { Text(yes) }
         }
     }
 }

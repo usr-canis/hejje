@@ -47,6 +47,7 @@ import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.StretchPass
 import com.canis.hejje.domain.StretchSummary
+import com.canis.hejje.domain.Usual
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
@@ -75,7 +76,6 @@ import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.tripTitle
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
@@ -218,10 +218,9 @@ fun StretchScreen(
                                 item(key = "others-chart") {
                                     val drives = remember(others) { others.passes.map { ChartDrive(it.start, it.durationMs, it.tripId == state.fromTrip) } }
                                     SectionTitle(stringResource(R.string.times_all))
-                                    AllDrives(drives, others.typicalMs, f, f::exact) { i -> haptics.tick(); others.passes[i].let { onSection(it.tripId, it.start, it.end) } }
+                                    AllDrives(drives, others.typicalMs, f, Usual.SAME_SEGMENT_MS, f::exact) { i -> haptics.tick(); others.passes[i].let { onSection(it.tripId, it.start, it.end) } }
                                     SectionTitle(stringResource(R.string.stretch_by_time))
                                     ByTimeOfDay(drives, f::exact)
-                                    Hours(others, f)
                                 }
                             }
                             item(key = "others-each") { SectionTitle(stringResource(R.string.stretch_each)) }
@@ -299,10 +298,9 @@ fun StretchScreen(
                         item(key = "chart") {
                                     val drives = remember(summary) { summary.passes.map { ChartDrive(it.start, it.durationMs, it.tripId == state.fromTrip) } }
                                     SectionTitle(stringResource(R.string.times_all))
-                                    AllDrives(drives, summary.typicalMs, f, f::exact) { i -> haptics.tick(); summary.passes[i].let { onSection(it.tripId, it.start, it.end) } }
+                                    AllDrives(drives, summary.typicalMs, f, Usual.SAME_SEGMENT_MS, f::exact) { i -> haptics.tick(); summary.passes[i].let { onSection(it.tripId, it.start, it.end) } }
                                     SectionTitle(stringResource(R.string.stretch_by_time))
                                     ByTimeOfDay(drives, f::exact)
-                                    Hours(summary, f)
                         }
                     }
                     item(key = "each") { SectionTitle(stringResource(R.string.stretch_each)) }
@@ -381,19 +379,6 @@ private fun SummaryCard(s: StretchSummary, f: Formatter) {
         RouteShapeTiles(s.shape)
     }
 }
-
-/** At which hours it goes quickest and slowest, once that says anything. */
-@Composable
-private fun Hours(s: StretchSummary, f: Formatter) {
-    val best = s.bestHour ?: return
-    val worst = s.worstHour ?: return
-    Text(
-        stringResource(R.string.stretch_hours, hour(best.first), f.exact(best.second), hour(worst.first), f.exact(worst.second)),
-        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-private fun hour(h: Int) = String.format(Locale.ROOT, "%02d:00", h)
 
 @Composable
 private fun PassRow(p: StretchPass, f: Formatter, thisTrip: Boolean, s: StretchSummary, onClick: () -> Unit) {

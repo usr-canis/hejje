@@ -83,15 +83,6 @@ class UsualTest {
         assertEquals(30 * 60_000L to 40 * 60_000L, u.trend)
     }
 
-    @Test fun bestTimeToLeave_needsThreeDrivesInTwoHours() {
-        val eight = List(3) { drive(it, 40.0, hour = 8) }
-        assertNull(Usual.hours(eight + List(2) { drive(it, 25.0, hour = 11) }, zone))
-        assertEquals("the hour that is known is told, with nothing to compare it with", listOf(3), Usual.known(eight + List(2) { drive(it, 25.0, hour = 11) }, zone).map { it.drives })
-        val (best, worst) = Usual.hours(eight + List(4) { drive(it, 25.0, hour = 11) }, zone)!!
-        assertEquals(listOf(11, 4, 8), listOf(best.hour, best.drives, worst.hour))
-        assertNull(Usual.hours(eight + List(4) { drive(it, 40.5, hour = 11) }, zone))
-    }
-
     private fun way(vararg legs: Pair<Double, Int>, noise: Double = 0.0, seed: Int = 1): Course {
         val s = DriveSim(positionNoiseM = noise, seed = seed)
         for ((heading, seconds) in legs) { s.heading = heading; s.drive(seconds, 15f) }

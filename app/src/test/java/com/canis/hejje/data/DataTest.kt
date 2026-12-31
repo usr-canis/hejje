@@ -9,12 +9,13 @@ import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.domain.RawPoint
 import com.canis.hejje.domain.StatsCalculator
-import com.canis.hejje.domain.HejjeJson
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,9 +24,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.File
 
 /** Storage tests against a real (in-memory) database. */
 @RunWith(RobolectricTestRunner::class)
@@ -292,6 +290,16 @@ class DataTest {
         settings.import(out)
         val s = settings.current
         assertEquals(listOf(false, false, true, true, false, false), listOf(s.followRoads, s.live3d, s.liveTiger, s.obdEnabled, s.obdAuto, s.engineVoice))
+    }
+
+    @Test fun similarDrives_areAllOfThem_alsoWhenAnOlderOneIsOpened() = runBlocking {
+        val day = 86_400_000L
+        val ids = (0..5).map { trips.insertTrip("d$it", listOf(sim(DriveSim.T0 + it * day).segment()), "", null, null, emptyList()) }
+        val found = SimilarDrives(trips).of(ids[1])!!
+        assertEquals("those after it as well, latest first", listOf(ids[5], ids[4], ids[3], ids[2], ids[0]), found.drives.map { it.tripId })
+        assertEquals("compared only with what was before it", listOf(ids[0]), found.usual!!.all.map { it.tripId })
+        val first = SimilarDrives(trips).of(ids[0])!!
+        assertNull(first.usual); assertEquals(5, first.drives.size)
     }
 
     @Test fun deletingEverything_leavesNoSavedSegments() = runBlocking {

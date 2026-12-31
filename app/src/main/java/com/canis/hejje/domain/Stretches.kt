@@ -1,6 +1,5 @@
 package com.canis.hejje.domain
 
-import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -41,9 +40,6 @@ class StretchSummary(
     val fastest: StretchPass,
     val slowest: StretchPass,
     val distanceM: Double,
-    /** Hour of the day (0-23) with the shortest and the longest typical time, if that differs by a minute or more. */
-    val bestHour: Pair<Int, Long>?,
-    val worstHour: Pair<Int, Long>?,
     /** The typical (median) circuity and twistiness of the drives. */
     val shape: RouteShape = RouteShape.NONE,
 )
@@ -224,20 +220,12 @@ object Stretches {
 
     fun summarize(passes: List<StretchPass>, zone: ZoneId = ZoneId.systemDefault()): StretchSummary? {
         if (passes.isEmpty()) return null
-        val byHour = passes.groupBy { Instant.ofEpochMilli(it.start).atZone(zone).hour }
-            .filterValues { it.size >= 2 }
-            .mapValues { (_, list) -> median(list.map { it.durationMs }) }
-        val best = byHour.minByOrNull { it.value }?.toPair()
-        val worst = byHour.maxByOrNull { it.value }?.toPair()
-        val spread = best != null && worst != null && worst.second - best.second >= 60_000
         return StretchSummary(
             passes = passes,
             typicalMs = median(passes.map { it.durationMs }),
             fastest = passes.minBy { it.durationMs },
             slowest = passes.maxBy { it.durationMs },
             distanceM = passes.map { it.distanceM }.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 },
-            bestHour = if (spread) best else null,
-            worstHour = if (spread) worst else null,
             shape = typicalShape(passes.map { it.shape }),
         )
     }

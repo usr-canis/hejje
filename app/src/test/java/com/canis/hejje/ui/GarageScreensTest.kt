@@ -2,6 +2,7 @@ package com.canis.hejje.ui
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -24,6 +25,9 @@ import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.VehicleKind
 import java.io.File
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -180,5 +184,36 @@ class GarageScreensTest {
         rule.onNodeWithContentDescription("Insights").performClick()
         await("My vehicles")
         shot("garage-insights")
+    }
+
+    @Test fun parked_tellsWhereEachVehicleIs() {
+        runBlocking { app.container.settings.update { it.copy(parkedLat = 12.9, parkedLon = 77.6, parkedAt = System.currentTimeMillis() - 2 * hour) } }
+        awaitTrips()
+        rule.onAllNodesWithText("Parked", substring = true).onFirst().performClick()
+        await("Your other vehicles")
+        rule.onNodeWithText("Swift").assertExists()
+        // Where the Swift's own last drive ended, not the later one as a passenger; the bicycle was never driven.
+        rule.onNodeWithText("Near Indiranagar", substring = true).assertExists()
+        rule.onAllNodesWithText("Hebbal", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Bicycle", substring = true).assertCountEquals(0)
+        shot("parked-others")
+    }
+
+    @Test fun segments_followTheVehicleChosenInInsights() {
+        runBlocking {
+            val r = app.container.trips.segments(app.container.trips.trips.first().first { it.trip.vehicleId == 2L }.trip.id).first().data.route
+            app.container.db.roadSegments().upsert(com.canis.hejje.data.db.RoadSegmentEntity(name = "Mine", aLat = r.latAt(r.indexAt(30f)), aLon = r.lonAt(r.indexAt(30f)), bLat = r.latAt(r.indexAt(130f)), bLon = r.lonAt(r.indexAt(130f)), createdAt = 1))
+        }
+        val vm = com.canis.hejje.ui.insights.InsightsViewModel(app.container)
+        // As the page does: it is worked out only while somebody looks.
+        val looking = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        looking.launch { vm.segments.collect {} }
+        for ((who, n) in listOf("v2" to 1, "v1" to 0, "mine" to 1, "passenger" to 0)) {
+            vm.who.value = who
+            val until = System.currentTimeMillis() + 15_000
+            while (vm.segments.value.singleOrNull()?.drives != n && System.currentTimeMillis() < until) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(20) }
+            org.junit.Assert.assertEquals("drives for $who", listOf(n), vm.segments.value.map { it.drives })
+        }
+        looking.cancel()
     }
 }
