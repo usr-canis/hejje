@@ -26,7 +26,11 @@ import androidx.core.content.ContextCompat
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.R
 import com.canis.hejje.domain.RawPoint
+import com.canis.hejje.domain.VehicleKind
+import com.canis.hejje.domain.Zone
+import com.canis.hejje.domain.roads.RoadNet
 import com.canis.hejje.notify.Notifier
+import com.canis.hejje.ui.components.tripLabel
 import com.canis.hejje.ui.formatter
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.Granularity
@@ -58,8 +62,15 @@ class RecordingService : Service() {
     private var pressure = Float.NaN
     private var foreground = false
     private var shownText: String? = ""
-    private var shownDistance: String? = null
-    private var shownAt = 0L
+    private var shownTitle: String? = null
+    private val road by lazy {
+        RoadNow { keys, at ->
+            val c = container()
+            // Nothing is asked for around private places: there the road has no name.
+            val tiles = c.roadTiles.get(keys, c.db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) })
+            RoadNet.build(tiles, at.lat, at.lon, controller.live.value?.let { c.settings.current.vehicle(it.vehicleId).kind } == VehicleKind.BICYCLE)
+        }
+    }
     private var shownFinishing: Boolean? = null
     private var shownPause: Boolean? = null
     private var shownPausedMs: Long? = null
@@ -170,7 +181,7 @@ class RecordingService : Service() {
     private fun enterForeground(): Boolean {
         if (!hasLocationPermission()) return false
         val live = controller.live.value
-        val notification = notifier.recording(onPhoneClock(live?.startedAt ?: controller.startedAt), null, finishing = false)
+        val notification = notifier.recording(onPhoneClock(live?.startedAt ?: controller.startedAt), getString(R.string.notif_recording), null, finishing = false)
         return try {
             ServiceCompat.startForeground(
                 this, Notifier.ID_RECORDING, notification,
@@ -187,24 +198,29 @@ class RecordingService : Service() {
 
     private fun showNotification(live: LiveState?, finishing: Boolean) {
         val f = formatter()
-        val distance = live?.takeIf { it.hasFix }?.let { f.distance(it.distanceM) }
-        val now = controller.time()
-        val container = (application as HejjeApp).container
-        val signal = live?.let { com.canis.hejje.ui.trips.Signal.text(this, it, container.obd.live.value.takeIf { container.settings.current.obdEnabled }, now) }
-        val text = if (signal == null) distance else (distance ?: getString(R.string.notif_waiting_gps)) + "  ·  " + signal
+        val vehicle = live?.let { container().settings.current.vehicle(it.vehicleId) }
+        val (title, text) = notifier.drive(live, live?.let { roadOf(it) }, vehicle?.takeIf { !it.unset || live?.passenger == true }?.tripLabel(this, live?.passenger == true), f)
         val pause = live?.let { if (it.paused) true else if (it.canPause) false else null }
         val turned = pause != shownPause || live?.pausedMs != shownPausedMs
-        if (!turned && text == shownText && finishing == shownFinishing) return
-        // A signal that comes and goes is no reason to post every second.
-        if (!turned && distance == shownDistance && finishing == shownFinishing && shownText != null && now - shownAt < SIGNAL_EVERY_MS) return
-        shownDistance = distance
-        shownAt = now
+        if (!turned && title == shownTitle && text == shownText && finishing == shownFinishing) return
+        shownTitle = title
         shownText = text
         shownFinishing = finishing
         shownPause = pause
         shownPausedMs = live?.pausedMs
         val chip = live?.takeIf { it.hasFix }?.let { f.chipDistance(it.distanceM) }
-        notifier.updateRecording(notifier.recording(onPhoneClock((live?.startedAt ?: controller.startedAt) + (live?.pausedMs ?: 0)), text, finishing, chip, pause))
+        notifier.updateRecording(notifier.recording(onPhoneClock((live?.startedAt ?: controller.startedAt) + (live?.pausedMs ?: 0)), title, text, finishing, chip, pause))
+    }
+
+    private fun container() = (application as HejjeApp).container
+
+    /** The road being driven, looked for only while the screen is on. */
+    private fun roadOf(live: LiveState): String? {
+        val settings = container().settings.current
+        val at = live.last
+        if (at == null || live.paused || live.gap || !settings.followRoads) { road.forget(); return null }
+        if (getSystemService(PowerManager::class.java)?.isInteractive != false) road.see(at, scope)
+        return road.name
     }
 
     /** A moment of the drive for Android, which counts on by the phone's clock. */
@@ -340,7 +356,6 @@ class RecordingService : Service() {
         private const val MAX_DRIVE_MS = 24 * 3_600_000L
         private const val WATCH_INTERVAL_MS = 30_000L
         private const val WATCH_SLOW_MS = 120_000L
-        private const val SIGNAL_EVERY_MS = 15_000L
         private const val WATCHING = "watching"
     }
 }

@@ -136,26 +136,28 @@ internal object MapGround {
 /**
  * Brings the land and the hills onto [style], last, so that they never hold up what the map is for. [box] is what the map
  * shows; [given] is land that is known already. Without internet the usual season's colour stays, and it is tried again.
+ * [behind] says that something still covers the map: then nothing waits or fades, and [onThere] tells when it is all there.
  */
 @Composable
-internal fun MapLand(style: Style?, box: DriveLight.Box?, tone: MapGround.Tone, still: Boolean, given: List<LandCover.Picture>? = null) {
+internal fun MapLand(style: Style?, box: DriveLight.Box?, tone: MapGround.Tone, still: Boolean, given: List<LandCover.Picture>? = null, behind: () -> Boolean = { false }, onThere: (Style) -> Unit = {}) {
     val container = LocalContainer.current
     val settings by container.settings.data.collectAsStateWithLifecycle()
     val at = remember(box?.south, box?.west, box?.north, box?.east) { box }
     LaunchedEffect(style, at, tone, given, settings.mapLand) {
         val s = style ?: return@LaunchedEffect
         val b = at ?: return@LaunchedEffect
-        val ms = if (still) 0L else 600L
         runCatching { MapGround.ground(s, tone, (b.south + b.north) / 2, System.currentTimeMillis()) }
-        delay(500)
+        if (!behind()) delay(500)
         runCatching { MapGround.hills(s, tone.hills) }
+        if (given == null) onThere(s)
         // What a trip keeps comes a moment after its map: it is waited for before anything is asked for.
         if (given == null) delay(700)
         for (again in 0..3) {
             val pictures = given ?: MapGround.pictures(container, b)
             if (pictures != null) {
                 val bitmaps = withContext(Dispatchers.Default) { MapGround.bitmaps(pictures, tone) }
-                runCatching { MapGround.put(s, pictures, bitmaps, ms) }
+                runCatching { MapGround.put(s, pictures, bitmaps, if (still || behind()) 0L else 600L) }
+                onThere(s)
                 return@LaunchedEffect
             }
             if (!settings.mapLand) return@LaunchedEffect

@@ -79,6 +79,11 @@ internal fun litRoutes(routes: List<MapRoute>, scene: DriveLight.Scene): List<Ma
     return out.asReversed()
 }
 
+/** Where the drive was during [part], a day or night of it, for the map to go there: nothing for the whole drive, or one that had only one of them. */
+internal fun placesOf(routes: List<MapRoute>, scene: DriveLight.Scene, part: Int): List<Pair<Double, Double>> =
+    if (part == 0 || scene.parts.isEmpty()) emptyList()
+    else routes.flatMap { r -> r.time?.let { t -> (0 until r.size).filter { scene.partAt(t[it]) == part }.map { r.lat[it] to r.lon[it] } }.orEmpty() }
+
 private fun MapRoute.cut(a: Int, b: Int, dark: BooleanArray, part: Int) = MapRoute(
     lat.copyOfRange(a, b + 1), lon.copyOfRange(a, b + 1), v.copyOfRange(a, b + 1), fuel?.copyOfRange(a, b + 1), fuelScale,
     time?.copyOfRange(a, b + 1), dark.copyOfRange(a, b + 1), part,

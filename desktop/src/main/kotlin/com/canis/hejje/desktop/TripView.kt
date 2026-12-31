@@ -329,7 +329,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         },
         more = R.string.sheet_more, backLeaves = true,
         head = {
-            sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> part = p } }
+            sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> part = p; centre.recentre() } }
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(

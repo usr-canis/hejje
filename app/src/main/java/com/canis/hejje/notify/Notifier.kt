@@ -17,6 +17,7 @@ import com.canis.hejje.R
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.StillWatch
+import com.canis.hejje.recording.LiveState
 import com.canis.hejje.recording.ControlReceiver
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.formatter
@@ -74,11 +75,11 @@ class Notifier(private val context: Context) {
 
     /**
      * Ongoing notification: the system counts the elapsed time itself, so we only update when the
-     * distance changes. On Android 16 and newer it is a Live Update: it stays at the top of the
+     * distance or the road changes. On Android 16 and newer it is a Live Update: it stays at the top of the
      * shade and on the lock screen, and shows [chip] (the distance) in the status bar.
+     * @param pause what can be done about a pause: true while paused, false when it can be, null: nothing to do (the vehicle tells).
      */
-    /** @param pause what can be done about a pause: true while paused, false when it can be, null: nothing to do (the vehicle tells). */
-    fun recording(startedAt: Long, distance: String?, finishing: Boolean, chip: String? = null, pause: Boolean? = null): Notification {
+    fun recording(startedAt: Long, title: String, text: String?, finishing: Boolean, chip: String? = null, pause: Boolean? = null): Notification {
         fun control(request: Int, action: String) = PendingIntent.getBroadcast(
             context, request, Intent(context, ControlReceiver::class.java).setAction(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -89,7 +90,7 @@ class Notifier(private val context: Context) {
         val b = NotificationCompat.Builder(context, CH_RECORDING)
             .setSmallIcon(R.drawable.ic_stat_hejje)
             .setColor(ContextCompat.getColor(context, R.color.accent))
-            .setContentTitle(context.getString(if (finishing) R.string.notif_saving else if (pause == true) R.string.notif_paused else R.string.notif_recording))
+            .setContentTitle(if (finishing) context.getString(R.string.notif_saving) else title)
             .setContentIntent(open())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -100,13 +101,27 @@ class Notifier(private val context: Context) {
         if (finishing) b.setShortCriticalText(context.getString(R.string.notif_chip_saving))
         else if (chip != null) b.setShortCriticalText(chip)
         if (!finishing) {
-            b.setContentText(distance ?: context.getString(R.string.notif_waiting_gps))
+            b.setContentText(text)
                 .setWhen(startedAt).setUsesChronometer(pause != true).setShowWhen(pause != true)
                 .addAction(0, context.getString(R.string.moment_mark), control(21, ControlReceiver.ACTION_MARK))
             if (pause != null) b.addAction(0, context.getString(if (pause) R.string.action_resume else R.string.action_pause), control(22, if (pause) ControlReceiver.ACTION_RESUME else ControlReceiver.ACTION_PAUSE))
             b.addAction(0, context.getString(R.string.action_stop), stop)
         }
         return b.build()
+    }
+
+    /**
+     * What the notification says of a drive: how far, and the road being driven, or without one the vehicle. That there
+     * is no GPS, or a pause, is said instead, with since when. The time counts by itself beside it.
+     */
+    fun drive(live: LiveState?, road: String?, vehicle: String?, f: Formatter = context.formatter()): Pair<String, String?> {
+        val state = context.getString(if (live?.paused == true) R.string.notif_paused else R.string.drive_recording)
+        if (live == null || !live.hasFix) return state to (if (live?.paused == true) context.getString(R.string.notif_since, f.time(live.pausedAt)) else context.getString(R.string.notif_waiting_gps))
+        return context.getString(R.string.notif_drive_title, state, f.distance(live.distanceM)) to when {
+            live.paused -> context.getString(R.string.notif_since, f.time(live.pausedAt))
+            live.gap -> context.getString(R.string.notif_no_gps, f.time(live.lastFixAt))
+            else -> road ?: vehicle
+        }
     }
 
     /** One tap kept it; what it was can be said later. Quiet, and gone by itself. */

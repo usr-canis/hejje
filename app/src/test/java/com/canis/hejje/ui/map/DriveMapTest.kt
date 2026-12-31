@@ -52,6 +52,21 @@ class DriveMapTest {
         assertEquals(listOf(0), litRoutes(day, scene(day)).map { it.part })
     }
 
+    @Test fun aChosenDayOrNight_isWhereTheMapGoes() {
+        // Before sunrise 20 km north, then by day 20 km on and all the way back.
+        val routes = listOf(leg(0.0, 40.0, at(5), at(8)), leg(40.0, 0.0, at(9), at(10)))
+        val s = scene(routes)
+        assertEquals(2, s.parts.size)
+        assertEquals("the whole drive is no part", emptyList<Pair<Double, Double>>(), placesOf(routes, s, 0))
+        val night = placesOf(routes, s, 1); val day = placesOf(routes, s, 2)
+        assertEquals("every point is in one of them", routes.sumOf { it.size }, night.size + day.size)
+        assertEquals(13.0, night.minOf { it.first }, 1e-9)
+        assertTrue("the night ends on the way", night.maxOf { it.first } < 13.0 + 30 / 110.54)
+        assertEquals("the day has the far end", 13.0 + 40 / 110.54, day.maxOf { it.first }, 1e-9)
+        val one = listOf(leg(0.0, 40.0, at(9), at(10)))
+        assertEquals("all by day: as the whole", emptyList<Pair<Double, Double>>(), placesOf(one, scene(one), 1))
+    }
+
     private fun MapRoute.length() = (1 until size).sumOf { Geo.distance(lat[it - 1], lon[it - 1], lat[it], lon[it]) }
 
     @Test fun aDrivesMap_hasItsSeason_andFetchesNoHillsWhileItOpens() {

@@ -195,6 +195,10 @@
     <string name="notif_location_off_action">Location settings</string>
     <string name="notif_recording">Recording drive</string>
     <string name="notif_paused">Paused</string>
+    <!-- "Recording · 12.4 km" -->
+    <string name="notif_drive_title">%1$s · %2$s</string>
+    <string name="notif_since">Since %1$s</string>
+    <string name="notif_no_gps">No GPS since %1$s</string>
     <string name="tab_ask">Ask</string>
     <string name="start_short">Start</string>
     <string name="stop_short">Stop</string>
@@ -297,7 +301,9 @@
     <string name="drive_alert_lost">OBD adapter lost, reconnecting</string>
     <string name="drive_alert_missing">OBD adapter not found. Is it switched on?</string>
     <string name="drive_alert_unwritten">This drive can’t be saved: is the storage full?</string>
-    <string name="drive_signal_said">%1$s signal %2$d of 4</string>
+    <string name="drive_signal_good">%1$s signal good</string>
+    <string name="drive_signal_weak">%1$s signal weak</string>
+    <string name="drive_signal_none">No %1$s signal</string>
     <string name="live_map_row_summary">3D buildings, tiger and places</string>
     <string name="live_map_title">Live map</string>
     <string name="live_map_view">Map</string>

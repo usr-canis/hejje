@@ -290,6 +290,10 @@ class MapView(context: Context, options: MapLibreMapOptions) : View() {
     /** The newest picture, and where the map was when it was drawn. */
     private class Shot(val image: Image, val lat: Double, val lon: Double, val zoom: Double)
     private var shot by mutableStateOf<Shot?>(null)
+    /** When it came. */
+    internal var drawnAt = 0L
+        private set
+    internal fun shown(): android.graphics.Bitmap? = shot?.takeIf { kotlin.math.abs(it.zoom - map.camera.zoom) < 1e-6 && kotlin.math.abs(it.lat - map.camera.target!!.latitude) < 1e-6 }?.let { android.graphics.Bitmap(org.jetbrains.skia.Bitmap.makeFromImage(it.image)) }
     private var broken by mutableStateOf(false)
     private var load: Job? = null
 
@@ -344,7 +348,7 @@ class MapView(context: Context, options: MapLibreMapOptions) : View() {
                     val read = m.readTexture().await()
                     val c = frame.view.camera
                     val image = Image.makeRaster(ImageInfo(read.info.width.toInt(), read.info.height.toInt(), ColorType.RGBA_8888, ColorAlphaType.PREMUL), read.data, read.info.stride.toInt())
-                    withContext(Dispatchers.Main) { shot = Shot(image, c.center.latitude, c.center.longitude, c.zoom) }
+                    withContext(Dispatchers.Main) { shot = Shot(image, c.center.latitude, c.center.longitude, c.zoom); drawnAt = System.nanoTime() }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

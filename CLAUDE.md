@@ -23,7 +23,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - One spacing scale: 8, 16, 24 dp inside a card; 28 dp above every section and card on a page. No one-off gaps.
 - Every left and right edge on a page sits on `ScreenPadding`: text, chips, icons (the icon, not its touch area), the map credit.
 - Reuse the shared pieces (`SectionTitle`, `InfoTitle`, `StatTile`, `Pick`, and in `Shaped`: `PageHead`, `RowOf`, `ListRow`, `ShapeMark`, `MainButton`, `TonalButton`) before making new ones. Every page is made of them.
-- One look (1.53): warm orange, Inter, light and dark, no colours from the wallpaper. The bar at the bottom is Trips, Insights, Ask, and Start beside it; only the chosen one shows its name. Settings and Search are at the top of Trips.
+- One look (1.53): warm orange, Inter, light and dark, no colours from the wallpaper. The bar at the bottom is Trips, My routes, Insights, Ask, and Start beside it; only the chosen one shows its name. Settings and Search are at the top of Trips.
 - The top card on Trips keeps its map. Nothing weekly on it: the week is on its widget. Parked, it says where and since when, and one button takes you back there.
 - Three widgets, each with one job: This week, Drive, Parked. The Drive widget follows the recording (`HejjeWidget.shown`): it is never left saying Start during a drive.
 - The timeline begins with the drive as one line (`DriveWave`, `WaveLine`): waves where it moved, straight where it stood, dots parked, and what was not recorded shown as such.
@@ -41,7 +41,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - The land is colour only, blended softly: no drawn shapes of woods, farms or towns on it, and no treetops.
 - Hills and the satellite's land come in last, after the drive is drawn.
 - The map of a part is lit all over, at every zoom, by the sun's true height at each place at the moment the drive was nearest. No fade to a plain map, no edges.
-- The day and night picker (`PartPicker`) sits above the trip's name: Whole trip, then each day and night. A drive all by day or all by night has that one part. The chosen part stays bright on the map, which takes its light. Parts under 30 minutes join their neighbour. The figures below stay for the whole trip.
+- The day and night picker (`PartPicker`) sits above the trip's name: Whole trip, then each day and night. A drive all by day or all by night has that one part. The chosen part stays bright on the map: the map first goes there, then the light it had comes up slowly over what was there (`Veil` in `TripMap`). With animations turned off both are at once. Parts under 30 minutes join their neighbour. The figures below stay for the whole trip.
 - Street lights are soft: about half as bright as they could be, small streets only when zoomed in.
 - Full screen is one button, bottom right, that also shrinks it. The map credit stays just left of it.
 - One recentre button on every map that can be moved, just above the full screen button; it shows only once the map was moved.
@@ -124,7 +124,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - The recording card on Trips has a map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording line, bar or dot anywhere else.
 - While recording, only: speed, distance, time, the road and the place. Never the engine's readings; they are recorded and shown on the trip's page. A warning (`WarningLine`: hot, check engine, battery, adapter lost, in that order, each on its own line) always shows, on the card and on the page also with the sheet down, and only while something is wrong. The timeline, speed and elevation stay in the sheet, pulled up.
 - Said aloud are only three things (`EngineVoice`): check engine light, hot engine, battery not charging. Calm words, three times at most in a drive, never during a call, nothing else ever.
-- How well it records is four circles for GPS and four for OBD (`Signals`), wherever a recording shows: page, card, notification. OBD only with an adapter.
+- How well it records is a dot beside GPS and one beside OBD (`Signals`), on the page and the card: full is good, a ring is weak, coloured is none. OBD only with an adapter. Not in the notification: that says the distance, the time and the road (`Notifier.drive`, `RoadNow`, only while the screen is on), or since when there is no GPS. Its buttons stay.
 - The page is the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, Stop. Up: the drive so far.
 - No navigation, and no Android Auto: both are gone for good.
 - The vehicle is an arrow (`PuckView`), or the tiger if chosen in Settings › Maps › Live map (`liveTiger`, off at first). The map's look and the striped route are the same for both.

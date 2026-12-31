@@ -205,7 +205,7 @@ class ScreensTest {
         fromLiveToTrips()
         val sim = DriveSim(t = System.currentTimeMillis(), lat = 13.05, lon = 77.7).apply { heading = 30.0 }.drive(60, 14f)
         rule.runOnUiThread { sim.points.forEach { controller.onLocation(it) } }
-        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("GPS signal 4 of 4").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("GPS signal good").fetchSemanticsNodes().isNotEmpty() }
         shot("small-live")
         rule.runOnUiThread { controller.manualStop() }
     }
@@ -610,7 +610,7 @@ class ScreensTest {
         assertTrue("its trips carry the tag", errands() > closed)
         rule.onAllNodesWithText("Errand").onFirst().performClick(); rule.waitForIdle()
         assertEquals(closed, errands())
-        scrollTo("Segments")
+        assertEquals("they are in My routes", 0, rule.onAllNodesWithText("Segments").fetchSemanticsNodes().size)
         shot("insights-light-3")
         // Step back a week, then a month.
         scrollTo("Week")
@@ -742,9 +742,9 @@ class ScreensTest {
 
     @Test fun stretch_comparesEveryDriveBetweenTwoPoints() {
         awaitTrips()
-        rule.onNodeWithContentDescription("Insights").performClick()
-        await("Per trip")
-        // New segments start from the Segments section at the end of Insights.
+        rule.onNodeWithContentDescription("My routes").performClick()
+        // New segments start from the Segments section of My routes.
+        await("Segments")
         scrollTo("Pick two points on a road")
         rule.onNodeWithText("Pick two points on a road").performClick()
         await("Tap where the segment starts")
@@ -770,7 +770,7 @@ class ScreensTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithText("Drag either flag along the road", substring = true).assertExists()
         rule.onNodeWithText("Usually").assertExists()
-        // Save it; it is listed in Insights with its usual time.
+        // Save it; it is listed in My routes with its usual time.
         rule.onNodeWithContentDescription("Save segment").performClick()
         rule.onNode(hasSetTextAction()).performTextReplacement("Gate to junction")
         rule.onNodeWithText("Save").performClick()
@@ -948,17 +948,16 @@ class ScreensTest {
         rule.runOnUiThread { controller.manualStop() }
     }
 
-    @Test fun insights_findsSegmentsInTheDrives_andStarringOneSavesIt() {
+    @Test fun myRoutes_findSegmentsInTheDrives_andStarringOneSavesIt() {
         awaitTrips()
-        rule.onNodeWithContentDescription("Insights").performClick()
-        await("Per trip")
-        scrollTo("Pick two points on a road")
+        rule.onNodeWithContentDescription("My routes").performClick()
+        await("Segments")
         // Every seeded drive leaves Home on the same road: that stretch is found on the phone.
         rule.waitUntil(30_000) { rule.mainClock.advanceTimeBy(500); rule.onAllNodesWithText("Suggested").fetchSemanticsNodes().isNotEmpty() }
         scrollTo("Suggested")
         rule.onAllNodesWithText("Home", substring = true).onFirst().assertExists()
-        shot("insights-found-segments")
-        rule.onAllNodesWithText(" drives, usually", substring = true).onFirst().performClick()
+        shot("routes-found-segments")
+        rule.onAllNodesWithText("best", substring = true).onFirst().performClick()
         await("Usually")
         shot("found-segment")
         rule.onNodeWithContentDescription("Save segment").performClick()

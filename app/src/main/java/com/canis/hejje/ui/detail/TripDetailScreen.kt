@@ -472,7 +472,7 @@ fun TripDetailScreen(
                         ) { Box(Modifier.padding(top = 12.dp).size(44.dp, 5.dp).clip(CircleShape).background(colors.onSurfaceVariant.copy(alpha = .55f))) }
                         // Its place is kept while the light is worked out, so that the name does not jump.
                         if (!sky.ready) Spacer(Modifier.height(62.dp))
-                        sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> haptics.tick(); part = p } }
+                        sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> haptics.tick(); part = p; centre.recentre() } }
                         Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                         val zone = ZoneId.systemDefault()
                         // The row is as tall as its touch target, so the gaps around the text come with it.

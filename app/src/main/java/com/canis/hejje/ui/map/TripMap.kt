@@ -5,7 +5,11 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.view.Gravity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +23,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -29,7 +35,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -66,7 +74,9 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
@@ -208,7 +218,9 @@ fun TripMap(
     pin: WildMark? = null,
     onPin: ((Double, Double) -> Unit)? = null,
 ) {
-    val light = lightOf(scene, part)
+    // The part whose light the map has: the chosen one, once the map has gone there.
+    var lit by remember { mutableIntStateOf(part) }
+    val light = lightOf(scene, lit)
     val own = remember { MapCentre() }
     val back = centre ?: own
     // In dark mode the drive's own light is dimmed: the map never takes the light colours there.
@@ -253,6 +265,16 @@ fun TripMap(
     // The zoom that shows the whole route, and the area it was worked out for.
     var fit by remember { mutableStateOf<Double?>(null) }
     var framed by remember { mutableStateOf<Any?>(null) }
+    // The same for what is framed now: the whole route, or the chosen day or night of it.
+    var aim by remember { mutableStateOf<Double?>(null) }
+    var aimedAt by remember { mutableIntStateOf(part) }
+    // From one light to another the map as it was fades over what it has become.
+    var veil by remember { mutableStateOf<Veil?>(null) }
+    val veiled = remember { Animatable(0f) }
+    var hurry by remember { mutableIntStateOf(0) }
+    val movedAt = remember { LongArray(1) }
+    var lightDone by remember { mutableStateOf<Pair<Style, Int>?>(null) }
+    var landDone by remember { mutableStateOf<Style?>(null) }
     var sky by remember { mutableStateOf<SkyNow?>(null) }
     // The same drive with the same days and nights: only then can the light change without a new style.
     val lightKey = light?.let { listOf(it.parts.map { p -> p.from }, it.samples.size, it.samples.first().lat, it.samples.last().time) }
@@ -282,6 +304,7 @@ fun TripMap(
             m.uiSettings.isTiltGesturesEnabled = false
             m.setMaxZoomPreference(18.0)
             m.addOnCameraMoveStartedListener { if (it == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE && !picking) back.moved = true }
+            m.addOnCameraMoveListener { movedAt[0] = System.nanoTime(); if (veil != null) hurry++ }
             m.addOnMapClickListener { p ->
                 val at = m.projection.toScreenLocation(p)
                 val reach = 14 * density.density
@@ -324,10 +347,11 @@ fun TripMap(
         m.uiSettings.setAttributionMargins(c[0], c[1], c[2], c[3])
     }
 
-    // Camera: frame the whole route (or the given centre) without animation, so nothing jumps. Opening
-    // full screen, shrinking back or pulling the page over it frames it again, unless one had zoomed in to look at a part.
+    // Camera: frame the whole route, its chosen day or night (or the given centre) without animation, so nothing jumps.
+    // Opening full screen, shrinking back or pulling the page over it frames it again, unless one had zoomed in to look
+    // closer. Another day or night asked for ([MapCentre.recentre]) is gone to, slowly enough to follow.
     var asked by remember { mutableIntStateOf(back.asked) }
-    LaunchedEffect(map, routes, center, size, frame, back.asked) {
+    LaunchedEffect(map, routes, center, size, frame, back.asked, part) {
         val m = map ?: return@LaunchedEffect
         val again = asked != back.asked
         asked = back.asked
@@ -347,17 +371,25 @@ fun TripMap(
 
                 points.size >= 2 && points.any { it.latitude != points[0].latitude || it.longitude != points[0].longitude } -> {
                     val box = LatLngBounds.Builder().includes(points).build()
-                    val whole = again || !back.moved && (fit?.let { m.cameraPosition.zoom < it + 0.7 } ?: true)
+                    val turned = aimedAt != part
+                    val whole = again || !turned && !back.moved && (aim?.let { m.cameraPosition.zoom < it + 0.7 } ?: true)
                     m.setMinZoomPreference(0.0)
-                    val camera = m.getCameraForLatLngBounds(box, intArrayOf(pad, top, pad, bottom)) ?: return@runCatching
+                    val room = intArrayOf(pad, top, pad, bottom)
+                    val all = m.getCameraForLatLngBounds(box, room) ?: return@runCatching
+                    val there = scene?.let { withContext(Dispatchers.Default) { placesOf(routes, it, part) } }.orEmpty().mapNotNull { latLngOrNull(it.first, it.second) }
+                    val camera = there.takeIf { p -> p.any { it.latitude != p[0].latitude || it.longitude != p[0].longitude } }
+                        ?.let { m.getCameraForLatLngBounds(LatLngBounds.Builder().includes(it).build(), room) } ?: all
                     val glide = framed == box && whole && (again || under > 0.dp) && !reduceMotion
-                    if (glide) m.easeCamera(CameraUpdateFactory.newCameraPosition(camera), GLIDE_MS)
+                    val ms = if (turned) PART_MS else GLIDE_MS
+                    if (glide) m.easeCamera(CameraUpdateFactory.newCameraPosition(camera), ms)
                     else if (whole || framed != box) m.moveCamera(CameraUpdateFactory.newCameraPosition(camera))
                     framed = box
-                    fit = camera.zoom
+                    fit = all.zoom
+                    aim = camera.zoom
                     // The limits come after the glide: set during it, they would cut it short.
-                    if (glide) delay(GLIDE_MS + 30L)
-                    holdArea(m, box, camera.zoom, light?.box, size.width / density.density.toDouble(), size.height / density.density.toDouble() - under.value * 2)
+                    if (glide) delay(ms + 30L)
+                    aimedAt = part
+                    holdArea(m, box, all.zoom, lightOf(scene, part)?.box, size.width / density.density.toDouble(), size.height / density.density.toDouble() - under.value * 2)
                 }
                 points.isNotEmpty() -> m.moveCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15.0))
                 else -> Unit
@@ -396,6 +428,7 @@ fun TripMap(
         lines = routes
         runCatching { MapLayers.sync(s, routes, markers, circles, palette, bySpeed, flags, byFuel, dashed) }
         if (routes.isNotEmpty()) drawnCallback()
+        if (light == null) lightDone = s to 0
     }
     LaunchedEffect(style, bySpeed, byFuel) {
         val s = style ?: return@LaunchedEffect
@@ -404,10 +437,10 @@ fun TripMap(
     var pictured by remember { mutableStateOf<Pair<Style, DriveLight.Scene>?>(null) }
     // Which light each picture on this style was made from: a part's is made when it is first shown.
     val made = remember(style) { HashMap<Int, DriveLight.Scene>() }
-    LaunchedEffect(style, light, part, lines) {
+    LaunchedEffect(style, light, lit, lines) {
         val s = style ?: return@LaunchedEffect
         val l = light ?: return@LaunchedEffect
-        val k = part.coerceIn(0, l.parts.size)
+        val k = lit.coerceIn(0, l.parts.size)
         runCatching {
             LightLayers.part(s, l, lines, k, palette)
             LightLayers.moments(s, l, k, fit ?: 0.0, density.density, palette.isDark) { m -> skyText(resources, f, m) }
@@ -416,8 +449,9 @@ fun TripMap(
         runCatching {
             if (fresh != null) { LightLayers.put(s, l, k, fresh); made[k] = l }
             pictured = s to l
-            LightLayers.show(s, l, k, if (reduceMotion) 0 else 450)
+            LightLayers.show(s, l, k, if (reduceMotion || veil != null) 0 else 450)
         }
+        lightDone = s to lit
     }
     // The hills and the land as it was: last, so they never hold up the drive itself.
     var raised by remember(style) { mutableStateOf(false) }
@@ -425,13 +459,14 @@ fun TripMap(
         val s = style ?: return@LaunchedEffect
         if (pictured?.first !== s || land == null) return@LaunchedEffect
         if (!raised) {
-            delay(500)
+            if (veil == null) delay(500)
             runCatching { MapGround.hills(s) }
             raised = true
         }
-        val pictures = ground ?: return@LaunchedEffect
+        val pictures = ground ?: run { landDone = s; return@LaunchedEffect }
         val bitmaps = withContext(Dispatchers.Default) { pictures.map { Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888) } }
-        runCatching { MapGround.put(s, pictures, bitmaps, if (reduceMotion) 0 else 600) }
+        runCatching { MapGround.put(s, pictures, bitmaps, if (reduceMotion || veil != null) 0 else 600) }
+        landDone = s
     }
     LaunchedEffect(light == null, palette.isDark) { if (light == null) { sky = null; lookCallback?.invoke(MapLook(topDark = palette.isDark)) } }
     // Everything but a part of a drive lies on the land in the theme's colours.
@@ -439,17 +474,17 @@ fun TripMap(
         MapGround.box(routes.asSequence().flatMap { r -> (0 until r.size).asSequence().map { r.lat[it] to r.lon[it] } } + markers.asSequence().map { it.lat to it.lon } +
             circles.asSequence().map { it.lat to it.lon } + listOfNotNull(center).asSequence())
     }
-    MapLand(if (light == null) style else null, shown, MapGround.tone(palette.isDark), reduceMotion, ground)
+    MapLand(if (light == null) style else null, shown, MapGround.tone(palette.isDark), reduceMotion, ground, { veil != null }) { landDone = it }
     // What the middle of the map had for a sky, and what is behind the buttons.
-    DisposableEffect(map, style, light, part, pictured, fit, frame) {
+    DisposableEffect(map, style, light, lit, pictured, aim, frame) {
         val m = map
         val l = light
-        val zoom = fit
+        val zoom = aim
         if (m == null || l == null || zoom == null) return@DisposableEffect onDispose { }
         fun over() {
             val z = m.cameraPosition.zoom
             val strength = (z - zoom - 0.6).coerceIn(0.0, 1.0).toFloat()
-            val at = if (strength > 0f) m.cameraPosition.target?.let { l.near(it.latitude, it.longitude, part, 15_000.0) } else null
+            val at = if (strength > 0f) m.cameraPosition.target?.let { l.near(it.latitude, it.longitude, lit, 15_000.0) } else null
             sky = at?.let { SkyNow(it, strength) }
         }
         fun settled() = runCatching {
@@ -458,14 +493,14 @@ fun TripMap(
             // Only the part of the map that no sheet covers counts as seen.
             val under = with(density) { ((frame?.cover ?: 0.dp) / 2).toPx() }
             fun place(x: Float, y: Float) = m.projection.fromScreenLocation(PointF(size.width * x, under + (size.height - 2 * under) * y))
-            val k = part.coerceIn(0, l.parts.size)
+            val k = lit.coerceIn(0, l.parts.size)
             // A part whose light is still being made is as dark as its time of day.
             fun shade(x: Float, y: Float) = if (l.ready(k)) place(x, y).let { l.field(k).shade(it.latitude, it.longitude) } else if (l.parts[k - 1].day) 0f else 1f
             m.uiSettings.setAttributionTintColor(if (palette.isDark || shade(0.8f, 0.95f) > 0.5f) 0xFFD6D2CD.toInt() else 0xFF68625D.toInt())
             lookCallback?.invoke(MapLook(topDark = palette.isDark || shade(0.5f, 0.05f) > 0.5f))
             style?.let { s ->
                 LightLayers.shadows(s, sky?.at, z)
-                m.cameraPosition.target?.let { l.near(it.latitude, it.longitude, part, Double.MAX_VALUE) }?.let { LightLayers.hillsFrom(s, it.sunAz) }
+                m.cameraPosition.target?.let { l.near(it.latitude, it.longitude, lit, Double.MAX_VALUE) }?.let { LightLayers.hillsFrom(s, it.sunAz) }
             }
             Unit
         }
@@ -477,9 +512,9 @@ fun TripMap(
         onDispose { m.removeOnCameraMoveListener(move); m.removeOnCameraIdleListener(idle) }
     }
     // After the lines are drawn: the marks stay on top of them.
-    LaunchedEffect(style, wild, pin, part, light, lines) {
+    LaunchedEffect(style, wild, pin, lit, light, lines) {
         val s = style ?: return@LaunchedEffect
-        val shown = if (light == null) wild else wild.filter { light.within(part.coerceIn(0, light.parts.size), it.time, it.time) }
+        val shown = if (light == null) wild else wild.filter { light.within(lit.coerceIn(0, light.parts.size), it.time, it.time) }
         runCatching { WildLayers.sync(s, shown, pin, palette.isDark, density.density) }
     }
     LaunchedEffect(style, highlight) {
@@ -487,9 +522,41 @@ fun TripMap(
         runCatching { MapLayers.highlight(s, highlight) }
     }
 
+    // Another day or night: first the map goes there, then the light it had comes up.
+    LaunchedEffect(map, part) {
+        if (part == lit) return@LaunchedEffect
+        if (map == null || style == null || scene == null || reduceMotion) { lit = part; return@LaunchedEffect }
+        if (veil != null) { veiled.animateTo(0f, tween(VEIL_AWAY_MS)); veil = null }
+        delay(80)
+        withTimeoutOrNull(2_000) { while (System.nanoTime() - movedAt[0] < 90_000_000L) delay(16) }
+        val before = mapView.picture()
+        if (before == null) { lit = part; return@LaunchedEffect }
+        veiled.snapTo(1f)
+        veil = Veil(before.asImageBitmap(), sky)
+        // The picture is on screen before anything under it changes.
+        repeat(2) { withFrameNanos { } }
+        lit = part
+        withTimeoutOrNull(3_000) { snapshotFlow { style != null && lightDone == (style to part) && landDone === style }.first { it } }
+        mapView.settled()
+        veiled.animateTo(0f, tween(LIGHT_MS, easing = FastOutSlowInEasing))
+        veil = null
+    }
+    // A picture cannot be moved along: once the map moves, it goes.
+    LaunchedEffect(hurry > 0, veil) {
+        if (hurry == 0) return@LaunchedEffect
+        if (veil != null) { veiled.animateTo(0f, tween(VEIL_AWAY_MS)); veil = null }
+        hurry = 0
+    }
+
     Box(modifier.onSizeChanged { size = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize().semantics { contentDescription = description })
         if (light != null) SkyOverlay(sky)
+        veil?.let { v ->
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = veiled.value }) {
+                Image(v.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                SkyOverlay(v.sky)
+            }
+        }
         if (centre == null && interactive && !picking) RecentreButton(back, Modifier.align(Alignment.TopEnd).padding(MapEdge))
     }
 }
@@ -502,6 +569,14 @@ private const val SHEET_ZOOM = 1.7
 
 /** How long the map takes to frame the route again when the sheet over it moves. */
 private const val GLIDE_MS = 320
+
+/** How long it takes to another day or night of the drive, how long that one's light then takes to come up, and to be done with it early. */
+private const val PART_MS = 900
+private const val LIGHT_MS = 1_100
+private const val VEIL_AWAY_MS = 160
+
+/** The map as it was a moment ago, with the sky it had. */
+private class Veil(val picture: ImageBitmap, val sky: SkyNow?)
 
 private fun skyText(res: android.content.res.Resources, f: Formatter, m: DriveLight.Moment): String = when (m.kind) {
     DriveLight.Kind.SUNRISE -> res.getString(R.string.sky_sunrise, f.time(m.from))
