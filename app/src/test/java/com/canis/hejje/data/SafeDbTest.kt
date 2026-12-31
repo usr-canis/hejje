@@ -8,6 +8,7 @@ import com.canis.hejje.HejjeApp
 import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.SafeDb
 import com.canis.hejje.data.db.UpgradeStop
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,7 +20,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /** The one file with every drive: an upgrade that goes wrong, or is cut off, must leave it as it was. */
 @RunWith(RobolectricTestRunner::class)
@@ -102,8 +102,8 @@ class SafeDbTest {
         old(12)
         val before = trips(file)
         // A step that loses something.
-        val bad = object : androidx.room.migration.Migration(12, 14) {
-            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { HejjeDb.MIGRATION_12_13.migrate(db); HejjeDb.MIGRATION_13_14.migrate(db); db.execSQL("DELETE FROM trips WHERE id = 3") }
+        val bad = object : androidx.room.migration.Migration(12, HejjeDb.VERSION) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { HejjeDb.MIGRATION_12_13.migrate(db); HejjeDb.MIGRATION_13_14.migrate(db); HejjeDb.MIGRATION_14_15.migrate(db); db.execSQL("DELETE FROM trips WHERE id = 3") }
         }
         val db = androidx.room.Room.databaseBuilder(app, HejjeDb::class.java, name).openHelperFactory(SafeDb.Factory()).addMigrations(bad).allowMainThreadQueries().build()
         val stop = runCatching { db.openHelper.writableDatabase }.exceptionOrNull()
@@ -289,7 +289,7 @@ class SafeDbTest {
             assertTrue("version $v has trips and drives", before.getValue("trips").size == 40 && before.getValue("segments").size == 55)
             open().run {
                 val opened = openHelper.writableDatabase
-                assertEquals("from $v: no moments made up", 0L, opened.query("SELECT count(*) FROM moments").use { it.moveToFirst(); it.getLong(0) })
+                for ((t, since) in mapOf("moments" to 14, "routes" to 15)) if (v < since) assertEquals("from $v: no $t made up", 0L, opened.query("SELECT count(*) FROM $t").use { it.moveToFirst(); it.getLong(0) })
                 // From 13 on they wait already, and those rows are compared below.
                 if (v < 13) assertEquals("from $v: every trip waits for each kind", 40L * com.canis.hejje.domain.Extras.KINDS.size, opened.query("SELECT count(*) FROM trip_extras WHERE state = 0 AND body IS NULL").use { it.moveToFirst(); it.getLong(0) })
                 close()

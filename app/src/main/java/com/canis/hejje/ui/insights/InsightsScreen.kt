@@ -68,13 +68,10 @@ import com.canis.hejje.domain.PeriodInsights
 import com.canis.hejje.domain.PeriodKind
 import com.canis.hejje.domain.Periods
 import com.canis.hejje.domain.Places
-import com.canis.hejje.domain.SegmentFinder
-import com.canis.hejje.domain.Stretches
 import com.canis.hejje.domain.TripSummary
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
-import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Heatmap
 import com.canis.hejje.ui.components.HeatmapKey
@@ -82,15 +79,12 @@ import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.LinkRow
-import com.canis.hejje.ui.components.ListRow
-import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
-import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.ShareList
 import com.canis.hejje.ui.components.SharePart
 import com.canis.hejje.ui.components.StatRow
@@ -107,8 +101,6 @@ import com.canis.hejje.ui.detail.landName
 import com.canis.hejje.ui.detail.twistLabel
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
-import com.canis.hejje.ui.stretch.SegmentNames
-import com.canis.hejje.ui.stretch.segmentTitle
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.TripCard
 import java.time.LocalDate
@@ -118,18 +110,14 @@ import java.time.format.TextStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 data class InsightsState(
@@ -170,10 +158,12 @@ internal fun InsightsState.only(who: String): InsightsState {
 
 /** My vehicles · each vehicle · Passenger. Hidden while there is only one vehicle and no passenger trips. */
 @Composable
-internal fun WhoChips(all: InsightsState, who: String, edge: androidx.compose.ui.unit.Dp = ScreenPadding, onPick: (String) -> Unit) {
-    val used = all.summaries.filter { !it.passenger }.map { it.vehicleId }.toSet()
-    val vehicles = all.settings.vehicles.filter { it.id in used || (!it.archived && all.settings.vehicles.count { v -> !v.archived } > 1) }
-    val anyPassenger = all.summaries.any { it.passenger }
+internal fun WhoChips(all: InsightsState, who: String, edge: androidx.compose.ui.unit.Dp = ScreenPadding, onPick: (String) -> Unit) =
+    WhoChips(all.summaries.filter { !it.passenger }.map { it.vehicleId }.toSet(), all.summaries.any { it.passenger }, all.settings, who, edge, onPick)
+
+@Composable
+internal fun WhoChips(used: Set<Long>, anyPassenger: Boolean, settings: SettingsData, who: String, edge: androidx.compose.ui.unit.Dp = ScreenPadding, onPick: (String) -> Unit) {
+    val vehicles = settings.vehicles.filter { it.id in used || (!it.archived && settings.vehicles.count { v -> !v.archived } > 1) }
     val anyUnset = com.canis.hejje.domain.Vehicle.UNSET_ID in used
     if (vehicles.size <= 1 && !anyPassenger && !anyUnset) return
     val palette = LocalPalette.current
@@ -193,16 +183,6 @@ internal fun WhoChips(all: InsightsState, who: String, edge: androidx.compose.ui
         if (anyPassenger) chip(WHO_PASSENGER, stringResource(R.string.passenger)) { VehicleIcon(com.canis.hejje.domain.VehicleKind.CAR, passenger = true, size = 18.dp) }
     }
 }
-
-/** A saved segment and how long it usually takes. */
-data class SavedSegment(val id: Long, val name: String, val drives: Int, val typicalMs: Long?, val bestMs: Long?, val distanceM: Double? = null)
-
-/** A segment found in the drives, not saved yet: its two points, the places at its ends (if known) and its number. */
-class FoundRow(val points: DoubleArray, val from: String?, val to: String?, val number: Int, val drives: Int, val typicalMs: Long, val bestMs: Long, val distanceM: Double)
-
-/** "Koramangala → Electronic City", "From Home", "To Office", "Around Koramangala" or "Segment 2". */
-@Composable
-fun FoundRow.title(): String = segmentTitle(from, to) ?: stringResource(R.string.segment_untitled, number)
 
 /** What Insights needs to know of each trip. */
 internal fun tripSummaries(trips: List<TripWithTags>, settings: SettingsData, zones: List<com.canis.hejje.data.db.ZoneEntity>, times: List<SegmentTime> = emptyList()): List<TripSummary> {
@@ -275,41 +255,6 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
             summaries.groupBy { Insights.dayOf(it.start, zone) }.mapValues { (_, l) -> l.sumOf { it.distanceM } }, rpmBands, engines,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
-
-    /** Whose drives the segments are worked out from: the ones chosen on the page. */
-    val who = MutableStateFlow(WHO_MINE)
-    private val chosen = combine(state, who) { s, w -> s.only(w).trips.mapTo(HashSet()) { it.trip.id } }.distinctUntilChanged()
-
-    /** Saved segments, each with its usual and best time over every drive of [who] that went through it. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val segments: StateFlow<List<SavedSegment>> = combine(container.db.roadSegments().observe(), chosen) { saved, ids -> saved to ids }
-        .mapLatest { (saved, ids) ->
-            if (saved.isEmpty()) return@mapLatest emptyList()
-            val tracks = container.trips.tracks().filter { it.tripId in ids }
-            saved.map { s ->
-                val summary = Stretches.summarize(Stretches.find(s.aLat, s.aLon, s.bLat, s.bLon, tracks))
-                SavedSegment(s.id, s.name, summary?.passes?.size ?: 0, summary?.typicalMs, summary?.fastest?.durationMs, summary?.distanceM)
-            }
-        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** The stretches driven most, found on the phone: first named from saved places and names already known, then looked up. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val found: StateFlow<List<FoundRow>> = combine(container.db.roadSegments().observe(), chosen) { saved, ids -> saved to ids }
-        .transformLatest { (saved, ids) ->
-            val tracks = container.trips.tracks().filter { it.tripId in ids }
-            val segments = SegmentFinder.find(tracks, saved.map { doubleArrayOf(it.aLat, it.aLon, it.bLat, it.bLon) })
-            if (segments.isEmpty()) { emit(emptyList()); return@transformLatest }
-            val places = container.db.zones().all().map { it.toPlace() }
-            suspend fun rows(lookUp: Boolean) = segments.mapIndexed { i, s ->
-                suspend fun name(lat: Double, lon: Double) = SegmentNames.end(lat, lon, places, container.places, lookUp)
-                FoundRow(
-                    doubleArrayOf(s.aLat, s.aLon, s.bLat, s.bLon), name(s.aLat, s.aLon), name(s.bLat, s.bLon), i + 1,
-                    s.summary.passes.size, s.summary.typicalMs, s.summary.fastest.durationMs, s.summary.distanceM,
-                )
-            }
-            emit(rows(lookUp = false))
-            emit(rows(lookUp = true))
-        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 }
 
 /** The sections of Insights, in their order. */
@@ -321,7 +266,7 @@ class Sections {
 /** [beside] sets the sections beside each other, in a desktop window with room for it; without it they are one below the other. */
 @Composable
 fun InsightsScreen(
-    onTrip: (Long) -> Unit, onNewSegment: (() -> Unit)? = null, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> },
+    onTrip: (Long) -> Unit,
     onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> }, onAnalyse: ((kind: PeriodKind, back: Int, who: String) -> Unit)? = null,
     onLogbook: ((kind: PeriodKind, back: Int, who: String) -> Unit)? = null,
     beside: (@Composable (Sections) -> Unit)? = null,
@@ -333,13 +278,11 @@ fun InsightsScreen(
     // Whose drives: yours in every vehicle (the default), one vehicle, or the ones you were a passenger on.
     var who by rememberSaveable { mutableStateOf(WHO_MINE) }
     val state = remember(all, who) { all.only(who) }
-    val segments by remember(vm) { if (onNewSegment != null) vm.segments else MutableStateFlow(emptyList()) }.collectAsStateWithLifecycle()
-    val found by remember(vm) { if (onNewSegment != null) vm.found else MutableStateFlow(emptyList()) }.collectAsStateWithLifecycle()
     val f = rememberFormatter(state.settings.miles)
     val haptics = rememberHaptics()
     var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
     var back by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(kind, back, who) { vm.who.value = who; onChoice(kind, back, who) }
+    LaunchedEffect(kind, back, who) { onChoice(kind, back, who) }
     // One list of trips open at a time: a bar, a calendar day, a place or a tag.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -542,30 +485,6 @@ fun InsightsScreen(
             if (onLogbook != null) item(key = "logbook") {
                 Column(Modifier.padding(top = 28.dp)) { RowGroup { LinkRow(stringResource(R.string.logbook), stringResource(R.string.logbook_summary), HejjeIcons.Bookmark) { haptics.tick(); onLogbook(kind, back, who) } } }
             }
-            if (onNewSegment != null) item(key = "segments") {
-                Column(Modifier.padding(horizontal = ScreenPadding)) {
-                    SectionTitle(stringResource(R.string.segments_title))
-                    Text(
-                        stringResource(if (segments.isEmpty() && found.isEmpty()) R.string.segments_empty else R.string.segments_about), Modifier.padding(bottom = 16.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (segments.isNotEmpty()) RowGroup(inset = 0.dp) { segments.forEach { s -> SegmentRow(true, s.name, s.distanceM, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onSegment(s.id) } } }
-                    if (found.isNotEmpty()) {
-                        InfoTitle(stringResource(R.string.segments_found), null, reading = stringResource(R.string.segments_found_when))
-                        RowGroup(inset = 0.dp) {
-                            found.forEach { s ->
-                                val title = s.title()
-                                SegmentRow(false, title, s.distanceM, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onFound(s.points, title) }
-                            }
-                        }
-                    }
-                    MainButton(onClick = { haptics.tick(); onNewSegment() }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                        Icon(HejjeIcons.Plus, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.segments_new))
-                    }
-                }
-            }
             // The engine rests at the very end, only for periods it rode along in (OBD drives, not as a passenger).
             if (state.settings.showEngine && state.settings.obdEnabled && kind != PeriodKind.ALL) {
                 fun seen(p: Period) = com.canis.hejje.engine.EnginePeriod.of(
@@ -716,21 +635,6 @@ private fun TripList(title: String?, trips: List<TripWithTags>, f: Formatter, on
         if (title != null) PartTitle(title)
         trips.forEachIndexed { i, t -> TripCard(t, f, Modifier.padding(top = if (i == 0) 0.dp else 3.dp), first = i == 0, last = i == trips.lastIndex) { onTrip(t.trip.id) } }
     }
-}
-
-/** A segment that was kept, with the star, or one that was found; how long it is, how often it was driven and the usual time. */
-@Composable
-private fun SegmentRow(kept: Boolean, name: String, distanceM: Double?, drives: Int, typicalMs: Long?, bestMs: Long?, f: Formatter, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    ListRow(
-        name,
-        listOfNotNull(
-            distanceM?.let { f.distance(it) }, pluralStringResource(R.plurals.stretch_drives, drives, drives),
-            typicalMs?.let { stringResource(R.string.segment_usual, f.exact(it)) }, bestMs?.let { stringResource(R.string.segment_best, f.exact(it)) },
-        ).joinToString(", "),
-        { if (kept) ShapeMark(HejjeIcons.Star, back = c.secondaryContainer, ink = c.onSecondaryContainer) else ShapeMark(HejjeIcons.Path) },
-        inset = 0.dp, end = { Chevron() }, onClick = onClick,
-    )
 }
 
 /** The kinds of road, the wild land and the landscapes of the chosen trips, and how many of them it is known for. */

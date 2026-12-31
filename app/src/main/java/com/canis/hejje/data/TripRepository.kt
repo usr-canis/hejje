@@ -540,5 +540,6 @@ class TripRepository(
         // They can name places and hold positions.
         db.savedViews().deleteAll()
         db.moments().deleteAll()
+        db.routes().deleteAll()
     }
 }

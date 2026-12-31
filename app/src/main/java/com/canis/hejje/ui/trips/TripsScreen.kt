@@ -36,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -85,7 +84,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
     val f = rememberFormatter(state.settings.miles)
     val haptics = rememberHaptics()
     val undo = LocalUndo.current
-    val context = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     // Trips picked to be joined: a long press begins it, then every tap picks. One that is gone is no longer picked.
     var picked by rememberSaveable { mutableStateOf(LongArray(0)) }
     val chosen = remember(picked, state.all) { state.all.filter { it.id in picked } }
@@ -189,7 +188,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
         }
         if (picking) JoinBar(remember(ids, state.all) { Joining.check(ids, state.all) { state.settings.vehicle(it).id } }, ids.size, onMore = { more -> haptics.tick(); picked = (ids + more).toLongArray() }) {
             val done = R.string.detail_merged
-            vm.join(ids) { u -> haptics.confirm(); undo.show(context.getString(if (u != null) done else R.string.detail_edit_failed), u) }
+            vm.join(ids) { u -> haptics.confirm(); undo.show(res.getString(if (u != null) done else R.string.detail_edit_failed), u) }
             picked = LongArray(0)
         }
     }

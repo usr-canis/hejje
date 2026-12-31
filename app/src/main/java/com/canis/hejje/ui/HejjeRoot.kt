@@ -238,6 +238,7 @@ val LocalPlaces = staticCompositionLocalOf<List<NamedPlace>> { emptyList() }
 
 object Routes {
     const val TRIPS = "trips"
+    const val ROUTES = "routes"
     const val INSIGHTS = "insights"
     const val SETTINGS = "settings"
     const val PARKED = "parked"
@@ -262,7 +263,8 @@ object Routes {
     fun segment(id: Long) = "segment/$id"
     fun found(points: DoubleArray, name: String) = "found?pts=${points.joinToString(",")}&name=${android.net.Uri.encode(name)}"
     fun sighting(tripId: Long, id: Long) = "sighting/$tripId?id=$id"
-    fun similar(tripId: Long) = "similar/$tripId"
+    /** The route a trip is on; [mine]: looked at from that very trip. */
+    fun route(tripId: Long, mine: Boolean = false) = "route/$tripId?mine=$mine"
     fun roads(kind: String, back: Int, who: String) = "roads/$kind/$back/$who"
     /** Opens with the time and vehicle chosen in Insights. */
     fun analyse(kind: String, back: Int, who: String) = "analyse?kind=$kind&back=$back&who=$who"
@@ -271,7 +273,7 @@ object Routes {
     const val ANALYSE_SAVED = "analyse-saved"
     const val ANALYSE_ANSWER = "analyse-answer?look={look}"
     const val ANALYSE_MAP = "analyse-map"
-    val TOP = setOf(TRIPS, INSIGHTS, ANALYSE)
+    val TOP = setOf(TRIPS, ROUTES, INSIGHTS, ANALYSE)
 }
 
 /**
@@ -465,8 +467,11 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                     page(Routes.TRIPS) {
                         ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSettings = { nav.navigate(Routes.SETTINGS) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
                     }
+                    page(Routes.ROUTES) {
+                        ScreenBackground { com.canis.hejje.ui.routes.RoutesScreen(onRoute = { nav.navigate(Routes.route(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }) }
+                    }
                     page(Routes.INSIGHTS) {
-                        ScreenBackground { InsightsScreen(onChoice = { k, b, w -> chosen = Routes.analyse(k.name, b, w) }, onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }, onLogbook = { kind, back, who -> nav.navigate("logbook/${kind.name}/$back/$who") }) }
+                        ScreenBackground { InsightsScreen(onChoice = { k, b, w -> chosen = Routes.analyse(k.name, b, w) }, onTrip = { nav.navigate(Routes.trip(it)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }, onLogbook = { kind, back, who -> nav.navigate("logbook/${kind.name}/$back/$who") }) }
                     }
                     page(Routes.SETTINGS) { ScreenBackground { SettingsScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) } }
                     page("trip/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
@@ -475,7 +480,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             TripDetailScreen(
                                 id, onBack = { nav.popBackStack() },
                                 onSegment = { nav.navigate(Routes.part(id)) },
-                                onSimilar = { nav.navigate(Routes.similar(id)) }, onSaved = { nav.navigate(Routes.segment(it)) },
+                                onSimilar = { nav.navigate(Routes.route(id, true)) }, onSaved = { nav.navigate(Routes.segment(it)) },
                                 onSighting = { nav.navigate(Routes.sighting(id, it)) },
                             )
                         }
@@ -539,10 +544,9 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                         val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
                         ScreenBackground { com.canis.hejje.ui.analyse.ResultMapScreen(analyseViewModel(home), onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }) }
                     }
-                    page("similar/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
-                        ScreenBackground {
-                            com.canis.hejje.ui.detail.SimilarScreen(back.arguments?.getLong("id") ?: -1L, onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) })
-                        }
+                    page("route/{id}?mine={mine}", arguments = listOf(navArgument("id") { type = NavType.LongType }, navArgument("mine") { type = NavType.BoolType; defaultValue = false })) { back ->
+                        val id = back.arguments?.getLong("id") ?: -1L
+                        ScreenBackground { com.canis.hejje.ui.routes.RouteScreen(id, back.arguments?.getBoolean("mine") == true, onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }) }
                     }
                     page(
                         "stretch?trip={trip}",
@@ -636,27 +640,29 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
     }
 }
 
-/** The three pages, the chosen one with its name, and beside them Start; while a drive is recorded, the way to its map. */
+/** The four pages, the chosen one with its name, and beside them Start; while a drive is recorded, the way to its map. */
 @Composable
 private fun BottomBar(nav: NavHostController, route: String?, recording: Boolean, ask: () -> String) {
     val items = listOf(
         Triple(Routes.TRIPS, HejjeIcons.Trips, R.string.tab_trips),
+        Triple(Routes.ROUTES, HejjeIcons.Path, R.string.routes_title),
         Triple(Routes.INSIGHTS, HejjeIcons.Insights, R.string.tab_insights),
         Triple(Routes.ANALYSE, HejjeIcons.Ask, R.string.tab_ask),
     )
     val colors = MaterialTheme.colorScheme
     val start = com.canis.hejje.ui.trips.rememberStart()
+    // Where there is little room Start keeps its mark and gives its word up, so that every page's place stays wide enough for a finger.
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp / it.fontScale.coerceAtLeast(1f) } < 390
     Row(
         Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding().padding(horizontal = ScreenPadding, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             Modifier.weight(1f).height(64.dp).clip(CircleShape).background(colors.surfaceContainerHigh).padding(6.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items.forEach { (target, icon, label) ->
                 val on = route == target
-                val share by animateFloatAsState(if (on) 1.9f else 1f, label = "share")
+                val share by animateFloatAsState(if (on) 2.2f else 1f, label = "share")
                 val back by animateColorAsState(if (on) colors.inverseSurface else Color.Transparent, label = "back")
                 val ink = if (on) colors.inverseOnSurface else colors.onSurface
                 val name = stringResource(label)
@@ -687,9 +693,9 @@ private fun BottomBar(nav: NavHostController, route: String?, recording: Boolean
             { if (recording) nav.navigate(Routes.LIVE) { launchSingleTop = true } else start() }, Modifier.height(64.dp).semantics { contentDescription = said },
             shape = RoundedCornerShape(20.dp), color = colors.primary, contentColor = colors.onPrimary,
         ) {
-            Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = if (narrow) 21.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (recording) HejjeIcons.Map else HejjeIcons.Record, null, Modifier.size(22.dp))
-                Text(stringResource(if (recording) R.string.drive_short else R.string.start_short), Modifier.padding(start = 8.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                if (!narrow) Text(stringResource(if (recording) R.string.drive_short else R.string.start_short), Modifier.padding(start = 8.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.titleSmall, maxLines = 1)
             }
         }
     }

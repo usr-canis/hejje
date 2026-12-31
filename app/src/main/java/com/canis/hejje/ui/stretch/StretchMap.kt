@@ -114,6 +114,8 @@ fun StretchMap(
     dots: List<Pair<Double, Double>> = emptyList(),
     /** Zoomed out as far as it goes, the map shows just [lines]: not a country around them. */
     capped: Boolean = false,
+    /** The flags stay where they are. */
+    fixed: Boolean = false,
 ) {
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -123,7 +125,7 @@ fun StretchMap(
     val tap by rememberUpdatedState(onTap)
     val drag by rememberUpdatedState(onDrag)
     val dragEnd by rememberUpdatedState(onDragEnd)
-    val ends by rememberUpdatedState(a to b)
+    val ends by rememberUpdatedState(if (fixed) null to null else a to b)
     val reduceMotion = LocalReduceMotion.current
     val mapView = remember {
         if (inspection) null else try {

@@ -272,6 +272,7 @@ fun TripDetailScreen(
         )
     }
     var sharing by rememberSaveable { mutableStateOf(false) }
+    var marking by rememberSaveable { mutableStateOf(false) }
     // A stop or leg tapped in the timeline: where the map flies to, and the stop's spot.
     var focus by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     // Naming a parked stop from the timeline.
@@ -667,6 +668,7 @@ fun TripDetailScreen(
                         )
                         // Four groups: look closer, change the trip, take it elsewhere, remove it.
                         entry(R.string.segment_select, state.routes.isNotEmpty()) { onSegment() }
+                        if (trip?.passenger == false) entry(R.string.route_mark, state.routes.isNotEmpty()) { marking = true }
                         entry(R.string.sighting_add, state.routes.isNotEmpty()) { onSighting(0) }
                         HorizontalDivider()
                         entry(R.string.detail_trim, state.chart.size > 2) { editPoint = 0; edit = EditMode.TRIM }
@@ -682,6 +684,7 @@ fun TripDetailScreen(
         }
     }
 
+    if (marking) com.canis.hejje.ui.routes.MarkRoute(tripId, f) { marking = false }
     if (sharing && trip != null) {
         // Hidden places are cut out before anything is drawn; no name of the trip is on the picture, for it could tell one.
         var hidden by remember { mutableStateOf<List<com.canis.hejje.domain.Zone>?>(null) }

@@ -1,46 +1,38 @@
 package com.canis.hejje.data
 
-import com.canis.hejje.domain.BackupRoadSegment
-import com.canis.hejje.domain.BackupSighting
-import com.canis.hejje.data.db.RoadSegmentEntity
-import com.canis.hejje.data.db.SavedViewEntity
-import com.canis.hejje.data.db.SightingEntity
-import com.canis.hejje.domain.BackupView
-import com.canis.hejje.domain.ViewsFile
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
+import androidx.room.withTransaction
 import com.canis.hejje.BuildConfig
 import com.canis.hejje.R
+import com.canis.hejje.data.db.ChangeEntity
 import com.canis.hejje.data.db.HejjeDb
+import com.canis.hejje.data.db.RoadSegmentEntity
+import com.canis.hejje.data.db.SavedViewEntity
+import com.canis.hejje.data.db.SightingEntity
+import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.BackupFile
+import com.canis.hejje.domain.BackupRoadSegment
 import com.canis.hejje.domain.BackupSegment
+import com.canis.hejje.domain.BackupSighting
 import com.canis.hejje.domain.BackupTrip
+import com.canis.hejje.domain.BackupView
 import com.canis.hejje.domain.BackupZone
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.ProcessorConfig
 import com.canis.hejje.domain.Segment
+import com.canis.hejje.domain.SyncMeta
 import com.canis.hejje.domain.TripProcessor
+import com.canis.hejje.domain.TripsOneByOne
 import com.canis.hejje.domain.Vehicle
+import com.canis.hejje.domain.ViewsFile
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.sync.SameDrive
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.json.decodeFromStream
-import kotlinx.serialization.json.encodeToStream
 import java.io.BufferedInputStream
-import androidx.room.withTransaction
-import com.canis.hejje.data.db.ChangeEntity
-import com.canis.hejje.data.db.TripEntity
-import com.canis.hejje.domain.SyncMeta
-import com.canis.hejje.domain.TripsOneByOne
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDate
@@ -49,6 +41,14 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 
 /** How a backup into the chosen folder went. [NO_FOLDER]: it is gone, or no longer open to Hejje. */
 enum class FolderBackup { DONE, OFF, NO_FOLDER, FAILED }
@@ -121,7 +121,7 @@ class BackupManager(
 
     /** Writes everything into one file, a trip at a time. */
     suspend fun writeBackup(out: OutputStream): Written = withContext(Dispatchers.IO) {
-        val head = HejjeJson.encodeToString(BackupFile.serializer(), meta().copy(exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME, views = views(), moments = db.moments().all().map { it.packed() }))
+        val head = HejjeJson.encodeToString(BackupFile.serializer(), meta().copy(exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME, views = views(), moments = db.moments().all().map { it.packed() }, routes = db.routes().all().map { it.packed() }))
         val at = head.indexOf(NO_TRIPS) + NO_TRIPS.length - 1
         val written = HashSet<String>()
         val unread = HashSet<String>()
@@ -349,6 +349,8 @@ class BackupManager(
         addViews(file.views)
         val have = db.moments().all().map { it.uuid }.toSet()
         file.moments.filter { it.uuid !in have }.forEach { db.moments().upsert(it.entity()) }
+        val said = db.routes().all().map { it.uuid }.toSet()
+        file.routes.filter { it.uuid !in said }.forEach { db.routes().upsert(it.entity()) }
         val zones = db.zones().all()
         file.zones.filter { z -> zones.none { it.lat == z.lat && it.lon == z.lon && it.radiusM == z.radiusM } }
             .forEach { db.zones().upsert(ZoneEntity(0, it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose)) }

@@ -4,8 +4,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import com.canis.hejje.HejjeApp
-import com.canis.hejje.data.db.MomentEntity
 import com.canis.hejje.data.db.HejjeDb
+import com.canis.hejje.data.db.MomentEntity
+import com.canis.hejje.data.db.RouteEntity
 import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.BackupView
 import com.canis.hejje.domain.DriveSim
@@ -18,25 +19,21 @@ import com.canis.hejje.sync.Engine
 import com.canis.hejje.sync.Limits
 import com.canis.hejje.sync.Manifest
 import com.canis.hejje.sync.Pack
-import com.canis.hejje.sync.Store
 import com.canis.hejje.sync.list
+import java.io.File
+import java.io.IOException
+import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.IOException
-import kotlin.random.Random
 
 /** Phones that each write in their own folder of one pretend GitHub: whatever happens, nothing is lost and all end the same. */
 @RunWith(RobolectricTestRunner::class)
@@ -86,7 +83,7 @@ class PhoneSyncTest {
         /** All a person can see, and all that was recorded. */
         suspend fun all(): Map<String, Any> = trips.all().associate { t ->
             t.uuid to listOf(t.note, t.startPlace, t.endPlace, t.vehicleId, t.passenger, trips.tagNames(t.id).sorted(), Content.drive(trips.segments(t.id)), trips.raw(t.id).map(Content::raw))
-        } + db.zones().all().associate { "z" + it.lat to it.copy(id = 0) } + db.savedViews().all().associate { it.uuid to it.copy(id = 0) } + db.moments().all().associate { "m" + it.uuid to it.copy(id = 0) }
+        } + db.zones().all().associate { "z" + it.lat to it.copy(id = 0) } + db.savedViews().all().associate { it.uuid to it.copy(id = 0) } + db.moments().all().associate { "m" + it.uuid to it.copy(id = 0) } + db.routes().all().associate { "r" + it.uuid to it.copy(id = 0) }
     }
 
     @After fun close() = devices.forEach { it.sync.store.db.close(); it.db.close(); it.context.getSharedPreferences("github-backup", Context.MODE_PRIVATE).edit().clear().commit(); it.context.filesDir.deleteRecursively() }
@@ -815,6 +812,32 @@ class PhoneSyncTest {
         assertEquals("${bad.size} of $SEEDS:\n" + bad.take(12).joinToString("\n"), 0, bad.size)
     }
 
+    @Test fun routes_travel_joinPartByPart_andNoneIsLost() = runBlocking {
+        val a = Device("a", 0); val b = Device("b", 0)
+        val loop = RouteEntity(0, "one", "", "CAR", 12.9, 77.5, 12.9, 77.5, 13.4, 77.7, true, false, 6_000, 6_000)
+        val way = RouteEntity(0, "two", "Work", "MOTORBIKE", 12.9, 77.5, 13.0, 77.6, null, null, true, false, 7_000, 7_000)
+        a.db.routes().upsert(loop); a.db.routes().upsert(way)
+        a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals("nothing made up for what is not known", listOf(loop, way), b.db.routes().all().map { it.copy(id = 0) })
+        // Named on one, hidden on the other.
+        real += 1000; a.db.routes().upsert(a.db.routes().all()[0].copy(name = "Nandi", editedAt = 8_000))
+        real += 1000; b.db.routes().upsert(b.db.routes().all()[0].copy(hidden = true, editedAt = 9_000))
+        a.gh.syncBoth(); b.gh.syncBoth(); a.gh.syncBoth()
+        for (x in listOf(a, b)) x.db.routes().all()[0].let { assertEquals("Nandi" to true, it.name to it.hidden) }
+        assertEquals(a.all(), b.all())
+    }
+
+    /** Marks a route, or says something else about one. */
+    private suspend fun route(x: Device, r: Random) {
+        val m = x.db.routes().all().randomOrNull(r)
+        when {
+            m == null || r.nextInt(3) == 0 -> x.db.routes().upsert(RouteEntity(0, "r-${r.nextLong()}", "", "CAR", 12.5, 77.5, 13.0, 77.0, if (r.nextBoolean()) 13.2 else null, null, true, false, 6_000, 6_000))
+            r.nextBoolean() -> x.db.routes().upsert(m.copy(name = "n ${r.nextInt(50)}"))
+            r.nextBoolean() -> x.db.routes().upsert(m.copy(hidden = !m.hidden))
+            else -> x.db.routes().upsert(m.copy(marked = !m.marked))
+        }
+    }
+
     /** Marks, says more about, or removes a moment. */
     private suspend fun moment(x: Device, r: Random) {
         val m = x.db.moments().all().randomOrNull(r)
@@ -853,7 +876,7 @@ class PhoneSyncTest {
                 11 -> trip?.let { did("roads") { x.trips.replaceSegments(it.id, x.trips.segments(it.id).map { s -> Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, .9f, s.data.route))) }) } }
                 12 -> trip?.let { did("looks up") { look(x, it.uuid, "m$n") } }
                 13 -> if (r.nextBoolean()) x.backup.putViews(listOf(BackupView("v${r.nextInt(2)}", "sql", "Q", "SELECT ${r.nextInt(9)}", 5, 5))) else x.db.zones().all().randomOrNull(r)?.let { x.db.zones().upsert(it.copy(name = "place ${r.nextInt(100)}")) } ?: x.db.zones().upsert(ZoneEntity(0, "new", 1.0 + r.nextInt(5), 2.0, 100.0))
-                14 -> when (r.nextInt(4)) { 0 -> x.restart(); 1 -> x.sync.notice(); else -> moment(x, r) }
+                14 -> when (r.nextInt(5)) { 0 -> x.restart(); 1 -> x.sync.notice(); 2 -> route(x, r); else -> moment(x, r) }
                 else -> {
                     val at = if (x.gh.config.value.repo == "me/fresh") fresh else hub
                     val other = d.filter { it !== x }.random(r)

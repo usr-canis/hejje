@@ -15,6 +15,7 @@ import com.canis.hejje.recording.RecordingController
 import com.canis.hejje.recording.TripFinalizer
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.work.Work
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +25,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
-import java.io.File
 
 /** Hand-wired dependencies; one instance for the whole app. */
 class AppContainer(val app: Application) {
@@ -80,7 +80,9 @@ class AppContainer(val app: Application) {
     /** Where the weather was kept before trips kept their own (until 1.51). */
     private val weatherDir = File(app.cacheDir, "weather")
 
-    val similar = com.canis.hejje.data.SimilarDrives(trips)
+    val ways = com.canis.hejje.data.Ways(trips)
+    val similar = com.canis.hejje.data.SimilarDrives(trips, ways)
+    val routes = com.canis.hejje.data.RouteBook(this)
     val places = PlaceRepository(db.places(), http, trips, settings, java.io.File(app.filesDir, "via-names.json")) {
         db.zones().all().filter { it.hide }.map { com.canis.hejje.domain.Zone(it.lat, it.lon, it.radiusM) }
     }

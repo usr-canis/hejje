@@ -232,6 +232,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
     var focus by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
+    var marking by remember { mutableStateOf(false) }
     var newTag by remember { mutableStateOf(false) }
     val hasFuel = o.obd?.fuel != null && o.routes.any { it.fuel != null }
     val byFuel = hasFuel && settings.routeByFuel
@@ -304,6 +305,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                 DropdownMenu(menu, { menu = false }) {
                     @Composable fun entry(text: String, action: () -> Unit) = DropdownMenuItem({ Text(text) }, { menu = false; action() })
                     entry(stringResource(R.string.segment_select)) { to(Over.Stretch(trip = number, part = true)) }
+                    if (!trip.passenger) entry(stringResource(R.string.route_mark)) { marking = true }
                     entry(stringResource(R.string.sighting_add)) { to(Over.Sighting(number, 0)) }
                     entry("Change the names of start and end") { naming = true }
                     entry("Save the end as a place") {
@@ -389,7 +391,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                 }
             }
         }
-        if (usual.drive != null || usual.segments.isNotEmpty()) item(key = "usual") { UsualSection(usual, f, onSimilar = { to(Over.Similar(number)) }, onSaved = { to(Over.Stretch(saved = it)) }) }
+        if (usual.drive != null || usual.segments.isNotEmpty()) item(key = "usual") { UsualSection(usual, f, onSimilar = { to(Over.Route(number, true)) }, onSaved = { to(Over.Stretch(saved = it)) }) }
         if (wild.places.isNotEmpty() || mine.isNotEmpty()) item(key = "wild") {
             WildlifeSection(wild, mine, f, onPlace = { wildPlace = it }, onSighting = { to(Over.Sighting(number, it)) }, onAdd = { to(Over.Sighting(number, 0)) })
         }
@@ -431,6 +433,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             Field(name, { name = it.take(24) }, singleLine = true, placeholder = { Text(stringResource(R.string.detail_tag_name)) })
         }
     }
+    if (marking) com.canis.hejje.ui.routes.MarkRoute(number, f) { marking = false }
     if (naming) {
         var from by remember { mutableStateOf(trip.startPlace.orEmpty()) }
         var to by remember { mutableStateOf(trip.endPlace.orEmpty()) }

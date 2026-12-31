@@ -4,14 +4,16 @@ import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.domain.roads.Mvt
 import com.canis.hejje.domain.roads.TileKey
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONException
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * Road map tiles (OpenFreeMap vector tiles, z14) for matching drives to the roads, kept on the
@@ -79,7 +81,7 @@ class RoadTiles(private val http: OkHttpClient, private val dir: File, private v
         template?.takeIf { now - templateAt < DAY_MS }?.let { return it }
         http.newCall(Request.Builder().url(com.canis.hejje.ui.map.MapStyle.TILES).build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("Tile list: HTTP ${r.code}")
-            val url = try { JSONObject(r.body?.string() ?: "").getJSONArray("tiles").getString(0) } catch (e: JSONException) { throw IOException("Tile list: not readable", e) }
+            val url = runCatching { Json.parseToJsonElement(r.body?.string() ?: "").jsonObject.getValue("tiles").jsonArray.first().jsonPrimitive.content }.getOrElse { throw IOException("Tile list: not readable", it) }
             template = url
             templateAt = now
             return url

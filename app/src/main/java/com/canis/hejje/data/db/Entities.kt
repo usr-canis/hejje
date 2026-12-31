@@ -274,6 +274,26 @@ data class MomentEntity(
     val editedAt: Long,
 )
 
+/** What the person said about a route of theirs, see [com.canis.hejje.domain.RouteMark]. Never deleted: one no longer wanted only says so. */
+@Entity(tableName = "routes", indices = [Index(value = ["uuid"], unique = true)])
+data class RouteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val uuid: String,
+    val name: String,
+    /** A [com.canis.hejje.domain.VehicleKind] by name. */
+    val kind: String,
+    val aLat: Double,
+    val aLon: Double,
+    val bLat: Double,
+    val bLon: Double,
+    val viaLat: Double?,
+    val viaLon: Double?,
+    val marked: Boolean,
+    val hidden: Boolean,
+    val createdAt: Long,
+    val editedAt: Long,
+)
+
 /** A saved segment: a piece of road between two points, in that direction, to compare drives on. */
 @Entity(tableName = "road_segments")
 data class RoadSegmentEntity(

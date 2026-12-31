@@ -281,8 +281,8 @@ fun countUp(target: Float): Float {
 
 /** Tiny route outline drawn from the stored thumbnail points; no map tiles involved. */
 @Composable
-fun RouteThumb(thumb: ByteArray, modifier: Modifier = Modifier, color: Color = LocalPalette.current.accent) {
-    val background = MaterialTheme.colorScheme.surfaceContainer
+fun RouteThumb(thumb: ByteArray, modifier: Modifier = Modifier, color: Color = LocalPalette.current.accent, back: Color = MaterialTheme.colorScheme.surfaceContainer) {
+    val background = back
     Canvas(modifier) {
         drawRoundRect(background, cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()))
         val n = thumb.size / 2

@@ -16,9 +16,9 @@ import com.canis.hejje.sync.Store
 import com.canis.hejje.sync.SyncStop
 import com.canis.hejje.sync.Things
 import com.canis.hejje.sync.TripFields
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.io.File
 
 /** What is on GitHub could not be restored completely. Nothing here was changed. */
 class NotWhole : java.io.IOException("Not whole")
@@ -188,7 +188,7 @@ class PhoneSync(
     }
 
     /** What a restore brings besides trips. */
-    private suspend fun others(db: HejjeDb) = db.zones().all().size + db.roadSegments().all().size + db.sightings().all().size + db.savedViews().all().size + db.moments().all().size + db.trips().tags().size
+    private suspend fun others(db: HejjeDb) = db.zones().all().size + db.roadSegments().all().size + db.sightings().all().size + db.savedViews().all().size + db.moments().all().size + db.routes().all().size + db.trips().tags().size
 
     /** A restored copy waits for Hejje to be opened anew. */
     val restoreWaits: Boolean get() = live?.let { File(it.path + SafeDb.RESTORED + ".ready").exists() } == true
@@ -216,6 +216,6 @@ class PhoneSync(
 
     companion object {
         private const val OLD_KNOWN = "oldKnown"
-        private val NAMED = setOf(Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.MOMENT, Things.VEHICLE)
+        private val NAMED = setOf(Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.MOMENT, Things.ROUTE, Things.VEHICLE)
     }
 }

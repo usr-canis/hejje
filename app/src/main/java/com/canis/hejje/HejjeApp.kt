@@ -36,6 +36,8 @@ class HejjeApp : Application() {
                 container.db.zones().observe(),
                 container.db.sightings().observe(),
                 container.db.savedViews().observe(),
+                container.db.moments().observe(),
+                container.db.routes().observe(),
                 // The vehicles and the other backed-up settings (not the phone's own state).
                 container.settings.data.map { container.settings.export(it) },
             ),

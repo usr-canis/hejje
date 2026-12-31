@@ -348,6 +348,24 @@ interface SightingDao {
 }
 
 @Dao
+interface RouteDao {
+    @Query("SELECT * FROM routes ORDER BY createdAt, uuid")
+    fun observe(): Flow<List<RouteEntity>>
+
+    @Query("SELECT * FROM routes ORDER BY createdAt, uuid")
+    suspend fun all(): List<RouteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(route: RouteEntity): Long
+
+    @Query("DELETE FROM routes WHERE uuid = :uuid")
+    suspend fun delete(uuid: String)
+
+    @Query("DELETE FROM routes")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface MomentDao {
     @Query("SELECT * FROM moments ORDER BY time DESC, id DESC")
     fun observe(): Flow<List<MomentEntity>>

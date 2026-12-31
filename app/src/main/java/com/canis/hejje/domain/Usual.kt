@@ -122,6 +122,15 @@ class Course private constructor(private val lat: DoubleArray, private val lon: 
     /** The part of the longer way round that both drives have in common, 0 to 1. */
     fun common(other: Course): Double = min(share(other), other.share(this))
 
+    /** Whether it went within [reachM] of a place. */
+    fun passes(la: Double, lo: Double, reachM: Double): Boolean = (0 until size).any { Geo.distance(lat[it], lon[it], la, lo) <= reachM }
+
+    /** The point of it farthest from a place. */
+    fun farthest(la: Double, lo: Double): Pair<Double, Double>? = (0 until size).maxByOrNull { Geo.distance(lat[it], lon[it], la, lo) }?.let { lat[it] to lon[it] }
+
+    /** The points of this way that [other] did not take, one every 100 m. */
+    fun without(other: Course): List<Pair<Double, Double>> = (0 until size).filter { !other.has(this, it) }.map { lat[it] to lon[it] }
+
     /** The place on this way that lies farthest from [other]: what tells the two routes apart. */
     fun apart(other: Course): Pair<Double, Double>? = (0 until size step 5).filter { !other.has(this, it) }.maxByOrNull { i ->
         (0 until other.size step 5).minOfOrNull { j -> Geo.distance(lat[i], lon[i], other.lat[j], other.lon[j]) } ?: 0.0

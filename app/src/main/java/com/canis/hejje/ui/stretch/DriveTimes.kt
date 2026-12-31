@@ -16,8 +16,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +40,7 @@ import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Usual
 import com.canis.hejje.ui.components.Blob
+import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.detail.dayOf
 import com.canis.hejje.ui.theme.LocalPalette
 import java.time.Instant
@@ -114,6 +118,25 @@ internal fun ByHour(s: List<ChartDrive>, text: (Long) -> String) =
     Parts(remember(s) { byHour(s) }.map { (h, of) -> Triple(stringResource(R.string.times_hour, h, (h + 1) % 24), of.size, Usual.quartile(of.map { it.ms }, 0.5)) }, text)
 
 internal fun byHour(s: List<ChartDrive>, zone: ZoneId = ZoneId.systemDefault()): Map<Int, List<ChartDrive>> = s.groupBy { Instant.ofEpochMilli(it.start).atZone(zone).hour }.toSortedMap()
+
+/** The same for each month it was driven in; those long ago are opened. */
+@Composable
+internal fun ByMonth(s: List<ChartDrive>, text: (Long) -> String) {
+    val months = remember(s) { byMonth(s).toList() }
+    var all by rememberSaveable { mutableStateOf(false) }
+    val zone = ZoneId.systemDefault()
+    val year = java.time.LocalDate.now(zone).year
+    val some = if (all || months.size <= MONTHS + 1) months else months.takeLast(MONTHS)
+    Parts(some.map { (m, of) ->
+        Triple(java.time.format.DateTimeFormatter.ofPattern(if (m.year == year) "LLL" else "LLL yy").format(m), of.size, Usual.quartile(of.map { it.ms }, 0.5))
+    }, text)
+    if (some.size < months.size) TextAction({ all = true }) { Text(pluralStringResource(R.plurals.times_months_more, months.size - some.size, months.size - some.size)) }
+}
+
+private const val MONTHS = 12
+
+internal fun byMonth(s: List<ChartDrive>, zone: ZoneId = ZoneId.systemDefault()): Map<java.time.YearMonth, List<ChartDrive>> =
+    s.groupBy { java.time.YearMonth.from(Instant.ofEpochMilli(it.start).atZone(zone)) }.toSortedMap()
 
 @Composable
 private fun Parts(parts: List<Triple<String, Int, Long>>, text: (Long) -> String) {

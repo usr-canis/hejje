@@ -4,18 +4,18 @@ import android.content.Context
 import com.canis.hejje.data.AnalyseDb
 import com.canis.hejje.data.LandTiles
 import com.canis.hejje.data.PlaceRepository
-import com.canis.hejje.data.SimilarDrives
-import com.canis.hejje.data.WildlifeRecords
-import com.canis.hejje.domain.Reserves
-import java.io.File
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.SettingsStore
+import com.canis.hejje.data.SimilarDrives
 import com.canis.hejje.data.TripRepository
+import com.canis.hejje.data.WildlifeRecords
 import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.desktop.Desk
 import com.canis.hejje.domain.Garage
+import com.canis.hejje.domain.Reserves
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.insights.RoadLines
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -68,7 +68,11 @@ class AppContainer(val desk: Desk, val scope: CoroutineScope) {
     class Backed(val on: Boolean)
     class Github(val config: kotlinx.coroutines.flow.StateFlow<Backed>)
     val github = Github(desk.state.map { Backed(it.connected) }.stateIn(scope, SharingStarted.Eagerly, Backed(false)))
-    val similar = SimilarDrives(trips)
+    val ways = com.canis.hejje.data.Ways(trips)
+    val similar = SimilarDrives(trips, ways)
+    val routes = com.canis.hejje.data.RouteBook(this)
+    /** The roads' names, for telling the roads of a route apart. */
+    val roadTiles = com.canis.hejje.data.RoadTiles(http, File(Desk.cache(), "road-tiles"))
     /** The trips unpacked for Ask Engine: only a copy, one for each library. */
     val analyse = AnalyseDb(app, db, trips, { settings.current }, { it.label(app) })
 }

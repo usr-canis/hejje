@@ -9,10 +9,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import com.canis.hejje.domain.HejjeJson
-import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import kotlinx.serialization.Serializable
 
 /** The trips' database could not be made ready for this version. The one from before is untouched. */
 class UpgradeStop(val why: SafeDb.Problem) : IOException(why.name)
@@ -226,7 +226,9 @@ object SafeDb {
         ).joinToString("|") { one(it) }
         // Not there yet in a database from before 1.53.
         val moments = if ("moments" in c.rows) "|" + one("SELECT group_concat(uuid || kind || name || note || editedAt || coalesce(lat, '')) FROM moments") else ""
-        return Fingerprint(c.copy(rows = c.rows - setOf("log", "places", "changes", "stop_asks")), text + moments)
+        // From 1.54.
+        val routes = if ("routes" in c.rows) "|" + one("SELECT group_concat(uuid || name || marked || hidden || editedAt) FROM routes") else ""
+        return Fingerprint(c.copy(rows = c.rows - setOf("log", "places", "changes", "stop_asks")), text + moments + routes)
     }
 
     /** The restored database is whole and checked: it takes its place when Hejje next starts. */

@@ -5,6 +5,79 @@
     <!-- Tabs -->
     <string name="tab_trips">Trips</string>
     <string name="tab_insights">Insights</string>
+    <string name="routes_title">My routes</string>
+    <string name="routes_section">Routes</string>
+    <string name="routes_note">A route is here once you drove it on 5 different days within 2 months, or when you mark one of its trips. Two drives are the same route when both ends are within 300 m of each other, in the same direction and the same kind of vehicle. A different road between the same ends has figures of its own.</string>
+    <string name="routes_empty">None yet. A route comes by itself once you drove it on 5 different days within 2 months, or mark any trip.</string>
+    <string name="routes_none_yet">Your routes and segments come here once you have driven.</string>
+    <string name="routes_hidden">Hidden</string>
+    <plurals name="route_count">
+        <item quantity="one">%d route</item>
+        <item quantity="other">%d routes</item>
+    </plurals>
+    <plurals name="segment_count">
+        <item quantity="one">%d segment</item>
+        <item quantity="other">%d segments</item>
+    </plurals>
+    <plurals name="route_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="route_roads_more">
+        <item quantity="one">%d more road</item>
+        <item quantity="other">%d more roads</item>
+    </plurals>
+    <plurals name="route_left_out">
+        <item quantity="one">%d drive with much of its GPS missing is in the list, but not in these figures.</item>
+        <item quantity="other">%d drives with much of their GPS missing are in the list, but not in these figures.</item>
+    </plurals>
+    <plurals name="route_mark_drives">
+        <item quantity="one">%d drive went between these two places so far. It is counted, and new ones are added by themselves.</item>
+        <item quantity="other">%d drives went between these two places so far. All are counted, and new ones are added by themselves.</item>
+    </plurals>
+    <plurals name="times_months_more">
+        <item quantity="one">Show %d earlier month</item>
+        <item quantity="other">Show %d earlier months</item>
+    </plurals>
+    <string name="times_by_month">By month</string>
+    <string name="route_mark_first">This is the first drive between these two places. New ones are added by themselves.</string>
+    <string name="route_unnamed">Route</string>
+    <string name="route_round">%1$s and back</string>
+    <string name="route_round_via">%1$s and back, via %2$s</string>
+    <string name="route_road">Road %1$d</string>
+    <string name="route_road_drives">%1$s: %2$s</string>
+    <string name="route_latest_took">latest %1$s</string>
+    <string name="route_latest">Latest</string>
+    <string name="route_no_drives">No drives any more</string>
+    <string name="route_no_figures">GPS missing on every drive</string>
+    <string name="route_no_figures_long">Too much of the GPS is missing on every drive to say how long this road takes.</string>
+    <string name="route_gps_missing">GPS missing</string>
+    <string name="route_marked">Marked by you</string>
+    <string name="route_mark_trip">Mark a trip as my route</string>
+    <string name="route_mark">Mark as my route</string>
+    <string name="route_unmark">No longer my route</string>
+    <string name="route_marked_done">Marked as your route</string>
+    <string name="route_unmarked">No longer marked</string>
+    <string name="route_hide">Hide this route</string>
+    <string name="route_show">Show this route again</string>
+    <string name="route_hidden_done">Route hidden</string>
+    <string name="route_shown_done">Route shown again</string>
+    <string name="route_name">Name</string>
+    <string name="route_rename_note">Left empty, it is called by the places at its ends.</string>
+    <string name="route_back_too">The way back too</string>
+    <string name="route_back_none">Not driven yet</string>
+    <string name="route_choose">Choose a trip</string>
+    <string name="route_choose_hint">Search a place or a note</string>
+    <string name="route_since">%1$s on %2$s, since %3$s</string>
+    <string name="route_half">half took %1$s to %2$s</string>
+    <string name="route_beside">Your roads, side by side</string>
+    <string name="route_beside_note">Each figure is the middle one of the drives on that road: half had less, half had more. Fuel is an estimate (≈), from drives the OBD adapter saw whole.</string>
+    <string name="route_usual_time">Usual time</string>
+    <string name="route_fuel">Fuel</string>
+    <string name="route_last">Last driven</string>
+    <string name="route_drives">Drives</string>
+    <string name="route_more">More about this route</string>
+    <string name="route_map">Map of %1$s</string>
     <string name="tab_settings">Settings</string>
 
     <!-- Common actions -->
@@ -1084,8 +1157,8 @@
     <string name="heat_less">Less</string>
     <string name="heat_more">More</string>
     <string name="segments_title">Segments</string>
-    <string name="segments_empty">Save a segment from any trip to see how long it usually takes.</string>
-    <string name="segments_about">One stretch of road, over every drive through it, whatever time is chosen above.</string>
+    <string name="segments_empty">Parts of a road. Save one from any trip to see how long it usually takes.</string>
+    <string name="segments_about">Parts of a road, over every drive through them.</string>
     <string name="segments_found_when">Driven three times or more</string>
     <string name="segments_new">Pick two points on a road</string>
     <string name="segments_found">Suggested</string>
@@ -1359,7 +1432,7 @@
     <string name="usual_lately">Lately</string>
     <string name="usual_trend">The latest 5 took %1$s on average, the 5 before %2$s</string>
     <string name="usual_all">All similar drives</string>
-    <string name="usual_all_note">When you set off, other routes</string>
+    <string name="usual_all_note">By hour and month, other roads, every drive</string>
     <string name="usual_segments">Saved segments on this drive</string>
     <string name="usual_segment_last">Last time %1$s</string>
     <string name="usual_segment_two">Before: %1$s and %2$s</string>
@@ -1421,14 +1494,9 @@
     <string name="animal_other">Other</string>
     <string name="usual_joined">%1$s · %2$s</string>
     <string name="vehicle_deleted">Vehicle deleted</string>
-    <string name="similar_none">No other drive goes the same way yet.</string>
     <string name="sighting_none">This trip has no route to place an animal on.</string>
-    <string name="similar_title">Similar drives</string>
-    <string name="similar_routes">Other routes</string>
     <string name="similar_via">Via %1$s</string>
-    <string name="similar_other">Another way</string>
     <string name="similar_usually">usually %1$s</string>
-    <string name="similar_took">took %1$s</string>
     <string name="similar_stood">Standing still %1$s</string>
     <string name="grave_title">Graveyard</string>
     <string name="grave_text">Features that once lived in Hejje. The engine was here too, but he got reincarnated.</string>

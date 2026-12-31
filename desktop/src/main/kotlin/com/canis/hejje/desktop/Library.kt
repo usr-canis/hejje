@@ -92,7 +92,7 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
     // ---- As sync sees it ----
 
     override val keepsHeld get() = true
-    override val kinds = listOf(Things.DEVICE, Things.VEHICLE, Things.TAG, Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.MOMENT, Things.ADAPTERS, Engine.TRIP, Engine.EXTRA)
+    override val kinds = listOf(Things.DEVICE, Things.VEHICLE, Things.TAG, Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.MOMENT, Things.ROUTE, Things.ADAPTERS, Engine.TRIP, Engine.EXTRA)
 
     override suspend fun notice(store: Store) = db.tx {
         store.edit(Things.DEVICE, store.device, "name", NAME)

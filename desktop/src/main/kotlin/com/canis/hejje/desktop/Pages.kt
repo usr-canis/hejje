@@ -121,7 +121,7 @@ fun AboutPage(back: (() -> Unit)?) = Rows(stringResource(R.string.settings_about
             Note(stringResource(R.string.about_meaning))
         }
         SectionTitle("Keyboard")
-        Text("Ctrl+1, 2, 3, 4: Trips, Insights, Ask Engine, Settings\nCtrl+F: search\nCtrl+R: sync\nPage Down, Page Up: the next trip, the one before\nCtrl+plus, Ctrl+minus: the map closer, farther\nEscape: back", style = MaterialTheme.typography.bodyLarge)
+        Text("Ctrl+1, 2, 3, 4, 5: Trips, My routes, Insights, Ask Engine, Settings\nCtrl+F: search\nCtrl+R: sync\nPage Down, Page Up: the next trip, the one before\nCtrl+plus, Ctrl+minus: the map closer, farther\nEscape: back", style = MaterialTheme.typography.bodyLarge)
         SectionTitle("On the phone only")
         Text("Recording and the live map, the parked car, car and adapter settings, trimming, splitting, joining and deleting trips, sharing pictures and PDFs.", style = MaterialTheme.typography.bodyLarge)
         SectionTitle(stringResource(R.string.about_credits_title))

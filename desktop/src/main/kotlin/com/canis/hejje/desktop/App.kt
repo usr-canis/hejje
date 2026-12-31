@@ -87,9 +87,10 @@ import com.canis.hejje.ui.components.LocalPageBesideMap
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.UndoHost
 import com.canis.hejje.ui.detail.SightingScreen
-import com.canis.hejje.ui.detail.SimilarScreen
 import com.canis.hejje.ui.insights.InsightsScreen
 import com.canis.hejje.ui.insights.RoadsScreen
+import com.canis.hejje.ui.routes.RouteScreen
+import com.canis.hejje.ui.routes.RoutesScreen
 import com.canis.hejje.ui.settings.ZonesScreen
 import com.canis.hejje.ui.stretch.SectionScreen
 import com.canis.hejje.ui.stretch.StretchScreen
@@ -101,13 +102,13 @@ import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 
 /** The tabs of the Android app; the others open from Settings, as there. */
-enum class Page { TRIPS, INSIGHTS, ASK, SETTINGS, DISPLAY, PLACES, BACKUP, ABOUT;
+enum class Page { TRIPS, ROUTES, INSIGHTS, ASK, SETTINGS, DISPLAY, PLACES, BACKUP, ABOUT;
     val tab get() = if (ordinal < SETTINGS.ordinal) this else SETTINGS
 }
 
 val LocalKeys = staticCompositionLocalOf { Keys() }
 
-/** Ctrl+1 to 4 the tabs, Ctrl+F search, Ctrl+R sync, Page Up and Down the trip before and after, Ctrl with plus and minus the map, Escape back. */
+/** Ctrl+1 to 5 the tabs, Ctrl+F search, Ctrl+R sync, Page Up and Down the trip before and after, Ctrl with plus and minus the map, Escape back. */
 class Keys {
     var page: (Page) -> Unit = {}
     var search: () -> Unit = {}
@@ -120,7 +121,7 @@ class Keys {
     fun on(e: KeyEvent): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
         if (e.isCtrlPressed) when (e.key) {
-            Key.One -> page(Page.TRIPS); Key.Two -> page(Page.INSIGHTS); Key.Three -> page(Page.ASK); Key.Four, Key.Comma -> page(Page.SETTINGS)
+            Key.One -> page(Page.TRIPS); Key.Two -> page(Page.ROUTES); Key.Three -> page(Page.INSIGHTS); Key.Four -> page(Page.ASK); Key.Five, Key.Comma -> page(Page.SETTINGS)
             Key.F -> search(); Key.R -> sync()
             Key.Plus, Key.Equals, Key.NumPadAdd -> zoom(1.0); Key.Minus, Key.NumPadSubtract -> zoom(-1.0)
             else -> return false
@@ -147,7 +148,8 @@ private val READ = 760.dp
 sealed interface Over {
     data class Trip(val id: String) : Over
     data class Roads(val kind: PeriodKind, val back: Int, val who: String) : Over
-    data class Similar(val trip: Long) : Over
+    /** The route a trip is on; [mine]: looked at from that very trip. */
+    data class Route(val trip: Long, val mine: Boolean = false) : Over
     data class Sighting(val trip: Long, val id: Long) : Over
     /** Picking a segment: on one drive ([part]), a kept one, or one that was found, with the name to suggest. */
     data class Stretch(val trip: Long? = null, val part: Boolean = false, val saved: Long? = null, val points: List<Double>? = null, val name: String? = null) : Over
@@ -219,8 +221,9 @@ fun App(desk: Desk, work: CoroutineScope, keys: Keys, first: Page = Page.TRIPS, 
                         val up = if (wide) null else ({ page = Page.SETTINGS })
                         when (page) {
                             Page.TRIPS -> TripsList(memory, desk, state, keys, searches, trip.takeIf { wide }, onSync = { go(Page.BACKUP) }) { trip = it; open.clear(); full.on = false }
+                            Page.ROUTES -> RoutesScreen({ show(Over.Route(it)) }, { show(Over.Stretch()) }, { show(Over.Stretch(saved = it)) }) { at, name -> show(Over.Stretch(points = at.toList(), name = name)) }
                             Page.INSIGHTS -> InsightsScreen(
-                                onTrip = toTrip, onNewSegment = { show(Over.Stretch()) }, onSegment = { show(Over.Stretch(saved = it)) }, onFound = { at, name -> show(Over.Stretch(points = at.toList(), name = name)) },
+                                onTrip = toTrip,
                                 onRoads = { k, b, w -> show(Over.Roads(k, b, w)) }, onAnalyse = { k, b, w -> ask = AnalyseViewModel(container, SavedStateHandle(), start(k, b, w)); page = Page.ASK },
                                 beside = if (wide) ({ BesideEachOther(it) }) else null,
                             )
@@ -240,7 +243,7 @@ fun App(desk: Desk, work: CoroutineScope, keys: Keys, first: Page = Page.TRIPS, 
                     when (o) {
                         is Over.Trip -> TripView(desk, state, o.id, up, ::show) { if (page == Page.TRIPS && open.isEmpty()) trip = it else show(Over.Trip(it)) }
                         is Over.Roads -> RoadsScreen(o.kind, o.back, o.who, onBack = leave, onTrip = toTrip)
-                        is Over.Similar -> SimilarScreen(o.trip, onBack = leave, onTrip = toTrip)
+                        is Over.Route -> RouteScreen(o.trip, o.mine, onBack = leave, onTrip = toTrip)
                         is Over.Sighting -> SightingScreen(o.trip, o.id, onBack = leave)
                         is Over.Stretch -> StretchScreen(o.trip, leave, { t, a, b -> show(Over.Section(t, a, b)) }, o.part, o.saved, o.points?.toDoubleArray(), o.name)
                         is Over.Section -> SectionScreen(o.trip, o.from, o.to, onBack = leave, onTrip = toTrip)
@@ -281,6 +284,7 @@ fun App(desk: Desk, work: CoroutineScope, keys: Keys, first: Page = Page.TRIPS, 
                                     Box(Modifier.widthIn(max = READ)) { if (page == Page.SETTINGS) DisplayPage(desk, prefs, null) else pane() }
                                 }
                             }
+                            Page.ROUTES -> Box(Modifier.weight(1f).fillMaxHeight(), Alignment.TopCenter) { if (top != null) shown(top, ::back) else Box(Modifier.widthIn(max = READ)) { pane() } }
                             else -> Box(Modifier.weight(1f).fillMaxHeight()) { if (top != null) shown(top, ::back) else pane() }
                         }
                     }
@@ -299,7 +303,7 @@ fun App(desk: Desk, work: CoroutineScope, keys: Keys, first: Page = Page.TRIPS, 
 private const val EVERY = 15 * 60_000L
 
 private val TABS = listOf(
-    Triple(Page.TRIPS, HejjeIcons.Trips, R.string.tab_trips), Triple(Page.INSIGHTS, HejjeIcons.Insights, R.string.tab_insights), Triple(Page.ASK, HejjeIcons.Ask, R.string.tab_ask), Triple(Page.SETTINGS, HejjeIcons.Settings, R.string.tab_settings),
+    Triple(Page.TRIPS, HejjeIcons.Trips, R.string.tab_trips), Triple(Page.ROUTES, HejjeIcons.Path, R.string.routes_title), Triple(Page.INSIGHTS, HejjeIcons.Insights, R.string.tab_insights), Triple(Page.ASK, HejjeIcons.Ask, R.string.tab_ask), Triple(Page.SETTINGS, HejjeIcons.Settings, R.string.tab_settings),
 )
 
 /** The phone's tabs, at its bottom. */

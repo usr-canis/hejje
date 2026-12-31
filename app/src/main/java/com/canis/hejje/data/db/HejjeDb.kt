@@ -12,7 +12,7 @@ import com.canis.hejje.domain.Extras
     entities = [
         TripEntity::class, SegmentEntity::class, TagEntity::class, TripTagEntity::class,
         ZoneEntity::class, PlaceEntity::class, RawPointEntity::class, LogEntity::class, StopAskEntity::class, ObdPointEntity::class, RoadSegmentEntity::class, SightingEntity::class,
-        TripRawEntity::class, ChangeEntity::class, SavedViewEntity::class, TripExtraEntity::class, MomentEntity::class,
+        TripRawEntity::class, ChangeEntity::class, SavedViewEntity::class, TripExtraEntity::class, MomentEntity::class, RouteEntity::class,
     ],
     version = HejjeDb.VERSION,
     exportSchema = true,
@@ -31,10 +31,11 @@ abstract class HejjeDb : RoomDatabase() {
     abstract fun changes(): ChangeDao
     abstract fun savedViews(): SavedViewDao
     abstract fun moments(): MomentDao
+    abstract fun routes(): RouteDao
     abstract fun extras(): TripExtraDao
 
     companion object {
-        const val VERSION = 14
+        const val VERSION = 15
         const val NAME = "hejje.db"
 
         val PRESET_TAGS = listOf("Work", "Commute", "Road trip", "Errand")
@@ -188,6 +189,18 @@ abstract class HejjeDb : RoomDatabase() {
             }
         }
 
+        /** 1.54.0: the routes a person marked, named or hid. A new table only. */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `routes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`aLat` REAL NOT NULL, `aLon` REAL NOT NULL, `bLat` REAL NOT NULL, `bLon` REAL NOT NULL, `viaLat` REAL, `viaLon` REAL, `marked` INTEGER NOT NULL, `hidden` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `editedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_routes_uuid` ON `routes` (`uuid`)")
+            }
+        }
+
         /** Whatever part of the app changes a trip, the database notes it for the next backup. */
         private fun noteChanges(db: SupportSQLiteDatabase) {
             // Taken off and put back: "or replace" does not work inside a trigger, the outer statement's rule counts.
@@ -218,7 +231,7 @@ abstract class HejjeDb : RoomDatabase() {
             } else {
                 Room.databaseBuilder(context, HejjeDb::class.java, name).openHelperFactory(SafeDb.Factory())
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).addCallback(object : Callback() {
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) = insertPresetTags(db)
                 override fun onOpen(db: SupportSQLiteDatabase) = noteChanges(db)
             }).build()

@@ -5,13 +5,13 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import com.canis.hejje.data.FakeGithub
 import com.canis.hejje.ui.theme.HejjeTheme
+import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.nio.file.Files
 
 /**
  * As in a real window, pages are drawn on the window's thread: Compose tidies up there on its own, and drawing on
@@ -63,7 +63,7 @@ class MapPicturesTest {
             val a = trips.first(); val n = numberOf(a.id)
             val mid = a.trip.startTime + (a.trip.endTime - a.trip.startTime) / 3 to a.trip.startTime + (a.trip.endTime - a.trip.startTime) * 2 / 3
             for ((name, o) in listOf(
-                "similar" to Over.Similar(n), "sighting" to Over.Sighting(n, 0), "part" to Over.Stretch(trip = n, part = true), "section" to Over.Section(n, mid.first, mid.second),
+                "similar" to Over.Route(n, true), "route" to Over.Route(n), "sighting" to Over.Sighting(n, 0), "part" to Over.Stretch(trip = n, part = true), "section" to Over.Section(n, mid.first, mid.second),
                 "segment-new" to Over.Stretch(), "roads" to Over.Roads(com.canis.hejje.domain.PeriodKind.ALL, 0, "mine"),
             )) shot("tiles-$name", d, Page.INSIGHTS, width = 1440, tiles = true, frames = 140, over = listOf(o))
             shot("tiles-spot", d, Page.ASK, width = 1440, tiles = true, frames = 140, over = listOf(Over.Spot))
