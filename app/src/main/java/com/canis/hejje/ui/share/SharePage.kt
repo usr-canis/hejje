@@ -57,6 +57,7 @@ import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.settings.SwitchRow
@@ -95,7 +96,7 @@ fun SharePage(card: ShareCard.Content?, report: suspend () -> TripReport.Content
         HejjeTopBar(stringResource(R.string.share_trip), onBack)
         Segments(
             listOf(stringResource(R.string.share_pdf), stringResource(R.string.share_picture), stringResource(R.string.share_gpx)), kind,
-            Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), icons = listOf(HejjeIcons.Bookmark, HejjeIcons.Map, HejjeIcons.Trips),
+            Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), icons = listOf(HejjeIcons.Doc, HejjeIcons.Map, HejjeIcons.Path),
         ) { kind = it }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (kind) {
@@ -133,10 +134,14 @@ fun SharePage(card: ShareCard.Content?, report: suspend () -> TripReport.Content
                         map = TripReport.map(context, c)
                         asked = true
                     }
-                    LaunchedEffect(content, map) {
+                    var graphs by rememberSaveable { mutableStateOf(true) }
+                    var roads by rememberSaveable { mutableStateOf(true) }
+                    var car by rememberSaveable { mutableStateOf(true) }
+                    val parts = TripReport.Parts(graphs, roads, car)
+                    LaunchedEffect(content, map, graphs, roads, car) {
                         val c = content ?: return@LaunchedEffect
                         page = withContext(Dispatchers.Default) {
-                            createBitmap(TripReport.WIDTH * 2, TripReport.HEIGHT * 2).also { b -> TripReport.draw(context, c, f, map, only = 1) { Canvas(b).apply { scale(2f, 2f) } } }
+                            createBitmap(TripReport.WIDTH * 2, TripReport.HEIGHT * 2).also { b -> TripReport.draw(context, c, f, map, only = 1, parts = parts) { Canvas(b).apply { scale(2f, 2f) } } }
                         }
                     }
                     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { target = it }
@@ -144,17 +149,23 @@ fun SharePage(card: ShareCard.Content?, report: suspend () -> TripReport.Content
                     LaunchedEffect(target, asked) {
                         val uri = target?.takeIf { asked } ?: return@LaunchedEffect
                         val c = content ?: return@LaunchedEffect
-                        val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { TripReport.write(context, c, f, it, map) } }.isSuccess }
+                        val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { TripReport.write(context, c, f, it, map, parts) } }.isSuccess }
                         target = null
                         undo.show(if (ok) saved else failed)
                     }
                     Preview(page, TripReport.WIDTH.toFloat() / TripReport.HEIGHT, !asked, R.string.share_pdf_description)
                     if (asked && map == null) Note(stringResource(R.string.share_no_map))
+                    SectionTitle(stringResource(R.string.share_in_pdf), Modifier.padding(horizontal = ScreenPadding))
+                    RowGroup {
+                        SwitchRow(stringResource(R.string.share_part_graphs), null, graphs) { graphs = it }
+                        if (content?.roads?.isNotEmpty() == true) SwitchRow(stringResource(R.string.road_title), null, roads) { roads = it }
+                        if (content?.obd != null) SwitchRow(stringResource(R.string.share_part_car), stringResource(R.string.share_part_car_note), car) { car = it }
+                    }
                     Note(stringResource(if (cut) R.string.share_pdf_note_cut else R.string.share_pdf_note))
                     MainButton(onClick = { save.launch("$file.pdf") }, Wide, enabled = asked) { Icon(HejjeIcons.Download, null, Modifier.padding(end = 8.dp)); Text(stringResource(R.string.share_save_pdf)) }
                     TonalButton(onClick = {
                         val c = content
-                        if (c != null) scope.launch { runCatching { shareFile(context, "$file.pdf", "application/pdf", shareTitle) { TripReport.write(context, c, f, it, map) } }.onFailure { undo.show(failed) } }
+                        if (c != null) scope.launch { runCatching { shareFile(context, "$file.pdf", "application/pdf", shareTitle) { TripReport.write(context, c, f, it, map, parts) } }.onFailure { undo.show(failed) } }
                     }, Wide, enabled = asked) { Icon(HejjeIcons.Share, null, Modifier.padding(end = 8.dp)); Text(stringResource(R.string.share_send_pdf)) }
                 }
                 else -> {

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import com.canis.hejje.R
 import com.canis.hejje.domain.SavedView
 import com.canis.hejje.domain.Spot
 import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
@@ -140,7 +140,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
                         )
                     }
                 }
-                OutlinedTextField(name, { name = it.take(SavedView.NAME_MAX); own = name.isNotBlank() }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text(stringResource(R.string.analyse_spot_name)) })
+                Field(name, { name = it.take(SavedView.NAME_MAX); own = name.isNotBlank() }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text(stringResource(R.string.analyse_spot_name)) })
                 FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     MainButton(onClick = { haptics.confirm(); vm.askSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_here)) }
                     if (takes) TextButton(onClick = { haptics.confirm(); vm.addSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_add), color = LocalPalette.current.accentText) }
@@ -165,7 +165,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
         item(key = "position") {
             Column {
                 SectionTitle(stringResource(R.string.analyse_position))
-                OutlinedTextField(
+                Field(
                     typed, { s -> typed = s; position(s)?.let { (a, b) -> choose(Spot(a, b), true) } }, Modifier.fillMaxWidth(), singleLine = true,
                     placeholder = { Text("12.9716, 77.5946") }, isError = typed.length > 6 && position(typed) == null,
                     supportingText = { Text(stringResource(R.string.analyse_position_text)) },

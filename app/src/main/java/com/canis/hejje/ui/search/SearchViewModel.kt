@@ -78,7 +78,7 @@ data class Filters(
 }
 
 /** What the screen shows before anything is typed. */
-class StartState(val recent: List<String>, val places: List<String>, val tags: List<String>)
+class StartState(val recent: List<String>, val places: List<String>, val tags: List<String>, val trips: List<TripWithTags> = emptyList())
 
 class SearchViewModel(private val container: AppContainer) : ViewModel() {
     private val query = MutableStateFlow("")
@@ -138,7 +138,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         StartState(
             rec,
             ends.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(8),
-            trips.flatMap { t -> t.tags.map { it.name } }.distinct().sorted(),
+            trips.flatMap { t -> t.tags.map { it.name } }.distinct().sorted(), trips.sortedByDescending { it.trip.startTime },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StartState(emptyList(), emptyList(), emptyList()))
 

@@ -4,14 +4,9 @@
     <color name="icon_background">#1A1C1F</color>
     <color name="window_background">#FCFAF7</color>
     <color name="splash_background">#FCFAF7</color>
-    <!-- Home screen widget: the same card as on the Trips tab. -->
-    <color name="widget_card">#FCFAF7</color>
-    <color name="widget_card_edge">#14000000</color>
-    <color name="widget_text">#1C1711</color>
-    <color name="widget_week">#FFDBCB</color>
-    <color name="widget_parked">#BFEBE6</color>
-    <!-- While recording the widget is dark in both themes, like the app's drive card. -->
+    <!-- The widgets on the home screen. -->
+    <color name="widget_week">#FFC994</color>
+    <color name="widget_parked">#BCE8E7</color>
+    <!-- While recording the Drive widget is dark in the light theme and a little lighter than the night in the dark one. -->
     <color name="widget_drive">#1D1915</color>
-    <color name="widget_drive_edge">#14FFFFFF</color>
-    <color name="widget_drive_accent">#FF7A33</color>
 </resources>

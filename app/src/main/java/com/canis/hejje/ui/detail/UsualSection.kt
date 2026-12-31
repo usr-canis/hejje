@@ -65,7 +65,7 @@ internal fun UsualSection(state: UsualState, f: Formatter, onSimilar: () -> Unit
     Column {
         InfoTitle(
             stringResource(when (u?.n) { 1 -> R.string.usual_title_last; 2 -> R.string.usual_title_two; else -> R.string.usual_title }),
-            stringResource(R.string.usual_note),
+            stringResource(R.string.usual_note), reading = u?.takeIf { it.n > 1 }?.let { pluralStringResource(R.plurals.similar_count, it.n, it.n) },
         )
         if (u != null) {
             when {

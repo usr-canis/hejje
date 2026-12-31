@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -54,6 +53,7 @@ import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.ui.components.AnimalIcons
 import com.canis.hejje.ui.components.Blob
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalUndo
@@ -188,7 +188,7 @@ fun SightingScreen(tripId: Long, id: Long, onBack: () -> Unit) {
                     repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(name, { name = it.take(30) }, Modifier.weight(1f), label = { Text(stringResource(R.string.sighting_name)) }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                    Field(name, { name = it.take(30) }, Modifier.weight(1f), label = { Text(stringResource(R.string.sighting_name)) }, singleLine = true)
                     Spacer(Modifier.size(8.dp))
                     IconButton(onClick = { haptics.tick(); count-- }, enabled = count > 1) { Icon(HejjeIcons.Minus, stringResource(R.string.sighting_fewer), Modifier.size(20.dp)) }
                     val many = stringResource(R.string.sighting_count, count)

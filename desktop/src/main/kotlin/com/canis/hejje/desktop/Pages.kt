@@ -1,21 +1,19 @@
 package com.canis.hejje.desktop
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,6 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
@@ -42,12 +41,12 @@ import com.canis.hejje.ui.settings.SettingRow
 import com.canis.hejje.ui.settings.SwitchRow
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.Wordmark
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** A page of the Android app's Settings: its title, and rows as wide as the page. */
 @Composable
@@ -140,8 +139,8 @@ fun BackupPage(desk: Desk, state: Desk.State, prefs: Prefs, work: CoroutineScope
             } else Note("The private repository your phones back up to. Make a fine-grained token for that one repository, with read and write access to Contents and nothing else.")
             state.error?.let { Note(it, error = !state.offline) }
             SectionTitle(stringResource(R.string.github_where))
-            OutlinedTextField(repo, { repo = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.github_repo)) }, singleLine = true)
-            OutlinedTextField(
+            Field(repo, { repo = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.github_repo)) }, singleLine = true)
+            Field(
                 token, { token = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.github_token)) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                 supportingText = { Text(if (state.connected) stringResource(R.string.github_token_saved) else "Kept in this computer's keyring") },
             )

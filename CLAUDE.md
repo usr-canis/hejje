@@ -21,7 +21,10 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Every left and right edge on a page sits on `ScreenPadding`: text, chips, icons (the icon, not its touch area), the map credit.
 - Reuse the shared pieces (`SectionTitle`, `InfoTitle`, `StatTile`, `Pick`, and in `Shaped`: `PageHead`, `RowOf`, `ListRow`, `ShapeMark`, `MainButton`, `TonalButton`) before making new ones. Every page is made of them.
 - One look (1.53): warm orange, Inter, light and dark, no colours from the wallpaper. The bar at the bottom is Trips, Insights, Ask, and Start beside it; only the chosen one shows its name. Settings and Search are at the top of Trips.
-- The top card on Trips keeps its map. Nothing weekly on it: the week is on the widgets.
+- The top card on Trips keeps its map. Nothing weekly on it: the week is on its widget. Parked, it says where and since when, and one button takes you back there.
+- Three widgets, each with one job: This week, Drive, Parked. The Drive widget follows the recording (`HejjeWidget.shown`): it is never left saying Start during a drive.
+- The timeline begins with the drive as one line (`DriveWave`, `WaveLine`): waves where it moved, straight where it stood, dots parked, and what was not recorded shown as such.
+- One field to write in (`Field`), filled.
 - Shares of a whole (speed, RPM, roads, land) are one bar and under it a list with colour, name, share and value.
 
 ## Trip maps
@@ -66,7 +69,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Fault codes come with the app (`codes.txt`). A maker's own code is said to be one, never guessed.
 
 ## Moments
-- One tap keeps the place and time (`MomentStore`): in the notification, on the live map, on the tall widget. What it was can be said later.
+- One tap keeps the place and time (`MomentStore`): in the notification and on the live map. What it was can be said later.
 - Kinds: Food, Tea or coffee, Fuel, View, Car trouble, Road blocked, Other. A word of the person's own is a kind of its own from then on. Never the word "Noise".
 - They are on the trip, on its map and in Search; no page of their own, no reminders near a place.
 - Private like sightings: in backups, and in nothing shared but the person's own trip PDF, those in private places left out.
@@ -78,6 +81,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 ## Segments
 - One page (`SheetPage`, the trip page's sheet over the map): picking, this drive's stats and all drives. No second page to see the stats.
 - Both ends are dragged on the map and stay on the road of the drive shown. A tap never changes a segment that is already set.
+- The page says the usual time first, then all drives by time (`AllDrives`, the one looked at is the sun) and the parts of the day.
 - The flags stand exactly where the drawn line begins and ends.
 - Another drive counts when it passes near enough to both ends: 5% of the segment's length, at least 40 m and at most 120 m (`Stretches.reach`). A stop with the engine off is left out of its time and shown as parked; a way driven unrecorded ends it (`Stretches.runs`).
 - Times being compared show seconds under an hour (`Formatter.exact`). Removing one can be undone.
@@ -113,7 +117,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - The recording card on Trips has a map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording line, bar or dot anywhere else.
 - While recording, only: speed, distance, time, the road and the place. Never the engine's readings; they are recorded and shown on the trip's page. A warning (`WarningLine`: check engine, hot, battery, adapter lost) always shows, on the card and on the page also with the sheet down, and only while something is wrong. The timeline, speed and elevation stay in the sheet, pulled up.
 - Said aloud are only three things (`EngineVoice`): check engine light, hot engine, battery not charging. Calm words, three times at most in a drive, never during a call, nothing else ever.
-- How well it records is four circles for GPS and four for OBD (`Signals`), wherever a recording shows: page, card, notification, widget. OBD only with an adapter.
+- How well it records is four circles for GPS and four for OBD (`Signals`), wherever a recording shows: page, card, notification. OBD only with an adapter.
 - The page is the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, Stop. Up: the drive so far.
 - No navigation, and no Android Auto: both are gone for good.
 - The vehicle is an arrow (`PuckView`), or the tiger if chosen in Settings › Maps › Live map (`liveTiger`, off at first). The map's look and the striped route are the same for both.

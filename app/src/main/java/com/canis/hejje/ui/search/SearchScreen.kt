@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -99,6 +101,7 @@ import com.canis.hejje.ui.map.MapCircle
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
+import com.canis.hejje.ui.trips.TripCard
 import com.canis.hejje.ui.trips.tripTitle
 import java.time.Instant
 import java.time.LocalDate
@@ -135,7 +138,7 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
         val rows = results
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (rows == null) {
-                startItems(start, vm)
+                startItems(start, vm, f, onTrip)
             } else {
                 if (map == null && text.trim().length >= 2) item(key = "ask-map") {
                     RowGroup(Modifier.padding(top = 8.dp)) { Suggestion(HejjeIcons.Pin, stringResource(R.string.search_map_row, text.trim())) { search() } }
@@ -303,21 +306,30 @@ internal fun DatePick(onDismiss: () -> Unit, onPick: (LocalDate, LocalDate?) -> 
     ) { DateRangePicker(state, Modifier.weight(1f), title = null, headline = null, showModeToggle = false) }
 }
 
-/** Before anything is typed: recent searches, then the places driven to most. */
-private fun LazyListScope.startItems(start: StartState, vm: SearchViewModel) {
+/** Before anything is typed: what was searched last, the places driven to most, and all trips, newest first. */
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.startItems(start: StartState, vm: SearchViewModel, f: Formatter, onTrip: (Long) -> Unit) {
     val pick = { t: String -> vm.type(t); vm.remember(t) }
-    if (start.recent.isNotEmpty()) {
-        item(key = "recent-head") {
-            Row(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Header(stringResource(R.string.search_recent), Modifier.weight(1f))
-                TextButton(onClick = vm::forgetRecent) { Text(stringResource(R.string.action_clear)) }
-            }
-        }
-        itemsIndexed(start.recent, key = { _, it -> "recent-$it" }) { i, it -> RowOf(i, start.recent.size) { Suggestion(HejjeIcons.History, it) { pick(it) } } }
+    @Composable
+    fun words(list: List<String>) = FlowRow(Modifier.padding(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (w in list) Pick(selected = false, onClick = { pick(w) }, label = { Text(w) })
     }
-    if (start.places.isNotEmpty()) {
-        item(key = "places-head") { Header(stringResource(R.string.search_places), Modifier.padding(horizontal = ScreenPadding).padding(top = 28.dp, bottom = 8.dp)) }
-        itemsIndexed(start.places, key = { _, it -> "place-$it" }) { i, it -> RowOf(i, start.places.size) { Suggestion(HejjeIcons.Pin, it) { pick(it) } } }
+    if (start.recent.isNotEmpty()) item(key = "recent") {
+        Row(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Header(stringResource(R.string.search_recent), Modifier.weight(1f))
+            TextButton(onClick = vm::forgetRecent) { Text(stringResource(R.string.action_clear)) }
+        }
+        words(start.recent)
+    }
+    if (start.places.isNotEmpty()) item(key = "places") {
+        Header(stringResource(R.string.search_places), Modifier.padding(horizontal = ScreenPadding).padding(top = 28.dp, bottom = 8.dp))
+        words(start.places)
+    }
+    if (start.trips.isNotEmpty()) {
+        item(key = "all") { Header(stringResource(R.string.search_all_trips), Modifier.padding(horizontal = ScreenPadding).padding(top = 28.dp, bottom = 8.dp)) }
+        itemsIndexed(start.trips, key = { _, t -> t.trip.id }) { i, t ->
+            TripCard(t, f, Modifier.padding(horizontal = ScreenPadding).padding(top = if (i == 0) 0.dp else 3.dp), first = i == 0, last = i == start.trips.lastIndex) { onTrip(t.trip.id) }
+        }
     }
 }
 

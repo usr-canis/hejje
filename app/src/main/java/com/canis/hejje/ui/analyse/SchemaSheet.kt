@@ -15,7 +15,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.SqlText
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.theme.LocalPalette
@@ -53,7 +53,7 @@ fun SchemaSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxHeight()) {
             SheetTitle(stringResource(R.string.query_schema), stringResource(R.string.query_schema_text))
-            OutlinedTextField(
+            Field(
                 find, { find = it }, Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), singleLine = true, placeholder = { Text(stringResource(R.string.query_schema_find)) },
                 leadingIcon = { Icon(HejjeIcons.Search, null) },
             )

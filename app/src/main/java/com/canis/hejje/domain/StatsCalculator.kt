@@ -10,6 +10,7 @@ object StatsCalculator {
     /** Upper limits (km/h) of a car's speed bands; the last band is everything above. See [VehicleKind.bandsKmh]. */
     val BANDS_KMH = VehicleKind.CAR.bandsKmh
     /** Only a stop of 15 minutes or more counts as one (and shows in the timeline). */
+    private const val MIN_WAIT_MS = 30_000L
     const val MIN_STOP_MS = 15 * 60_000L
     /** Standard gravity, m/s², to give accelerations in g. */
     const val G = 9.80665f
@@ -87,6 +88,7 @@ object StatsCalculator {
         val bands = LongArray(bandsKmh.size + 1)
         val cruise = LongArray(400 / CRUISE_STEP_KMH)
         val stops = ArrayList<Stop>()
+        val waits = ArrayList<LongRange>()
         var nightMs = 0L
         var sampledMs = 0L
 
@@ -128,6 +130,16 @@ object StatsCalculator {
 
             // Idle stops: standing still with the car on, between two stretches of driving.
             val still = { i: Int -> p.moving[i] < p.stepMs / 5 }
+            var from = -1
+            for (i in 0..p.size) {
+                if (i < p.size && still(i)) { if (from < 0) from = i; continue }
+                if (from >= 0) {
+                    val a = seg.start + from.toLong() * p.stepMs
+                    val b = min(seg.end, seg.start + i.toLong() * p.stepMs)
+                    if (b - a >= MIN_WAIT_MS) waits += a..b
+                    from = -1
+                }
+            }
             val firstMove = (0 until p.size).firstOrNull { !still(it) }
             val lastMove = (0 until p.size).lastOrNull { !still(it) }
             if (firstMove != null && lastMove != null) {
@@ -202,6 +214,7 @@ object StatsCalculator {
             stoppedMs = stopped,
             maxSpeed = maxSpeed,
             stops = stops.sortedBy { it.start },
+            waits = waits,
             elevGain = gain,
             elevLoss = loss,
             altMin = altMin,

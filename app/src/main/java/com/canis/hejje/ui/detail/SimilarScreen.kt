@@ -38,8 +38,9 @@ import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
+import com.canis.hejje.ui.stretch.AllDrives
+import com.canis.hejje.ui.stretch.ByTimeOfDay
 import com.canis.hejje.ui.stretch.ChartDrive
-import com.canis.hejje.ui.stretch.TimeOfDayChart
 import com.canis.hejje.ui.trips.tripTitle
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,11 +101,15 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
                             stringResource(R.string.similar_best_note, f.duration(best.usualMs), f.duration(worst.usualMs), hour(worst.hour), best.drives, worst.drives),
                         )
                         Spacer(Modifier.height(16.dp))
-                    } else SectionTitle(stringResource(R.string.stretch_by_time))
+                    }
                     val shown = drives + usual.me
-                    TimeOfDayChart(shown.map { ChartDrive(it.start, it.totalMs, it === usual.me) }, Usual.quartile(drives.map { it.totalMs }, 0.5), f) { i ->
+                    val times = shown.map { ChartDrive(it.start, it.totalMs, it === usual.me) }
+                    SectionTitle(stringResource(R.string.times_all))
+                    AllDrives(times, Usual.quartile(drives.map { it.totalMs }, 0.5), f, f::duration) { i ->
                         if (shown[i] !== usual.me) open(shown[i].tripId)
                     }
+                    SectionTitle(stringResource(R.string.stretch_by_time))
+                    ByTimeOfDay(times, f::duration)
                 }
             }
             if (found.routes.isNotEmpty()) {

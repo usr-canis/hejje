@@ -47,7 +47,7 @@ internal const val ALL_READ = 95
 internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, healthRead: Boolean? = null, intake: @Composable () -> Unit = {}) {
     val est = stringResource(R.string.obd_est)
     Column {
-        if (s.fuel != null) InfoTitle(stringResource(R.string.obd_engine_section), stringResource(R.string.obd_fuel_note)) else SectionTitle(stringResource(R.string.obd_engine_section))
+        if (s.fuel != null) InfoTitle(stringResource(R.string.obd_engine_section), stringResource(R.string.obd_fuel_note), reading = stringResource(R.string.obd_from)) else InfoTitle(stringResource(R.string.obd_engine_section), null, reading = stringResource(R.string.obd_from))
         // Only what the car reported on this trip: no tiles of dashes for readings it never gives.
         val tiles = buildList {
             if (s.fuel != null) {

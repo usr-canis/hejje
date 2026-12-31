@@ -1,5 +1,6 @@
 package com.canis.hejje.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,12 +11,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -46,6 +48,7 @@ import com.canis.hejje.data.NotWhole
 import com.canis.hejje.data.PullFrequency
 import com.canis.hejje.data.UnsafeError
 import com.canis.hejje.domain.TripJoin
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
@@ -136,7 +139,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
                 .padding(horizontal = ScreenPadding).padding(bottom = 32.dp),
         ) {
-            PageHead(stringResource(R.string.github_title), HejjeIcons.Cloud, inset = 0.dp)
+            PageHead(stringResource(R.string.github_title), HejjeIcons.Cloud, if (config.on) config.repo else null, inset = 0.dp)
             if (open || !config.on) {
                 Text(stringResource(R.string.github_intro), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
                 HejjeCard(Modifier.fillMaxWidth().padding(top = 16.dp)) {
@@ -151,12 +154,12 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     chevron = true, inset = 0.dp, icon = HejjeIcons.Lock,
                 ) { open = true } }
             } else {
-                OutlinedTextField(
+                Field(
                     repo, { repo = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(R.string.github_repo)) }, placeholder = { Text("you/hejje-backup") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
-                OutlinedTextField(
+                Field(
                     token, { token = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
                     label = { Text(stringResource(R.string.github_token)) },
                     placeholder = { Text(if (config.hasToken) stringResource(R.string.github_token_saved) else "github_pat_…") },
@@ -380,8 +383,8 @@ private fun androidx.compose.foundation.layout.RowScope.Action(title: String, wh
 /** Something only the person can decide: about deleting, so in plain words. */
 @Composable
 private fun Question(title: String, text: String, names: String, enabled: Boolean, yes: String, onYes: () -> Unit, no: String, onNo: () -> Unit) {
-    HejjeCard(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(20.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
         if (names.isNotBlank()) Small(names, Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

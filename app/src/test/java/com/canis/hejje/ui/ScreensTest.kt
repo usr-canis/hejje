@@ -245,7 +245,7 @@ class ScreensTest {
         rule.onAllNodesWithText("Road trip").onFirst().performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(1_000)
         shot("logbook-page-tag")
-        rule.onNodeWithText("Dates").performClick()
+        rule.onNodeWithText("From").performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(1_000)
     }
 
@@ -622,11 +622,11 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
         shot("settings-light-1")
-        rule.onNodeWithText("Backup").performClick()
+        rule.onNodeWithText("Backup").performScrollTo().performClick()
         await("Delete all data")
         shot("settings-light-2")
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithText("Recording").performClick()
+        rule.onNodeWithText("Recording").performScrollTo().performClick()
         scrollTo("Recording health")
         rule.onNodeWithText("Recording health").performClick()
         await("Battery: unrestricted")
@@ -649,7 +649,7 @@ class ScreensTest {
         awaitTrips()
         rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
-        rule.onNodeWithText("Backup").performClick()
+        rule.onNodeWithText("Backup").performScrollTo().performClick()
         await("GitHub backup")
         rule.onNodeWithText("GitHub backup").performClick()
         rule.onNodeWithText("Deleted on another device").performScrollTo()
@@ -734,8 +734,8 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         // New segments start from the Segments section at the end of Insights.
-        scrollTo("New segment")
-        rule.onNodeWithText("New segment").performClick()
+        scrollTo("Pick two points on a road")
+        rule.onNodeWithText("Pick two points on a road").performClick()
         await("Tap where the segment starts")
         rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Map of the roads", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(1_000)
@@ -751,14 +751,14 @@ class ScreensTest {
         await("Now tap where it ends")
         map.performTouchInput { click(at(r.lat[i2], r.lon[i2])) }
         await("6 drives")
-        rule.onNodeWithText("Typical").assertExists()
+        rule.onNodeWithText("Usually").assertExists()
         rule.onNodeWithText("Vs straight line").assertExists()
         shot("stretch")
         // A stray tap leaves the segment as it is.
         map.performTouchInput { click(at(r.lat[0], r.lon[0])) }
         rule.mainClock.advanceTimeBy(1_000)
-        rule.onNodeWithText("Drag either end on the map to adjust it").assertExists()
-        rule.onNodeWithText("Typical").assertExists()
+        rule.onNodeWithText("Drag either flag along the road", substring = true).assertExists()
+        rule.onNodeWithText("Usually").assertExists()
         // Save it; it is listed in Insights with its usual time.
         rule.onNodeWithContentDescription("Save segment").performClick()
         rule.onNode(hasSetTextAction()).performTextReplacement("Gate to junction")
@@ -781,8 +781,8 @@ class ScreensTest {
         await("Gate to signal")
         assertEquals(listOf("Gate to signal"), runBlocking { app.container.db.roadSegments().all().map { it.name } })
         // Each drive opens that part of its trip, with the full set of stats.
-        scrollTo("Each drive")
-        rule.onNodeWithText("Typical").performTouchInput { swipeUp(startY = 0f, endY = -1_500f) }
+        scrollTo("Every drive")
+        rule.onNodeWithText("Usually").performTouchInput { swipeUp(startY = 0f, endY = -1_500f) }
         rule.mainClock.advanceTimeBy(1_500)
         shot("stretch-each")
         rule.onAllNodesWithText(newestDay() + ",", substring = true).onFirst().performClick()
@@ -941,14 +941,14 @@ class ScreensTest {
         awaitTrips()
         rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
-        scrollTo("New segment")
+        scrollTo("Pick two points on a road")
         // Every seeded drive leaves Home on the same road: that stretch is found on the phone.
-        rule.waitUntil(30_000) { rule.mainClock.advanceTimeBy(500); rule.onAllNodesWithText("Found in your drives").fetchSemanticsNodes().isNotEmpty() }
-        scrollTo("Found in your drives")
+        rule.waitUntil(30_000) { rule.mainClock.advanceTimeBy(500); rule.onAllNodesWithText("Suggested").fetchSemanticsNodes().isNotEmpty() }
+        scrollTo("Suggested")
         rule.onAllNodesWithText("Home", substring = true).onFirst().assertExists()
         shot("insights-found-segments")
-        rule.onAllNodesWithText(" drives  ·  usually", substring = true).onFirst().performClick()
-        await("Typical")
+        rule.onAllNodesWithText(" drives, usually", substring = true).onFirst().performClick()
+        await("Usually")
         shot("found-segment")
         rule.onNodeWithContentDescription("Save segment").performClick()
         await("Save segment")
@@ -1084,9 +1084,9 @@ class ScreensTest {
         // The same two points on every drive.
         rule.onNodeWithText("All drives", substring = true).performClick()
         // Every drive is searched off the main thread, a moment after the points settle.
-        rule.waitUntil(60_000) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle(); rule.onAllNodesWithText("Typical").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(60_000) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle(); rule.onAllNodesWithText("Usually").fetchSemanticsNodes().isNotEmpty() }
         shot("segment-all-drives")
-        scrollTo("Each drive")
+        scrollTo("Every drive")
         scrollTo("This drive")
         rule.onNodeWithText("This drive").performClick()
         rule.onNodeWithText("Part of", substring = true).assertExists()
@@ -1139,7 +1139,7 @@ class ScreensTest {
     @Test fun parkedCar_offersNavigation() {
         awaitTrips()
         rule.onNodeWithText("Parked", substring = true).performClick()
-        await("Navigate back")
+        await("Take me back")
         shot("parked-light")
     }
 }

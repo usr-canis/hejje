@@ -4,12 +4,16 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,10 +26,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
@@ -34,7 +42,9 @@ import com.canis.hejje.BuildConfig
 import com.canis.hejje.R
 import com.canis.hejje.data.BackupManager
 import com.canis.hejje.data.SettingsData
+import com.canis.hejje.domain.Formatter
 import com.canis.hejje.ui.Routes
+import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.ListRow
@@ -44,6 +54,7 @@ import com.canis.hejje.ui.components.PageHead
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.map.MapEngine
@@ -62,7 +73,7 @@ private val backupEveryLabels = listOf(
 
 private fun backupEveryLabel(v: Int) = backupEveryLabels.firstOrNull { it.first == v }?.second ?: R.string.backup_weekly
 
-private enum class Picker { MERGE_GAP, MIN_TRIP, GPS, UNITS, THEME, CACHE, SUMMARY, KEEP, BACKUP_EVERY }
+private enum class Picker { MERGE_GAP, MIN_TRIP, GPS, UNITS, CACHE, SUMMARY, KEEP, BACKUP_EVERY }
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
@@ -138,22 +149,41 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         R.string.settings_privacy to R.string.settings_privacy_summary,
         R.string.settings_notifications to R.string.settings_notifications_summary,
         R.string.settings_backup to R.string.settings_backup_summary,
+        R.string.settings_maps to R.string.settings_maps_summary,
     )
-    val icons = listOf(HejjeIcons.Record, HejjeIcons.Chip, HejjeIcons.Sun, HejjeIcons.Lock, HejjeIcons.Bell, HejjeIcons.Cloud)
+    val icons = listOf(HejjeIcons.Record, HejjeIcons.Chip, HejjeIcons.Sun, HejjeIcons.Lock, HejjeIcons.Bell, HejjeIcons.Cloud, HejjeIcons.Map)
 
     Column(Modifier.fillMaxSize()) {
         HejjeTopBar("", onBack = { if (group < 0) onBack() else group = -1 })
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item(key = "head-$group") {
-                if (group < 0) PageHead(stringResource(R.string.tab_settings), HejjeIcons.Settings) else PageHead(stringResource(groups[group].first), icons[group])
+                if (group < 0) {
+                    Text(
+                        stringResource(R.string.tab_settings), Modifier.padding(horizontal = ScreenPadding).padding(bottom = 16.dp).semantics { heading() },
+                        style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    ThemePick(s.theme) { v -> haptics.tick(); set { it.copy(theme = v) } }
+                } else PageHead(
+                    stringResource(groups[group].first), icons[group],
+                    when (group) { 5 -> stringResource(R.string.backup_real_copy); else -> null },
+                )
             }
-            if (group < 0) item { RowGroup {
-                SettingRow(stringResource(R.string.garage), stringResource(R.string.garage_summary), chevron = true, icon = HejjeIcons.Car) { onOpen(Routes.GARAGE) }
-                groups.forEachIndexed { i, (title, summary) ->
-                    SettingRow(stringResource(title), stringResource(summary), chevron = true, icon = icons[i]) { group = i }
+            if (group < 0) item {
+                @Composable
+                fun open(i: Int) = SettingRow(stringResource(groups[i].first), stringResource(groups[i].second), chevron = true, icon = icons[i]) { group = i }
+                Header(R.string.settings_drives)
+                RowGroup {
+                    SettingRow(stringResource(R.string.garage), stringResource(R.string.garage_summary), chevron = true, icon = HejjeIcons.Car) { onOpen(Routes.GARAGE) }
+                    open(0); open(1)
                 }
+                Header(R.string.settings_phone)
+                RowGroup { open(2); open(6); open(4) }
+                Header(R.string.settings_your_data)
+                RowGroup {
+                open(3); open(5)
                 SettingRow(stringResource(R.string.settings_about), stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), chevron = true, icon = HejjeIcons.Info) { onOpen(Routes.ABOUT) }
-            } }
+                }
+            }
             if (group == 0) item { RowGroup {
                 SwitchRow(stringResource(R.string.settings_auto_record), stringResource(R.string.settings_auto_record_summary), s.autoRecord) { v -> set { it.copy(autoRecord = v) } }
                 SwitchRow(stringResource(R.string.settings_location_prompts), stringResource(R.string.settings_location_prompts_summary), s.locationPrompts) { v -> set { it.copy(locationPrompts = v) } }
@@ -166,13 +196,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 SettingRow(stringResource(R.string.settings_health), stringResource(R.string.settings_health_summary), chevron = true, icon = HejjeIcons.Heart) { onOpen(Routes.HEALTH) }
             } }
             if (group == 1) item { ObdSettings(s, onOpen) }
-            if (group == 2) item { RowGroup {
+            if (group == 2) item {
+                ThemePick(s.theme) { v -> haptics.tick(); set { it.copy(theme = v) } }
+                RowGroup(Modifier.padding(top = 16.dp)) {
                 SettingRow(stringResource(R.string.settings_units), stringResource(if (s.miles) R.string.settings_units_mi else R.string.settings_units_km)) { picker = Picker.UNITS }
-                SettingRow(stringResource(R.string.settings_theme), stringResource(themeLabels[s.theme.coerceIn(0, 2)])) { picker = Picker.THEME }
                 SwitchRow(stringResource(R.string.settings_route_speed), stringResource(R.string.settings_route_speed_summary), s.routeBySpeed) { v -> set { it.copy(routeBySpeed = v) } }
+                SwitchRow(stringResource(R.string.settings_engine), stringResource(R.string.settings_engine_summary), s.showEngine) { v -> set { it.copy(showEngine = v) } }
                 }
-                Header(R.string.settings_maps)
-                RowGroup {
+            }
+            if (group == 6) item { RowGroup {
                 SwitchRow(stringResource(R.string.settings_map_weather), stringResource(R.string.settings_map_weather_summary), s.mapWeather) { v -> set { it.copy(mapWeather = v) }; com.canis.hejje.work.ExtrasWorker.enqueue(context) }
                 SwitchRow(stringResource(R.string.settings_map_land), stringResource(R.string.settings_map_land_summary), s.mapLand) { v -> set { it.copy(mapLand = v) }; com.canis.hejje.work.ExtrasWorker.enqueue(context) }
                 SwitchRow(stringResource(R.string.settings_map_wildlife), stringResource(R.string.settings_map_wildlife_summary), s.mapWildlife) { v -> set { it.copy(mapWildlife = v) }; com.canis.hejje.work.ExtrasWorker.enqueue(context) }
@@ -183,7 +215,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 SettingRow(stringResource(R.string.live_map_title), stringResource(R.string.live_map_row_summary), chevron = true, icon = HejjeIcons.Navigate) { onOpen(Routes.LIVE_MAP) }
                 SettingRow(stringResource(R.string.settings_cache), stringResource(R.string.settings_cache_value, s.tileCacheMb)) { picker = Picker.CACHE }
                 SettingRow(stringResource(R.string.settings_cache_clear)) { MapEngine.clearCache(context); container.scope.launch(kotlinx.coroutines.Dispatchers.IO) { container.landTiles.clear() }; undo.show(msgCacheCleared) }
-                SwitchRow(stringResource(R.string.settings_engine), stringResource(R.string.settings_engine_summary), s.showEngine) { v -> set { it.copy(showEngine = v) } }
             } }
             if (group == 3) item { RowGroup {
                 SettingRow(
@@ -200,7 +231,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 RowGroup { SettingRow(stringResource(R.string.settings_summary), stringResource(summaryLabels[s.summaryTiming.coerceIn(0, 3)]), icon = HejjeIcons.Bell) { picker = Picker.SUMMARY } }
                 HomeScreenRows()
             }
-            if (group == 5) item { RowGroup {
+            if (group == 5) item {
+                BackupState(s, f)
+                Header(R.string.backup_where)
+                RowGroup {
                 SettingRow(stringResource(R.string.settings_export), stringResource(R.string.settings_export_summary), icon = HejjeIcons.Upload) { export.launch(BackupManager.backupName()) }
                 SettingRow(stringResource(R.string.settings_import), stringResource(R.string.settings_import_summary), icon = HejjeIcons.Download) { import.launch(arrayOf("*/*")) }
                 val folderName = s.backupUri?.let { runCatching { DocumentFile.fromTreeUri(context, it.toUri())?.name }.getOrNull() }
@@ -238,11 +272,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 }
                 }
                 TripDetailsProgress()
+                Header(R.string.backup_check)
+                RowGroup { SettingRow(stringResource(R.string.db_title), stringResource(R.string.db_summary), chevron = true, icon = HejjeIcons.Heart) { onOpen(Routes.DB_HEALTH) } }
                 Header(R.string.settings_data)
                 RowGroup {
-                SettingRow(stringResource(R.string.db_title), stringResource(R.string.db_summary), chevron = true, icon = HejjeIcons.Heart) { onOpen(Routes.DB_HEALTH) }
                 SettingRow(stringResource(R.string.settings_delete_all), stringResource(R.string.settings_delete_all_summary), icon = HejjeIcons.Trash) { confirmDelete = true }
-            } }
+                }
+            }
         }
     }
 
@@ -265,10 +301,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             stringResource(R.string.settings_units),
             listOf(false to stringResource(R.string.settings_units_km), true to stringResource(R.string.settings_units_mi)),
             s.miles, { v -> set { it.copy(miles = v) }; HejjeWidget.refresh(context) }, { picker = null },
-        )
-        Picker.THEME -> ChoiceDialog(
-            stringResource(R.string.settings_theme), themeLabels.mapIndexed { i, l -> i to stringResource(l) },
-            s.theme, { v -> set { it.copy(theme = v) } }, { picker = null },
         )
         Picker.CACHE -> ChoiceDialog(
             stringResource(R.string.settings_cache), listOf(50, 100, 200, 500, 1000).map { it to stringResource(R.string.settings_cache_value, it) },
@@ -315,6 +347,50 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
         )
+    }
+}
+
+/** As the phone, light or dark: at hand where Settings opens. */
+@Composable
+private fun ThemePick(theme: Int, onPick: (Int) -> Unit) = Segments(
+    themeLabels.map { stringResource(it) }, theme.coerceIn(0, 2), Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
+    icons = listOf(HejjeIcons.Phone, HejjeIcons.Sun, HejjeIcons.Moon), onPick = onPick,
+)
+
+/** How things stand with the copies, before anything can be changed: when the last ones were made, and what is in none of them. */
+@Composable
+private fun BackupState(s: SettingsData, f: Formatter) {
+    val container = LocalContainer.current
+    val gh by container.github.config.collectAsStateWithLifecycle()
+    val status by container.github.status.collectAsStateWithLifecycle()
+    val trips by container.trips.trips.collectAsStateWithLifecycle(emptyList())
+    val now = System.currentTimeMillis()
+    val folder = s.lastBackup.takeIf { s.backupUri != null && it > 0 }
+    val github = status.at.takeIf { gh.on && it > 0 && status.ok }
+    val last = listOfNotNull(folder, github).maxOrNull()
+    val failed = s.backupUri != null && s.backupFailed || gh.on && !status.ok
+    val since = if (last == null) 0 else trips.count { it.trip.endTime > last }
+    val c = MaterialTheme.colorScheme
+    val good = last != null && !failed && since == 0
+    val ink = if (good) c.onPrimaryContainer else c.onSurface
+    Row(
+        Modifier.padding(horizontal = ScreenPadding).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(if (good) c.primaryContainer else c.surfaceContainerHigh).padding(16.dp)
+            .semantics(mergeDescendants = true) {},
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        ShapeMark(if (good) HejjeIcons.Check else if (last == null && !failed) HejjeIcons.Cloud else HejjeIcons.Warning, blob = Blob.SUN, size = 60.dp, back = if (good) c.primary else c.surfaceContainerHighest, ink = if (good) c.onPrimary else c.onSurface)
+        Column(Modifier.weight(1f)) {
+            Text(
+                when { failed -> stringResource(R.string.backup_state_failed); last == null -> stringResource(R.string.backup_state_none); else -> stringResource(R.string.backup_state_last, f.relative(last, now)) },
+                style = MaterialTheme.typography.titleMedium, color = ink,
+            )
+            val lines = listOfNotNull(
+                if (last == null && !failed) stringResource(R.string.backup_state_none_note) else null,
+                folder?.let { stringResource(R.string.backup_state_folder, f.relative(it, now)) }, github?.let { stringResource(R.string.backup_state_github, f.relative(it, now)) },
+                if (since > 0) pluralStringResource(R.plurals.backup_state_since, since, since) else null,
+            )
+            for (l in lines) Text(l, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = ink)
+        }
     }
 }
 

@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -44,6 +43,7 @@ import com.canis.hejje.R
 import com.canis.hejje.domain.Moment
 import com.canis.hejje.domain.Moments
 import com.canis.hejje.ui.components.Blob
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.MomentIcons
@@ -71,7 +71,7 @@ internal fun MomentSheet(
     val words = remember(own, moment) { (listOfNotNull(moment?.kind?.takeIf { it.isNotEmpty() && it !in Moments.KINDS }) + own).distinctBy { it.lowercase() } }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.background) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
-            Text(stringResource(R.string.moment_what), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.moment_what), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             Text(whenWhere, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             // Four beside each other, each kind in its own shape.
             val all: List<String?> = Moments.KINDS + words + null
@@ -94,19 +94,19 @@ internal fun MomentSheet(
                 }
             }
             if (other) {
-                OutlinedTextField(
+                Field(
                     kind, { kind = it.take(Moments.MAX_KIND) }, Modifier.fillMaxWidth().padding(top = 16.dp).focusRequester(field), singleLine = true,
                     label = { Text(stringResource(R.string.moment_own_word)) }, supportingText = { Text(stringResource(R.string.moment_own_note)) },
                 )
                 LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
             }
-            OutlinedTextField(name, { name = it.take(Moments.MAX_NAME) }, Modifier.fillMaxWidth().padding(top = 16.dp), singleLine = true, label = { Text(stringResource(R.string.food_name_hint)) })
-            OutlinedTextField(note, { note = it.take(Moments.MAX_NOTE) }, Modifier.fillMaxWidth().padding(top = 8.dp), maxLines = 5, label = { Text(stringResource(R.string.detail_note_hint)) })
+            Field(name, { name = it.take(Moments.MAX_NAME) }, Modifier.fillMaxWidth().padding(top = 16.dp), singleLine = true, label = { Text(stringResource(R.string.food_name_hint)) })
+            Field(note, { note = it.take(Moments.MAX_NOTE) }, Modifier.fillMaxWidth().padding(top = 8.dp), maxLines = 5, label = { Text(stringResource(R.string.detail_note_hint)) })
             Text(stringResource(R.string.moment_private), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (onDelete != null) TextButton(onDelete) { Text(stringResource(R.string.moment_delete), color = colors.error) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onDismiss) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) }
+                TextButton(onDismiss) { Text(stringResource(R.string.moment_not_now), color = colors.onSurfaceVariant) }
                 // A moment may stay unsaid; a stop is only worth keeping once something was said.
                 MainButton({ onSave(kind.trim(), name.trim(), note.trim()) }, Modifier.heightIn(min = 48.dp), enabled = if (other) kind.isNotBlank() else moment != null || kind.isNotBlank() || name.isNotBlank() || note.isNotBlank()) {
                     Text(stringResource(R.string.action_save))

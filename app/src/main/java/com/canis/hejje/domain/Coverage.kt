@@ -23,6 +23,8 @@ class Coverage(
     private val totalMs: Long,
     /** What Fluidity rests on: how evenly the speed changed is told by far less than hard braking is. */
     val fluidity: Score = Score.MEASURED,
+    /** When there was no position while recording. */
+    val gaps: List<LongRange> = emptyList(),
 ) {
     enum class Score {
         MEASURED,
@@ -67,6 +69,7 @@ class Coverage(
             val sorted = segments.sortedBy { it.start }
             val fixes = raw.flatMap { it.fixes() }.sortedBy { it.t }
             var gone = 0L
+            val blind = ArrayList<LongRange>()
             var moving = 0.0
             var between = false
             var driven = 0L
@@ -80,6 +83,7 @@ class Coverage(
                 for (g in gaps) {
                     val ms = g.last - g.first
                     gone += ms
+                    blind += g
                     moving += counted(s, g.first, g.last)
                     if (g.first > s.start && g.last < s.end && (mine.isEmpty() || g.first >= mine.first().t && g.last <= mine.last().t)) between = true
                 }
@@ -104,7 +108,7 @@ class Coverage(
                 hard,
                 if (health || lit) true else if (raw.any { it.obdT.isNotEmpty() }) false else null,
                 sorted.last().end - sorted.first().start,
-                if (hard == true) Score.MEASURED else if (moved > 0 && known * 2 >= moved) Score.ABOUT else Score.NOT,
+                if (hard == true) Score.MEASURED else if (moved > 0 && known * 2 >= moved) Score.ABOUT else Score.NOT, blind,
             )
         }
 

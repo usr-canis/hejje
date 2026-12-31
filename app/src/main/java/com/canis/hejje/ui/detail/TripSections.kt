@@ -1,38 +1,23 @@
 package com.canis.hejje.ui.detail
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.Coverage
+import com.canis.hejje.domain.DriveWave
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.HardEvent
 import com.canis.hejje.domain.RouteShape
@@ -44,9 +29,11 @@ import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.SeriesChart
 import com.canis.hejje.ui.components.SpeedChart
+import com.canis.hejje.ui.components.StatGrid
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
-import com.canis.hejje.ui.theme.LocalPalette
+import com.canis.hejje.ui.components.WaveLegend
+import com.canis.hejje.ui.components.WaveLine
 import kotlin.math.roundToInt
 
 /*
@@ -77,7 +64,16 @@ internal fun parkedMs(stoppedMs: Long, c: Coverage?): Long = (stoppedMs - (c?.un
 /** "Time", or "Time / parked" when the vehicle was parked on the way: beside each other, never added up. */
 @Composable
 internal fun timeLabel(parkedMs: Long): String = stringResource(if (parkedMs > 0) R.string.stat_time_parked else R.string.stat_time)
-internal fun timeText(driveMs: Long, parkedMs: Long, f: Formatter): String = f.duration(driveMs) + if (parkedMs > 0) " / " + f.duration(parkedMs) else ""
+/** "2 h 48 / 12 h 4", "26 / 25 min": both on one line, so an hour's minutes go without their word, and minutes say it once. */
+internal fun timeText(driveMs: Long, parkedMs: Long, f: Formatter): String {
+    if (parkedMs <= 0) return f.duration(driveMs)
+    fun short(ms: Long, alone: Boolean) = f.duration(ms).let { t ->
+        val hour = ms >= 3_600_000
+        if (hour || !alone) t.substringBeforeLast(' ') else t
+    }
+    val sameUnit = driveMs in 60_000 until 3_600_000 && parkedMs in 60_000 until 3_600_000
+    return short(driveMs, alone = !sameUnit) + " / " + short(parkedMs, alone = true)
+}
 
 /** What the figures leave out, in a sentence or two; null when nothing worth a word is missing. */
 internal fun coverText(res: android.content.res.Resources, c: Coverage, f: Formatter): String? = listOfNotNull(
@@ -85,57 +81,37 @@ internal fun coverText(res: android.content.res.Resources, c: Coverage, f: Forma
     if (c.unrecordedMs > 0) res.getString(R.string.cover_unrecorded, f.duration(c.unrecordedMs)) else null,
 ).joinToString(" ").ifEmpty { null }
 
-/** Where the time went: a bar of moving, idle and parked, then stops and night driving. */
+/** The drive as a line in the order it went, the time that was not driving, and what is known of the rest. */
 @Composable
-internal fun TimeSection(s: TripStats, f: Formatter, cover: Coverage? = null, timeline: @Composable () -> Unit = {}) {
-    val palette = LocalPalette.current
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    InfoTitle(stringResource(R.string.detail_timeline), stringResource(R.string.timeline_note))
+internal fun TimeSection(s: TripStats, f: Formatter, cover: Coverage? = null, title: Int = R.string.detail_timeline, timeline: @Composable () -> Unit = {}) {
+    InfoTitle(stringResource(title), stringResource(R.string.timeline_note))
     val times = TimeParts.of(s, cover)
-    val parts = listOf(
-        Triple(stringResource(R.string.stat_moving), times.moving, palette.accent),
-        Triple(stringResource(R.string.stat_idle), times.idle, palette.accent.copy(alpha = 0.4f)),
-        Triple(stringResource(R.string.stat_stopped), times.parked, muted.copy(alpha = 0.3f)),
-        Triple(stringResource(R.string.stat_no_gps), times.noGps, muted.copy(alpha = 0.8f)),
-        Triple(stringResource(R.string.stat_unrecorded), times.unrecorded, muted.copy(alpha = 0.55f)),
-    ).filter { it.second >= 1_000 }
-    val total = parts.sumOf { it.second }.coerceAtLeast(1)
-    val said = parts.joinToString(", ") { "${it.first} ${f.duration(it.second)}" }
-    Canvas(Modifier.fillMaxWidth().height(16.dp).clip(CircleShape).semantics { contentDescription = said }) {
-        var x = 0f
-        for ((_, ms, colour) in parts) {
-            val w = size.width * ms / total
-            drawRect(colour, Offset(x, 0f), Size(w, size.height))
-            x += w
-        }
-    }
-    FlowRow(Modifier.padding(top = 8.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        for ((label, ms, colour) in parts) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(colour))
-                Spacer(Modifier.width(6.dp))
-                Text("$label ${f.duration(ms)}", style = MaterialTheme.typography.bodySmall, color = muted)
-            }
-        }
-    }
+    val wave = remember(s, cover) { DriveWave.of(s, cover) }
+    val said = listOf(
+        R.string.stat_moving to times.moving, R.string.stat_idle to times.idle, R.string.stat_stopped to times.parked,
+        R.string.stat_no_gps to times.noGps, R.string.stat_unrecorded to times.unrecorded,
+    ).filter { it.second >= 1_000 }.map { (label, ms) -> stringResource(label) + " " + f.duration(ms) }.joinToString(", ")
+    WaveLine(wave, said)
+    WaveLegend(wave, Modifier.padding(top = 8.dp))
     val res = LocalResources.current
-    cover?.let { coverText(res, it, f) }?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = muted) }
+    cover?.let { coverText(res, it, f) }?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     val stops = cover?.parked(s.stops) ?: s.stops
-    StatRow {
-        StatTile(
-            stringResource(R.string.stat_stops),
-            if (stops.isEmpty()) stringResource(R.string.stops_none) else stringResource(R.string.stops_value, stops.size, f.duration(stops.sumOf { it.durationMs })),
-            Modifier.weight(1f),
-        )
-        StatTile(stringResource(R.string.stat_night), stringResource(R.string.percent, (s.nightShare * 100).roundToInt()), Modifier.weight(1f))
-    }
+    val none = stringResource(R.string.stops_none)
+    StatGrid(
+        listOf(
+            stringResource(R.string.stat_idle) to if (times.idle < 1_000) none else f.duration(times.idle),
+            stringResource(R.string.stat_stopped) to if (times.parked < 1_000) none else f.duration(times.parked),
+            stringResource(R.string.stat_stops) to if (stops.isEmpty()) none else stringResource(R.string.stops_value, stops.size, f.duration(stops.sumOf { it.durationMs })),
+            stringResource(R.string.stat_night) to stringResource(R.string.percent, (s.nightShare * 100).roundToInt()),
+        ),
+    )
     timeline()
 }
 
 /** The speed chart, then time spent in each speed band. */
 @Composable
 internal fun SpeedSection(s: TripStats, f: Formatter, chart: @Composable () -> Unit = {}) {
-    InfoTitle(stringResource(R.string.detail_speed), stringResource(R.string.cruising_note))
+    InfoTitle(stringResource(R.string.detail_speed), stringResource(R.string.cruising_note), reading = stringResource(R.string.speed_top, f.speed(s.maxSpeed)).takeIf { s.maxSpeed > 0 })
     chart()
     PartTitle(stringResource(R.string.detail_speed_bands))
     BandBars(s.bandsMs.toList(), f, label = { "${f.band(it, s.kind)} ${f.speedUnit}" })
@@ -350,7 +326,7 @@ internal fun StatsSections(s: TripStats, baro: Boolean, f: Formatter, cover: Cov
 }
 
 @Composable
-internal fun Headline(text: String, note: String) {
-    Text(text, style = MaterialTheme.typography.titleLarge)
+internal fun Headline(text: String, note: String, /** It is the name of the page. */ page: Boolean = false) {
+    Text(text, style = if (page) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
     Text(note, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

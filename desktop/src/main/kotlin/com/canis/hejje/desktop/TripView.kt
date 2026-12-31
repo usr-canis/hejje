@@ -27,7 +27,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,6 +81,7 @@ import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.EmptyState
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
@@ -124,14 +124,14 @@ import com.canis.hejje.ui.map.MapButton
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEdge
 import com.canis.hejje.ui.map.MapFrame
-import com.canis.hejje.ui.map.PartPicker
-import com.canis.hejje.ui.map.partText
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.map.OverlayButton
+import com.canis.hejje.ui.map.PartPicker
 import com.canis.hejje.ui.map.RouteSketch
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.map.WildMark
+import com.canis.hejje.ui.map.partText
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.tripTitle
@@ -381,7 +381,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             LaunchedEffect(trip.note, typing) { if (!typing && note == given) { note = trip.note; given = trip.note } }
             LaunchedEffect(note) { delay(600); save() }
             DisposableEffect(Unit) { onDispose { save() } }
-            OutlinedTextField(note, { note = it }, Modifier.onFocusChanged { typing = it.isFocused; if (!it.isFocused) save() }.fillMaxWidth().padding(top = 12.dp), placeholder = { Text(stringResource(R.string.detail_note_hint)) }, minLines = 1, maxLines = 6)
+            Field(note, { note = it }, Modifier.onFocusChanged { typing = it.isFocused; if (!it.isFocused) save() }.fillMaxWidth().padding(top = 12.dp), placeholder = { Text(stringResource(R.string.detail_note_hint)) }, minLines = 1, maxLines = 6)
         }
         item(key = "timeline") {
             TimeSection(o.stats, f, o.cover) {
@@ -430,15 +430,15 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
     if (newTag) {
         var name by remember { mutableStateOf("") }
         Ask(stringResource(R.string.detail_new_tag), stringResource(R.string.action_add), name.isNotBlank(), { newTag = false }, { edit { it.setTag(id, name, true) } }) {
-            OutlinedTextField(name, { name = it.take(24) }, singleLine = true, placeholder = { Text(stringResource(R.string.detail_tag_name)) })
+            Field(name, { name = it.take(24) }, singleLine = true, placeholder = { Text(stringResource(R.string.detail_tag_name)) })
         }
     }
     if (naming) {
         var from by remember { mutableStateOf(trip.startPlace.orEmpty()) }
         var to by remember { mutableStateOf(trip.endPlace.orEmpty()) }
         Ask("Start and end", stringResource(R.string.action_save), from.isNotBlank() || to.isNotBlank(), { naming = false }, { edit { it.setPlaces(id, from, to) } }) {
-            OutlinedTextField(from, { from = it }, singleLine = true, label = { Text("From") })
-            OutlinedTextField(to, { to = it }, singleLine = true, label = { Text("To") })
+            Field(from, { from = it }, singleLine = true, label = { Text("From") })
+            Field(to, { to = it }, singleLine = true, label = { Text("To") })
         }
     }
 }

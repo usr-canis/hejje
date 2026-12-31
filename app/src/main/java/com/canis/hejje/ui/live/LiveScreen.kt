@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -171,7 +171,7 @@ internal fun LiveScreen(onBack: () -> Unit) {
         },
         head = {
             val area = reserve?.let { stringResource(R.string.live_reserve, it) } ?: place.area
-            LiveHead(live, obd, place.road, area, f, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outlineVariant)
+            LiveHead(live, obd, place.road, area, f, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant)
             // With the speed, so it shows also while the map fills the screen.
             WarningLine(adapter, live.unwritten, Modifier.padding(top = 8.dp, bottom = 16.dp))
         },
@@ -192,7 +192,7 @@ internal fun LiveScreen(onBack: () -> Unit) {
             }
         } else {
             item(key = "timeline") {
-                TimeSection(told.stats, f) {
+                TimeSection(told.stats, f, title = R.string.live_so_far) {
                     val names by vm.names.names.collectAsStateWithLifecycle()
                     // Where the vehicle is now is never looked up: it is gone again in a moment.
                     val lookups = timelineLookups(told.timeline, null, "")
@@ -230,21 +230,19 @@ internal fun rememberNow(): Long {
 
 /** The speed, and beside it the road and the area: always in view on the live page, also with the sheet down, and on the recording card. */
 @Composable
-internal fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive?, road: String?, area: String?, f: Formatter, text: Color, muted: Color, rule: Color) {
+internal fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive?, road: String?, area: String?, f: Formatter, text: Color, muted: Color) {
     val s = ShownSpeed.of(live, obd, rememberNow())
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 72.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val said = s.said(f)
-        Row(Modifier.width(FIRST).clearAndSetSemantics { contentDescription = said }) {
-            Text(
-                s.speed?.let { f.speedValue(it) } ?: "–", Modifier.alignByBaseline(), maxLines = 1,
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 60.sp, lineHeight = 64.sp),
-                color = if (s.unsure || s.speed == null) muted else text,
-            )
-            Text(f.speedUnit, Modifier.alignByBaseline().padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1)
-        }
-        Box(Modifier.padding(vertical = 8.dp).width(1.dp).fillMaxHeight().background(rule))
+        // As wide as a speed of three digits, so nothing beside it moves while the vehicle goes faster.
+        Text(
+            s.speed?.let { f.speedValue(it) } ?: "–", Modifier.widthIn(min = 124.dp).clearAndSetSemantics { contentDescription = said }, maxLines = 1,
+            style = MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp, lineHeight = 84.sp, letterSpacing = (-4).sp),
+            color = if (s.unsure || s.speed == null) muted else text,
+        )
         val status = stringResource(if (live.paused) R.string.drive_paused else if (live.hasFix) R.string.live_recording else R.string.notif_waiting_gps)
-        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(f.speedUnit, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1)
             Text(
                 road ?: area ?: status, style = MaterialTheme.typography.titleMedium, color = text,
                 maxLines = if (road != null && area != null) 1 else 3, overflow = TextOverflow.Ellipsis,

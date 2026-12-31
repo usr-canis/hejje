@@ -68,9 +68,9 @@ sourceSets.main {
         // Its screens as they are, over the stand-ins for Android in `desktop/standin`.
         *listOf(
             "Formatters", "ObdFormat", "theme/Theme", "theme/Wordmark",
-            "components/Icons", "components/PullSheet", "components/InfoTitle", "components/Charts", "components/VehicleUi", "components/VehicleChooser", "components/Common", "components/Controls", "components/Shaped", "components/Graph", "components/MomentIcons", "components/SheetPage", "components/AnimalIcons",
+            "components/Icons", "components/PullSheet", "components/InfoTitle", "components/WaveLine", "components/Field", "components/Charts", "components/VehicleUi", "components/VehicleChooser", "components/Common", "components/Controls", "components/Shaped", "components/Graph", "components/MomentIcons", "components/SheetPage", "components/AnimalIcons",
             "trips/TripCard", "map/MapControls", "map/MapRoute", "map/MapStyle", "map/TripMap", "map/DriveMap", "map/WildMarks", "map/Flags", "detail/ChartSeries", "detail/TripSections", "detail/TripTimeline", "detail/HardEventsChart", "detail/ObdDetail", "detail/GroundSections", "detail/UsualSection", "detail/WildlifeSection", "detail/SimilarScreen", "detail/SightingScreen",
-            "insights/InsightsScreen", "insights/RoadsScreen", "settings/SettingsParts", "settings/ZonesScreen", "stretch/SegmentNames", "stretch/StretchMap", "stretch/StretchScreen", "stretch/StretchViewModel", "stretch/SectionScreen", "engine/EngineRest", "analyse/AskScreen", "analyse/Answer", "analyse/AnalyseCharts", "analyse/AnalyseTable", "analyse/AnalyseViewModel", "analyse/EngineTalk", "analyse/PinnedScreen",
+            "insights/InsightsScreen", "insights/RoadsScreen", "settings/SettingsParts", "settings/ZonesScreen", "stretch/SegmentNames", "stretch/StretchMap", "stretch/DriveTimes", "stretch/StretchScreen", "stretch/StretchViewModel", "stretch/SectionScreen", "engine/EngineRest", "analyse/AskScreen", "analyse/Answer", "analyse/AnalyseCharts", "analyse/AnalyseTable", "analyse/AnalyseViewModel", "analyse/EngineTalk", "analyse/PinnedScreen",
             "analyse/ResultMap", "analyse/SchemaSheet", "analyse/Sheets", "analyse/SpotScreen", "analyse/SqlEditor",
         ).map { "com/canis/hejje/ui/$it.kt" }.toTypedArray(),
         "com/canis/hejje/R.kt",

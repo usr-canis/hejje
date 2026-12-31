@@ -9,11 +9,15 @@ object ParkedFix {
 
     private fun prefs(context: Context) = context.getSharedPreferences("parked-fix", Context.MODE_PRIVATE)
 
-    fun note(context: Context, parkedAt: Long, fixAt: Long) = prefs(context).edit {
+    fun note(context: Context, parkedAt: Long, fixAt: Long, accuracyM: Float = Float.NaN) = prefs(context).edit {
         clear()
+        if (accuracyM > 0) putFloat("$parkedAt-m", accuracyM)
         if (parkedAt - fixAt > OLD_MS) putLong(parkedAt.toString(), fixAt)
     }
 
     /** The time of the last position before [parkedAt], when it is too old to be the parked place; else null. */
     fun of(context: Context, parkedAt: Long): Long? = prefs(context).getLong(parkedAt.toString(), 0).takeIf { it > 0 }
+
+    /** How far off that position may be, m; null when nobody said. */
+    fun accuracy(context: Context, parkedAt: Long): Float? = prefs(context).getFloat("$parkedAt-m", 0f).takeIf { it > 0 }
 }

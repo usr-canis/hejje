@@ -193,6 +193,8 @@ data class TripStats(
     val lean: Float = Float.NaN,
     /** What the stats were worked out for. */
     val kind: VehicleKind = VehicleKind.CAR,
+    /** Each time of half a minute or more that it stood still while it was recorded, in order. */
+    val waits: List<LongRange> = emptyList(),
 ) {
     /** From the start to the end, with all that lies between. */
     val totalMs: Long get() = end - start

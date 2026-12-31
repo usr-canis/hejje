@@ -1,27 +1,24 @@
 package com.canis.hejje.ui.stretch
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -33,27 +30,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.data.db.TripEntity
@@ -62,7 +50,7 @@ import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.StretchPass
 import com.canis.hejje.domain.StretchSummary
 import com.canis.hejje.ui.LocalPlaces
-import com.canis.hejje.ui.components.CardShape
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
@@ -84,7 +72,6 @@ import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.tripTitle
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -161,7 +148,7 @@ fun StretchScreen(
         end = {
             if (picked && summary != null) {
                 val saved = state.saved != null
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f), shadowElevation = 1.dp) {
+                Surface(shape = CircleShape, color = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f), shadowElevation = 1.dp) {
                     IconButton(onClick = {
                         haptics.tick()
                         if (!saved) naming = true else scope.launch {
@@ -171,7 +158,7 @@ fun StretchScreen(
                     }) {
                         Icon(
                             HejjeIcons.Star, stringResource(if (saved) R.string.segment_unsave else R.string.segment_save),
-                            tint = if (saved) LocalPalette.current.accent else MaterialTheme.colorScheme.onSurface,
+                            tint = if (saved) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -179,10 +166,10 @@ fun StretchScreen(
         },
         head = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f).semantics { heading() })
                 if (state.saved != null) IconButton({ haptics.tick(); naming = true }) { Icon(HejjeIcons.Pencil, stringResource(R.string.segment_rename), Modifier.size(20.dp)) }
             }
-            Guide(state, partOfTrip, part?.trip, f, onSwap = { haptics.tick(); vm.swap() }, onClear = { haptics.tick(); vm.clear() })
+            Guide(state, summary, partOfTrip, part?.trip, f, onSwap = { haptics.tick(); vm.swap() }, onClear = { haptics.tick(); vm.clear() })
         },
     ) {
             when {
@@ -228,8 +215,12 @@ fun StretchScreen(
                             item(key = "others-summary") { SummaryCard(others, f) }
                             if (others.passes.size >= 3) {
                                 item(key = "others-chart") {
+                                    val drives = remember(others) { others.passes.map { ChartDrive(it.start, it.durationMs, it.tripId == state.fromTrip) } }
+                                    SectionTitle(stringResource(R.string.times_all))
+                                    AllDrives(drives, others.typicalMs, f, f::exact) { i -> haptics.tick(); others.passes[i].let { onSection(it.tripId, it.start, it.end) } }
                                     SectionTitle(stringResource(R.string.stretch_by_time))
-                                    TimeOfDayChart(others.passes.map { ChartDrive(it.start, it.durationMs, it.tripId == state.fromTrip) }, others.typicalMs, f) { i -> haptics.tick(); others.passes[i].let { onSection(it.tripId, it.start, it.end) } }
+                                    ByTimeOfDay(drives, f::exact)
+                                    Hours(others, f)
                                 }
                             }
                             item(key = "others-each") { SectionTitle(stringResource(R.string.stretch_each)) }
@@ -305,8 +296,12 @@ fun StretchScreen(
                     item(key = "summary") { SummaryCard(summary, f) }
                     if (summary.passes.size >= 3) {
                         item(key = "chart") {
-                            SectionTitle(stringResource(R.string.stretch_by_time))
-                            TimeOfDayChart(summary.passes.map { ChartDrive(it.start, it.durationMs, it.tripId == state.fromTrip) }, summary.typicalMs, f) { i -> haptics.tick(); summary.passes[i].let { onSection(it.tripId, it.start, it.end) } }
+                                    val drives = remember(summary) { summary.passes.map { ChartDrive(it.start, it.durationMs, it.tripId == state.fromTrip) } }
+                                    SectionTitle(stringResource(R.string.times_all))
+                                    AllDrives(drives, summary.typicalMs, f, f::exact) { i -> haptics.tick(); summary.passes[i].let { onSection(it.tripId, it.start, it.end) } }
+                                    SectionTitle(stringResource(R.string.stretch_by_time))
+                                    ByTimeOfDay(drives, f::exact)
+                                    Hours(summary, f)
                         }
                     }
                     item(key = "each") { SectionTitle(stringResource(R.string.stretch_each)) }
@@ -323,7 +318,7 @@ fun StretchScreen(
         ModalBottomSheet(onDismissRequest = { naming = false }, containerColor = colors.background) {
             Column(Modifier.padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
                 Text(stringResource(if (saved != null) R.string.segment_rename else R.string.segment_save), style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
+                Field(
                     name, { name = it.take(NAME_MAX) }, singleLine = true, placeholder = { Text(stringResource(R.string.segment_name_hint)) },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
@@ -342,7 +337,7 @@ private const val NAME_MAX = 60
 
 /** One line under the name: what to do next, or what was picked, and swap / start over once both ends are set. */
 @Composable
-private fun Guide(state: StretchState, partOfTrip: Boolean, trip: TripEntity?, f: Formatter, onSwap: () -> Unit, onClear: () -> Unit) {
+private fun Guide(state: StretchState, summary: StretchSummary?, partOfTrip: Boolean, trip: TripEntity?, f: Formatter, onSwap: () -> Unit, onClear: () -> Unit) {
     val text = when {
         state.message != null -> stringResource(state.message)
         state.loading -> stringResource(R.string.stretch_loading)
@@ -350,6 +345,7 @@ private fun Guide(state: StretchState, partOfTrip: Boolean, trip: TripEntity?, f
         state.b == null -> stringResource(R.string.stretch_pick_end)
         partOfTrip && trip != null -> stringResource(R.string.section_part_of, tripTitle(trip, f, LocalPlaces.current))
         partOfTrip -> ""
+        summary != null -> stringResource(R.string.stretch_drag_of, f.distance(summary.distanceM), pluralStringResource(R.plurals.stretch_drives, summary.passes.size, summary.passes.size))
         else -> stringResource(R.string.stretch_drag)
     }
     if (text.isNotEmpty()) Text(
@@ -365,31 +361,35 @@ private fun Guide(state: StretchState, partOfTrip: Boolean, trip: TripEntity?, f
     }
 }
 
+/** The usual time first: it is what the page is opened for. Under it the quickest and the slowest. */
 @Composable
 private fun SummaryCard(s: StretchSummary, f: Formatter) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.padding(top = 16.dp)) {
-        // The usual time first: it is what the page is opened for.
-        Column(Modifier.fillMaxWidth().clip(CardShape).background(colors.primaryContainer).padding(16.dp).semantics(mergeDescendants = true) {}) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp, 22.dp, 6.dp, 6.dp)).background(colors.primaryContainer).padding(horizontal = 16.dp, vertical = 14.dp)
+                .semantics(mergeDescendants = true) {},
+        ) {
             Text(stringResource(R.string.stretch_typical), style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
             Text(f.exact(s.typicalMs), style = MaterialTheme.typography.displaySmall, color = colors.onPrimaryContainer)
-            Text(
-                pluralStringResource(R.plurals.stretch_drives, s.passes.size, s.passes.size) + " · " + f.distance(s.distanceM),
-                style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer,
-            )
         }
-        StatRow {
+        StatRow(first = false) {
             StatTile(stringResource(R.string.stretch_fastest), f.exact(s.fastest.durationMs), Modifier.weight(1f))
             StatTile(stringResource(R.string.stretch_slowest), f.exact(s.slowest.durationMs), Modifier.weight(1f))
         }
         RouteShapeTiles(s.shape)
-        if (s.bestHour != null && s.worstHour != null) {
-            Text(
-                stringResource(R.string.stretch_hours, hour(s.bestHour.first), f.exact(s.bestHour.second), hour(s.worstHour.first), f.exact(s.worstHour.second)),
-                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-            )
-        }
     }
+}
+
+/** At which hours it goes quickest and slowest, once that says anything. */
+@Composable
+private fun Hours(s: StretchSummary, f: Formatter) {
+    val best = s.bestHour ?: return
+    val worst = s.worstHour ?: return
+    Text(
+        stringResource(R.string.stretch_hours, hour(best.first), f.exact(best.second), hour(worst.first), f.exact(worst.second)),
+        Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 private fun hour(h: Int) = String.format(Locale.ROOT, "%02d:00", h)
@@ -415,71 +415,4 @@ private fun PassRow(p: StretchPass, f: Formatter, thisTrip: Boolean, s: StretchS
             if (mark != null) Text(mark, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText)
         }
     })
-}
-
-/** Where drives of [times] ms sit between the quickest (0) and the slowest (1); close times are not blown up beyond a minute. */
-internal fun timeScale(times: List<Long>): (Long) -> Float {
-    val low = times.min()
-    val high = times.max()
-    val room = ((60_000 - (high - low)) / 2).coerceAtLeast(0)
-    val span = (high - low + 2 * room).toFloat()
-    return { (it - low + room) / span }
-}
-
-/** A dot of [TimeOfDayChart]: when a drive set off and how long it took; [mine] is the one being looked at. */
-internal class ChartDrive(val start: Long, val ms: Long, val mine: Boolean)
-
-/** Each drive as a dot: when it set off (across the day) against how long it took. A tap opens the drive. */
-@Composable
-internal fun TimeOfDayChart(s: List<ChartDrive>, typicalMs: Long, f: Formatter, onPick: (Int) -> Unit) {
-    val palette = LocalPalette.current
-    val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    val line = MaterialTheme.colorScheme.onSurfaceVariant
-    val zone = ZoneId.systemDefault()
-    val description = stringResource(R.string.stretch_chart_description)
-    val typical = stringResource(R.string.stretch_typical_line)
-    val pick by rememberUpdatedState(onPick)
-    val dots = remember(s) {
-        val at = timeScale(s.map { it.ms })
-        s.map { p -> Triple(p, Instant.ofEpochMilli(p.start).atZone(zone).let { (it.hour * 60 + it.minute) / 1440f }, at(p.ms)) }
-    }
-    val typicalAt = remember(s) { timeScale(s.map { it.ms })(typicalMs) }
-    // Room above for the slowest time and below for the quickest, so no dot covers its label.
-    fun androidx.compose.ui.unit.Density.place(x: Float, y: Float, w: Float, h: Float) = Offset(w * x, h - 42.dp.toPx() - y * (h - 66.dp.toPx()))
-    Canvas(
-        Modifier.fillMaxWidth().height(176.dp).semantics { contentDescription = description }.pointerInput(dots) {
-            detectTapGestures { o ->
-                dots.map { (p, x, y) -> p to (place(x, y, size.width.toFloat(), size.height.toFloat()) - o).getDistance() }
-                    .minByOrNull { it.second }?.takeIf { it.second <= 28.dp.toPx() }?.let { pick(s.indexOf(it.first)) }
-            }
-        },
-    ) {
-        val bottom = size.height - 18.dp.toPx()
-        for (h in 0..24 step 6) {
-            val x = size.width * h / 24f
-            drawLine(grid, Offset(x, 0f), Offset(x, bottom), 1f)
-            val label = measurer.measure(hour(h % 24).take(2), labelStyle)
-            val lx = (x - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
-            drawText(label, topLeft = Offset(lx, bottom + 4.dp.toPx()))
-        }
-        drawLine(grid, Offset(0f, bottom), Offset(size.width, bottom), 1f)
-        drawText(measurer.measure(f.exact(s.maxOf { it.ms }), labelStyle), topLeft = Offset(4.dp.toPx(), 0f))
-        val low = measurer.measure(f.exact(s.minOf { it.ms }), labelStyle)
-        drawText(low, topLeft = Offset(4.dp.toPx(), bottom - low.size.height - 2.dp.toPx()))
-        val y = place(0f, typicalAt, size.width, size.height).y
-        drawLine(line.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
-        val usual = measurer.measure(typical, labelStyle)
-        drawText(usual, topLeft = Offset(size.width - usual.size.width - 4.dp.toPx(), y - usual.size.height - 2.dp.toPx()))
-        for ((p, dx, dy) in dots.sortedBy { it.first.mine }) {
-            val at = place(dx, dy, size.width, size.height)
-            if (p.mine) {
-                drawCircle(palette.accent, 6.dp.toPx(), at)
-                drawCircle(palette.routeCasing, 6.dp.toPx(), at, style = Stroke(2.dp.toPx()))
-            } else {
-                drawCircle(palette.accent.copy(alpha = 0.55f), 4.5.dp.toPx(), at)
-            }
-        }
-    }
 }

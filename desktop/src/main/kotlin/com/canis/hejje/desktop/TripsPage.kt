@@ -31,7 +31,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +59,7 @@ import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.EmptyState
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.Pick
@@ -236,8 +236,8 @@ private fun Search(desk: Desk, state: Desk.State, f: Filter, focus: FocusRequest
     var dates by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(onBack = close)
     Column(Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            f.text, { change(f.copy(text = it)) }, Modifier.fillMaxWidth().focusRequester(focus), placeholder = { Text("Search places, notes, tags") }, singleLine = true, shape = RoundedCornerShape(28.dp),
+        Field(
+            f.text, { change(f.copy(text = it)) }, Modifier.fillMaxWidth().focusRequester(focus), placeholder = { Text("Search places, notes, tags") }, singleLine = true,
             leadingIcon = { Icon(HejjeIcons.Search, null) }, trailingIcon = { IconButton(close) { Icon(HejjeIcons.Close, "Close search") } },
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,5 +258,5 @@ private fun Search(desk: Desk, state: Desk.State, f: Filter, focus: FocusRequest
 private fun DateField(label: String, now: LocalDate?, modifier: Modifier, set: (LocalDate?) -> Unit) {
     var text by remember(now) { mutableStateOf(now?.toString().orEmpty()) }
     val date = runCatching { LocalDate.parse(text.trim()) }.getOrNull()
-    OutlinedTextField(text, { text = it; if (it.isBlank()) set(null) else runCatching { LocalDate.parse(it.trim()) }.getOrNull()?.let(set) }, modifier, label = { Text(label) }, placeholder = { Text("2026-12-31") }, singleLine = true, isError = text.isNotBlank() && date == null)
+    Field(text, { text = it; if (it.isBlank()) set(null) else runCatching { LocalDate.parse(it.trim()) }.getOrNull()?.let(set) }, modifier, label = { Text(label) }, placeholder = { Text("2026-12-31") }, singleLine = true, isError = text.isNotBlank() && date == null)
 }

@@ -43,7 +43,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -96,6 +95,7 @@ import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.ui.ObdFormat
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.MomentIcons
@@ -264,7 +264,7 @@ fun TripDetailScreen(
             passenger = t.passenger, unset = state.settings.vehicle(t.vehicleId).unset,
             baro = t.baro, tags = item?.tags?.map { it.name }.orEmpty(), note = t.note,
             gapNote = state.startGap?.let { startGapText(res, it, state.startGapM, f) }.orEmpty(),
-            cover = vm.cover.value,
+            cover = vm.cover.value, roads = vm.ground.value.roads,
         )
     }
     var sharing by rememberSaveable { mutableStateOf(false) }
@@ -496,12 +496,12 @@ fun TripDetailScreen(
                     val parkedMs = parkedMs(trip.stoppedMs, cover)
                     StatRow(last = false) {
                         StatTile(labelDistance, f.distanceValue(countUp(trip.distanceM.toFloat()).toDouble()) + " " + f.distanceUnit, Modifier.weight(1f), tone = Tone.DISTANCE)
-                        StatTile(timeLabel(parkedMs), timeText(countUp(trip.driveMs.toFloat()).toLong(), parkedMs, f), Modifier.weight(1f), tone = Tone.TIME)
+                        StatTile(timeLabel(parkedMs), timeText(countUp(trip.driveMs.toFloat()).toLong(), parkedMs, f), Modifier.weight(1.25f), tone = Tone.TIME)
                         StatTile(stringResource(R.string.stat_moving), f.duration(countUp(trip.movingMs.toFloat()).toLong()), Modifier.weight(1f))
                     }
                     StatRow(first = false) {
                         StatTile(labelAvg, f.speed(countUp(trip.avgMovingSpeed)), Modifier.weight(1f))
-                        StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f))
+                        StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1.25f))
                         StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
                     }
                     sky.scene?.let { partText(it, part, f) }?.let { Text(it, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
@@ -547,7 +547,7 @@ fun TripDetailScreen(
                     DisposableEffect(trip.id) {
                         onDispose { if (typed != saved) vm.setNote(typed) }
                     }
-                    OutlinedTextField(
+                    Field(
                         value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         placeholder = { Text(stringResource(R.string.detail_note_hint)) }, minLines = 1, maxLines = 6,
                     )
@@ -767,7 +767,7 @@ fun TripDetailScreen(
         AlertDialog(
             onDismissRequest = { newTag = false },
             title = { Text(stringResource(R.string.detail_new_tag)) },
-            text = { OutlinedTextField(name, { name = it.take(24) }, singleLine = true, placeholder = { Text(stringResource(R.string.detail_tag_name)) }) },
+            text = { Field(name, { name = it.take(24) }, singleLine = true, placeholder = { Text(stringResource(R.string.detail_tag_name)) }) },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = { vm.setTag(name, true); newTag = false }) {
                     Text(stringResource(R.string.action_add), color = palette.accentText)

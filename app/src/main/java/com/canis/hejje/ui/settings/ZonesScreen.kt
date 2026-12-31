@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarResult
@@ -51,6 +50,7 @@ import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.Places
 import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.EmptyState
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LinkRow
@@ -221,7 +221,7 @@ private fun PlaceEditor(zone: ZoneEntity, tags: List<String>, onCancel: () -> Un
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(top = 12.dp)) {
             Text(stringResource(R.string.zones_editor_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(
+            Field(
                 name, { name = it.take(30) }, singleLine = true, label = { Text(stringResource(R.string.zones_name)) },
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             )

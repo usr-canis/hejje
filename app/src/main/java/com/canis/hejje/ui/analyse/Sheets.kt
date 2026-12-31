@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -35,6 +34,7 @@ import com.canis.hejje.R
 import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.SavedView
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.TripCard
@@ -56,7 +56,7 @@ fun NameSheet(title: String, start: String, over: Boolean, onDismiss: () -> Unit
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.imePadding().padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
+            Field(
                 name, { name = it.take(SavedView.NAME_MAX) }, singleLine = true, label = { Text(stringResource(R.string.analyse_name)) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )

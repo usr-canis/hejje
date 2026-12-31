@@ -53,6 +53,8 @@ object HejjeIcons {
         circle(12f, 12f, 4f)
         for ((x, y) in listOf(1f to 0f, .707f to .707f, 0f to 1f, -.707f to .707f, -1f to 0f, -.707f to -.707f, 0f to -1f, .707f to -.707f)) { moveTo(12 + x * 7f, 12 + y * 7f); lineTo(12 + x * 9f, 12 + y * 9f) }
     }
+    val Phone = icon("Phone") { moveTo(9f, 3f); horizontalLineTo(15f); curveTo(16.5f, 3f, 17.5f, 4f, 17.5f, 5.5f); verticalLineTo(18.5f); curveTo(17.5f, 20f, 16.5f, 21f, 15f, 21f); horizontalLineTo(9f); curveTo(7.5f, 21f, 6.5f, 20f, 6.5f, 18.5f); verticalLineTo(5.5f); curveTo(6.5f, 4f, 7.5f, 3f, 9f, 3f); close(); moveTo(11f, 18f); horizontalLineTo(13f) }
+    val Path = icon("Path") { moveTo(5f, 18f); lineTo(9.5f, 7f); lineTo(14f, 15f); lineTo(19f, 5f) }
     val Moon = icon("Moon") { moveTo(19.5f, 14f); curveTo(13f, 17f, 7f, 11f, 10f, 4.5f); curveTo(1.5f, 7f, 3f, 20f, 12f, 20f); curveTo(15.5f, 20f, 18.5f, 17.5f, 19.5f, 14f); close() }
     val Flag = icon("Flag") { moveTo(6f, 21f); verticalLineTo(4f); curveTo(10f, 2f, 13f, 6.5f, 18.5f, 4.5f); verticalLineTo(13f); curveTo(13f, 15f, 10f, 10.5f, 6f, 12.5f) }
     val Lock = icon("Lock") {

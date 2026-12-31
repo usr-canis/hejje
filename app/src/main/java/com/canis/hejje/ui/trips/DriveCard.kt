@@ -43,6 +43,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.domain.Formatter
@@ -53,10 +54,13 @@ import com.canis.hejje.obd.ObdLive
 import com.canis.hejje.recording.LiveState
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PulsingDot
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.VehicleIcon
 import com.canis.hejje.ui.components.label
+import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.tripIcon
 import com.canis.hejje.ui.components.tripLabel
 import com.canis.hejje.ui.live.LiveFigures
@@ -77,7 +81,13 @@ internal object Drive {
     val warnBack = Color(0xFF4A3300)
 }
 
-/** Parked: where the vehicle is, on its map and in words. */
+/** Opens the phone's own maps app at the vehicle; false when there is none. */
+internal fun wayBack(context: android.content.Context, lat: Double, lon: Double, label: String): Boolean {
+    val uri = String.format(java.util.Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", lat, lon, lat, lon, android.net.Uri.encode(label)).toUri()
+    return runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }.isSuccess
+}
+
+/** Parked: where the vehicle is, on its map and in words, and the way back to it. */
 @Composable
 internal fun IdleCard(settings: SettingsData, parkedPlace: String?, f: Formatter, onParked: () -> Unit, onSetUp: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(bottom = 16.dp)) {
@@ -96,12 +106,10 @@ internal fun IdleCard(settings: SettingsData, parkedPlace: String?, f: Formatter
             val mine = Places.placeAt(lat, lon, LocalPlaces.current)?.name
             val context = androidx.compose.ui.platform.LocalContext.current
             val fixAt = remember(settings.parkedAt) { com.canis.hejje.recording.ParkedFix.of(context, settings.parkedAt) }
-            val text = when {
-                fixAt != null -> (mine ?: parkedPlace).let { if (it == null) stringResource(R.string.parked_last_fix, f.time(fixAt)) else stringResource(R.string.parked_last_fix_near, f.time(fixAt), it) }
-                mine != null -> stringResource(R.string.parked_at, mine, ago)
-                parkedPlace != null -> stringResource(R.string.parked_near, parkedPlace, ago)
-                else -> stringResource(R.string.parked_only, ago)
-            }
+            val place = mine ?: parkedPlace
+            val vehicle = settings.vehicle(settings.lastVehicleId)
+            val title = if (place == null) stringResource(R.string.parked_title) else stringResource(if (mine != null) R.string.parked_at else R.string.parked_near, place)
+            val since = vehicle.label() + ", " + if (fixAt != null) stringResource(R.string.parked_last_fix, f.time(fixAt)) else ago
             // The tiger sleeps where the vehicle stands. Right after a drive it lies down first.
             key(settings.parkedAt) {
                 val justNow = remember { System.currentTimeMillis() - settings.parkedAt in 0..JUST_NOW_MS }
@@ -118,10 +126,20 @@ internal fun IdleCard(settings: SettingsData, parkedPlace: String?, f: Formatter
                     .heightIn(min = 52.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val vehicle = settings.vehicle(settings.lastVehicleId)
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Drive.text), contentAlignment = Alignment.Center) { VehicleIcon(vehicle.kind, size = 22.dp, tint = MaterialTheme.colorScheme.primaryContainer) }
-                Text(text, Modifier.weight(1f).padding(start = 14.dp, end = 8.dp), style = MaterialTheme.typography.titleSmall, color = Drive.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = Drive.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(since, style = MaterialTheme.typography.bodyMedium, color = Drive.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 Icon(HejjeIcons.ChevronRight, null, Modifier.size(18.dp), tint = Drive.muted)
+            }
+            val undo = LocalUndo.current
+            val haptics = rememberHaptics()
+            val noMaps = stringResource(R.string.parked_no_maps)
+            val label = stringResource(R.string.parked_title)
+            MainButton({ haptics.confirm(); if (!wayBack(context, lat, lon, label)) undo.show(noMaps) }, Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Icon(HejjeIcons.Navigate, null, Modifier.padding(end = 8.dp).size(20.dp))
+                Text(stringResource(R.string.parked_back))
             }
         } else if (settings.autoRecord && Garage.active(settings.vehicles).any { it.autoStart && it.devices.isNotEmpty() }) {
             Text(
@@ -188,7 +206,7 @@ internal fun DriveCard(
             Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onMap).semantics { contentDescription = label })
         }
         Spacer(Modifier.height(8.dp))
-        LiveHead(live, obd, place.road, place.area, f, Drive.text, Drive.muted, Drive.text.copy(alpha = 0.16f))
+        LiveHead(live, obd, place.road, place.area, f, Drive.text, Drive.muted)
         LiveFigures(live, f, Drive.text, Drive.muted)
         WarningLine(obd, live.unwritten, Modifier.padding(top = 16.dp))
         DriveButtons(live, Modifier.padding(top = 16.dp))

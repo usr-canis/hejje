@@ -42,6 +42,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.insights.ROAD_DP
+import com.canis.hejje.ui.insights.roadColor
 import com.canis.hejje.ui.map.FLAG_ROOM
 import com.canis.hejje.ui.map.Flags
 import com.canis.hejje.ui.map.MapCentre
@@ -49,16 +51,10 @@ import com.canis.hejje.ui.map.MapEngine
 import com.canis.hejje.ui.map.MapFrame
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.map.MapStyle
-import com.canis.hejje.ui.map.addFlags
-import com.canis.hejje.ui.map.drawFlag
-import com.canis.hejje.ui.map.flagLayer
 import com.canis.hejje.ui.map.holdArea
 import com.canis.hejje.ui.map.latLngOrNull
-import com.canis.hejje.ui.map.rememberFlags
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
-import com.canis.hejje.ui.insights.ROAD_DP
-import com.canis.hejje.ui.insights.roadColor
 import com.canis.hejje.ui.theme.Palette
 import java.util.Locale
 import kotlin.math.max
@@ -77,6 +73,7 @@ import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 
@@ -146,7 +143,7 @@ fun StretchMap(
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
-    val flags = rememberFlags(palette)
+    val flags = rememberEnds()
     val reachPx = with(density) { TAP_REACH.toPx() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // An end taken hold of is dragged; every other touch is the map's own.
@@ -386,22 +383,31 @@ private object Layers {
             style.addLayer(LineLayer("stretch-casing", "stretch").withProperties(PropertyFactory.lineColor(casing), PropertyFactory.lineWidth(9f), *round))
             style.addLayer(LineLayer("stretch", "stretch").withProperties(PropertyFactory.lineColor(accent), PropertyFactory.lineWidth(5.5f), *round))
         }
-        addFlags(style, flags)
-        if (style.getLayer("end-a") == null) {
-            flagLayer(style, "end-a", "ends", 0, Flags.START)
-            flagLayer(style, "end-b", "ends", 1, Flags.END)
+        for ((name, image) in listOf(Flags.SEGMENT_START to flags.first, Flags.SEGMENT_END to flags.second)) if (style.getImage(name) == null) style.addImage(name, image)
+        if (style.getLayer("end-a") == null) for ((kind, name) in listOf(Flags.SEGMENT_START, Flags.SEGMENT_END).withIndex()) {
+            style.addLayer(
+                SymbolLayer(if (kind == 0) "end-a" else "end-b", "ends").withFilter(Expression.eq(Expression.get("kind"), Expression.literal(kind))).withProperties(
+                    PropertyFactory.iconImage(name), PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true),
+                ),
+            )
         }
     }
 }
 
 /**
- * The end taken hold of by a touch at [at]: 0 the one at [a], 1 the one at [b], or -1. A flag stands up
- * and to the right of its point, so that is where it is reached for. [dp] is the pixels in one dp.
+ * The end taken hold of by a touch at [at]: 0 the one at [a], 1 the one at [b], or -1. [dp] is the
+ * pixels in one dp.
  */
 internal fun grabbed(at: Offset, a: Offset, b: Offset, dp: Float): Int {
-    fun far(p: Offset) = (at - p - Offset(8 * dp, -12 * dp)).getDistance()
+    fun far(p: Offset) = (at - p).getDistance()
     val end = if (far(a) < far(b)) 0 else 1
     return if (far(if (end == 0) a else b) <= 32 * dp) end else -1
+}
+
+@Composable
+private fun rememberEnds(): Pair<Bitmap, Bitmap> {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember { Flags.segment(context, false) to Flags.segment(context, true) }
 }
 
 private const val GRIP_DP = 24f
@@ -434,7 +440,7 @@ private fun StretchCanvas(
     val drag by rememberUpdatedState(onDrag)
     val dragEnd by rememberUpdatedState(onDragEnd)
     val ends by rememberUpdatedState(a to b)
-    val flags = rememberFlags(palette)
+    val flags = rememberEnds()
     val flagImages = remember(flags) { flags.first.asImageBitmap() to flags.second.asImageBitmap() }
     val view = (frame.ifEmpty { lines })
     val lats = view.flatMap { it.lat.asList() }
@@ -499,8 +505,7 @@ private fun StretchCanvas(
             drawPath(p, palette.routeCasing, style = stroke(9.dp.toPx()))
             drawPath(p, palette.accent, style = stroke(5.5.dp.toPx()))
         }
-        a?.let { drawFlag(flagImages.first, at(it.first, it.second)) }
-        b?.let { drawFlag(flagImages.second, at(it.first, it.second)) }
+        for ((end, image) in listOf(a to flagImages.first, b to flagImages.second)) end?.let { at(it.first, it.second) }?.let { drawImage(image, topLeft = Offset(it.x - image.width / 2f, it.y - image.height / 2f)) }
         (if (dragging == 0) a else if (dragging == 1) b else null)?.let {
             drawCircle(palette.accent.copy(alpha = 0.16f), GRIP_DP.dp.toPx(), at(it.first, it.second))
             drawCircle(palette.accent, GRIP_DP.dp.toPx(), at(it.first, it.second), style = Stroke(1.5.dp.toPx()))

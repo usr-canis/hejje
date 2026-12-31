@@ -55,6 +55,8 @@ object TripReport {
         val cover: Coverage? = null,
         /** The moments of the drive that have a place, as numbered in [timeline]. */
         val marks: List<PaperMap.Mark> = emptyList(),
+        /** Metres on each kind of road; empty when they were not looked up. */
+        val roads: Map<String, Double> = emptyMap(),
     )
 
     /** The land under the drive; null without internet: the report then says so. */
@@ -64,14 +66,17 @@ object TripReport {
 
     private fun paper(context: Context, c: Content, map: Bitmap?) = Paper(context, context.getString(R.string.pdf_report), "${c.title}  ·  ${c.date}", map != null)
 
+    /** What of a report can be left out: its graphs, its roads, the car. */
+    class Parts(val graphs: Boolean = true, val roads: Boolean = true, val car: Boolean = true)
+
     /** Writes the report as a PDF. */
-    fun write(context: Context, c: Content, f: Formatter, out: OutputStream, map: Bitmap? = null) = paper(context, c, map).let { it.write(blocks(it, c, f, map), out) }
+    fun write(context: Context, c: Content, f: Formatter, out: OutputStream, map: Bitmap? = null, parts: Parts = Parts()) = paper(context, c, map).let { it.write(blocks(it, c, f, map, parts), out) }
 
     /** Draws its pages, the first [only] of them, onto canvases from [page]. */
-    fun draw(context: Context, c: Content, f: Formatter, map: Bitmap? = null, only: Int = Int.MAX_VALUE, page: (Int) -> Canvas) =
-        paper(context, c, map).let { it.draw(blocks(it, c, f, map), only, page) }
+    fun draw(context: Context, c: Content, f: Formatter, map: Bitmap? = null, only: Int = Int.MAX_VALUE, parts: Parts = Parts(), page: (Int) -> Canvas) =
+        paper(context, c, map).let { it.draw(blocks(it, c, f, map, parts), only, page) }
 
-    private fun blocks(paper: Paper, c: Content, f: Formatter, map: Bitmap?): List<Paper.Block> = with(paper) {
+    private fun blocks(paper: Paper, c: Content, f: Formatter, map: Bitmap?, parts: Parts): List<Paper.Block> = with(paper) {
         val s = c.stats
         val out = ArrayList<Paper.Block>()
         out += header(c.title, c.date)
@@ -116,6 +121,7 @@ object TripReport {
         c.timeline.forEach { r -> out += timelineRow(r.time, r.mark, r.title, r.detail) }
         out += note(str(R.string.timeline_note))
 
+        if (parts.graphs) {
         // Speed.
         out += title(str(R.string.detail_speed))
         if (c.speeds.size >= 2) out += chart(c.speeds, 0f, max(1f, c.speeds.max()) * 1.1f, f.speed(max(1f, c.speeds.max())), Paper.ACCENT)
@@ -142,6 +148,16 @@ object TripReport {
                 columns = 4,
             )
             out += note(str(if (c.baro) R.string.detail_elevation_baro else R.string.detail_elevation_gps))
+        }
+
+        }
+
+        // Roads.
+        val kinds = com.canis.hejje.domain.Extras.ROADS.filter { (c.roads[it] ?: 0.0) >= 50 }
+        if (parts.roads && kinds.isNotEmpty()) {
+            out += title(str(R.string.road_title))
+            out += figures(kinds.map { str(com.canis.hejje.ui.detail.roadName(it)) to f.distance(c.roads.getValue(it)) })
+            c.roads[com.canis.hejje.domain.Extras.UNKNOWN]?.takeIf { it >= 100 }?.let { out += paragraph(str(R.string.road_unknown, f.distance(it)), 10f, Paper.MUTED, gap = 4f) }
         }
 
         // Driving style.
@@ -199,7 +215,7 @@ object TripReport {
         }
 
         // Engine, with the OBD adapter.
-        c.obd?.let { o ->
+        c.obd?.takeIf { parts.car }?.let { o ->
             out += title(str(R.string.obd_engine_section))
             // Only what the car reported on this trip.
             out += figures(

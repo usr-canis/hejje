@@ -5,12 +5,14 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.canis.hejje.R
@@ -68,7 +71,7 @@ internal fun DriveButtons(live: LiveState, modifier: Modifier = Modifier, mark: 
     val f = rememberFormatter(container.settings.current.miles)
     val colors = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (mark) Big(HejjeIcons.Mark, stringResource(R.string.moment_mark), colors.primaryContainer, colors.onPrimaryContainer, 1.3f) {
+        if (mark) Big(HejjeIcons.Mark, stringResource(R.string.moment_mark), colors.primaryContainer, colors.onPrimaryContainer, 1.35f) {
             haptics.confirm()
             // The moment is now, however long the writing takes.
             val at = controller.time()
@@ -80,8 +83,8 @@ internal fun DriveButtons(live: LiveState, modifier: Modifier = Modifier, mark: 
                     .onFailure { undo.show(res.getString(R.string.moment_not_marked)) }
             }
         }
-        if (live.paused) Big(HejjeIcons.Resume, stringResource(R.string.action_resume), colors.secondaryContainer, colors.onSecondaryContainer) { haptics.confirm(); controller.resumeDrive() }
-        else if (live.canPause) Big(HejjeIcons.Pause, stringResource(R.string.action_pause), colors.secondaryContainer, colors.onSecondaryContainer) { haptics.confirm(); controller.pause() }
+        if (live.paused) Small(HejjeIcons.Resume, stringResource(R.string.action_resume)) { haptics.confirm(); controller.resumeDrive() }
+        else if (live.canPause) Small(HejjeIcons.Pause, stringResource(R.string.action_pause)) { haptics.confirm(); controller.pause() }
         Big(HejjeIcons.Stop, stringResource(if (mark || live.paused || live.canPause) R.string.stop_short else R.string.stop_drive), colors.inverseSurface, colors.inverseOnSurface) {
             haptics.confirm()
             controller.manualStop()
@@ -90,12 +93,24 @@ internal fun DriveButtons(live: LiveState, modifier: Modifier = Modifier, mark: 
     }
 }
 
+/** The one between them, a square: its icon above its word. */
+@Composable
+private fun Small(icon: ImageVector, text: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick, Modifier.heightIn(min = 72.dp).widthIn(min = 76.dp), shape = RoundedCornerShape(24.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(20.dp))
+            Text(text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
 @Composable
 private fun RowScope.Big(icon: ImageVector, text: String, back: Color, ink: Color, share: Float = 1f, onClick: () -> Unit) {
-    Surface(onClick, Modifier.weight(share).heightIn(min = 60.dp), shape = RoundedCornerShape(24.dp), color = back, contentColor = ink) {
+    Surface(onClick, Modifier.weight(share).heightIn(min = 72.dp), shape = RoundedCornerShape(24.dp), color = back, contentColor = ink) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(20.dp))
-            Text(text, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+            Text(text, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

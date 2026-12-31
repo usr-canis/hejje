@@ -79,4 +79,42 @@ object Flags {
         c.drawCircle(baseX, baseY, 2.2f * d, p)
         return bmp
     }
+
+    const val SEGMENT_START = "segment-start"
+    const val SEGMENT_END = "segment-end"
+    const val SEGMENT_DP = 34f
+
+    /** An end of a segment: a flag in a green circle where it starts, in a black octagon where it ends. Its middle is the exact point. */
+    fun segment(context: Context, finish: Boolean): Bitmap {
+        val d = context.resources.displayMetrics.density
+        val size = SEGMENT_DP * d
+        val bmp = createBitmap(size.toInt(), size.toInt())
+        val c = Canvas(bmp)
+        val m = bmp.width / 2f
+        fun shape(r: Float) = Path().apply {
+            // A circle for the start, as so many corners; the end has eight.
+            val n = if (finish) 8 else 60
+            for (i in 0 until n) {
+                val a = Math.toRadians(360.0 / n * (i + .5))
+                val x = m + (r * 1.04 * kotlin.math.cos(a)).toFloat()
+                val y = m + (r * 1.04 * kotlin.math.sin(a)).toFloat()
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFFFFFFFF.toInt()
+        c.drawPath(shape(16f * d), p)
+        p.color = if (finish) 0xFF15120F.toInt() else 0xFF1D7A4C.toInt()
+        c.drawPath(shape(13.8f * d), p)
+        p.color = 0xFFFFFFFF.toInt(); p.style = Paint.Style.STROKE; p.strokeWidth = 1.8f * d; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+        c.drawPath(
+            Path().apply {
+                moveTo(m - 4.5f * d, m + 7f * d); lineTo(m - 4.5f * d, m - 6.5f * d)
+                lineTo(m + 5.5f * d, m - 6.5f * d); lineTo(m + 3f * d, m - 3f * d); lineTo(m + 5.5f * d, m + .5f * d); lineTo(m - 4.5f * d, m + .5f * d)
+            },
+            p,
+        )
+        return bmp
+    }
 }

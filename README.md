@@ -94,7 +94,7 @@
 - **Parked car:** where you left each vehicle and how long ago.
 - **Live map:** it opens when a drive starts, or when you tap the recording card, and the drive draws itself on it in tiger stripes as you go, along the roads. An arrow is your vehicle; choose the tiger in Settings › Maps › Live map and it walks, trots and runs with your real speed, sits and grooms when you stop, and sleeps where you park. The map turns with you, goes dark at sunset, and names the road, the area and any tiger reserve you're in. Pull the sheet up for the timeline, speed and elevation so far. In a tunnel it runs on along the road. Your places and optional 3D buildings show on it.
 - **Follow roads:** trip lines are fitted to the roads they were driven on, round their turns, roundabouts and ramps, and distance is measured along them; under flyovers and metro lines, where GPS is weak, they stay on the road being driven, and tunnels are drawn along their road; where no road fits (car parks, tracks, new roads) the GPS path is kept. The original GPS is always kept, and Settings › Maps › Follow roads switches it all back.
-- **Home-screen widgets:** **This week**, **Drive** (start and stop) and **Parked**, or one with all of it. Add them from Settings.
+- **Home-screen widgets:** **This week**, **Drive** (start and stop) and **Parked**. Add them from Settings.
 
 <p align="center">
   <img src="docs/store/phone-4.png" alt="Trip timeline and speed chart" width="24%">

@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import com.canis.hejje.obd.FuelType
 import com.canis.hejje.obd.ObdAdapter
 import com.canis.hejje.obd.ObdTransport
 import com.canis.hejje.ui.Routes
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
@@ -112,7 +112,7 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text(stringResource(R.string.obd_rename)) },
-            text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true) },
+            text = { Field(name, { name = it.take(40) }, singleLine = true) },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = { container.obd.rename(a.id, name.trim()); renaming = null }) {
                     Text(stringResource(R.string.action_save), color = LocalPalette.current.accentText)

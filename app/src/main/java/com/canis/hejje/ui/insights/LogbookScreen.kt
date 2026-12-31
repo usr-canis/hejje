@@ -3,6 +3,8 @@ package com.canis.hejje.ui.insights
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,8 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -44,14 +48,12 @@ import com.canis.hejje.domain.Period
 import com.canis.hejje.domain.PeriodKind
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.PrivacyZones
-import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
-import com.canis.hejje.ui.components.LinkRow
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
-import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.components.TonalButton
@@ -163,7 +165,14 @@ fun LogbookScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBac
         HejjeTopBar(stringResource(R.string.logbook), onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
             item(key = "choose") {
-                RowGroup { LinkRow(title, stringResource(R.string.logbook_dates), HejjeIcons.Bookmark) { haptics.tick(); picking = true } }
+                Row(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((label, day) in listOf(R.string.logbook_from to from, R.string.logbook_to to to)) Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable { haptics.tick(); picking = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(day.format(DAY), style = MaterialTheme.typography.titleSmall)
+                    }
+                }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = ScreenPadding, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val month = today.withDayOfMonth(1)
                     val last = month.minusMonths(1)
@@ -172,7 +181,9 @@ fun LogbookScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBac
                         stringResource(R.string.search_date_year) to (today.withDayOfYear(1) to today), stringResource(R.string.period_all) to (first to today),
                     ).forEach { (name, span) -> Pick(selected = days == span, onClick = { haptics.tick(); days = span }, label = { Text(name) }) }
                 }
+                if (all.settings.vehicles.size > 1 || all.trips.any { it.trip.passenger }) Head(R.string.logbook_vehicle)
                 WhoChips(all, who) { haptics.tick(); who = it }
+                if (tags.isNotEmpty() || tag != null) Head(R.string.logbook_tag)
                 if (tags.isNotEmpty() || tag != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Pick(selected = tag == null, onClick = { haptics.tick(); tag = null }, label = { Text(stringResource(R.string.search_tag_any)) })
                     (tags + listOfNotNull(tag)).distinct().forEach { t -> Pick(selected = tag == t, onClick = { haptics.tick(); tag = t }, label = { Text(t) }) }
@@ -182,6 +193,7 @@ fun LogbookScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBac
                 if (!all.loading) item(key = "none") { Text(stringResource(R.string.logbook_none), Modifier.padding(horizontal = ScreenPadding, vertical = 24.dp), style = MaterialTheme.typography.bodyLarge) }
             } else {
                 item(key = "sums") {
+                    Head(R.string.logbook_file)
                     Column(Modifier.padding(horizontal = ScreenPadding)) {
                         StatRow {
                             StatTile(stringResource(R.string.insights_trips), trips.size.toString(), Modifier.weight(1f))
@@ -199,9 +211,17 @@ fun LogbookScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBac
                         )
                     }
                 }
-                items(trips, key = { it.trip.id }) { t -> TripCard(t, f, Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp)) { onTrip(t.trip.id) } }
+                item(key = "in") { Head(R.string.logbook_in) }
+                itemsIndexed(trips, key = { _, t -> t.trip.id }) { i, t ->
+                    TripCard(t, f, Modifier.padding(horizontal = ScreenPadding).padding(top = if (i == 0) 0.dp else 3.dp), first = i == 0, last = i == trips.lastIndex) { onTrip(t.trip.id) }
+                }
             }
         }
     }
     if (picking) DatePick(onDismiss = { picking = false }) { a, b -> picking = false; days = a to (b ?: a) }
 }
+
+private val DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")
+
+@Composable
+private fun Head(text: Int) = SectionTitle(stringResource(text), Modifier.padding(horizontal = ScreenPadding))

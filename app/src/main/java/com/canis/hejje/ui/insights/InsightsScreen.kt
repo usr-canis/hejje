@@ -40,7 +40,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -75,8 +74,8 @@ import com.canis.hejje.domain.TripSummary
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
-import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.CardShape
+import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Heatmap
 import com.canis.hejje.ui.components.HeatmapKey
@@ -84,15 +83,17 @@ import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.LinkRow
+import com.canis.hejje.ui.components.ListRow
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
+import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
-import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.VehicleIcon
 import com.canis.hejje.ui.components.countUp
 import com.canis.hejje.ui.components.label
@@ -190,10 +191,10 @@ internal fun WhoChips(all: InsightsState, who: String, edge: androidx.compose.ui
 }
 
 /** A saved segment and how long it usually takes. */
-data class SavedSegment(val id: Long, val name: String, val drives: Int, val typicalMs: Long?, val bestMs: Long?)
+data class SavedSegment(val id: Long, val name: String, val drives: Int, val typicalMs: Long?, val bestMs: Long?, val distanceM: Double? = null)
 
 /** A segment found in the drives, not saved yet: its two points, the places at its ends (if known) and its number. */
-class FoundRow(val points: DoubleArray, val from: String?, val to: String?, val number: Int, val drives: Int, val typicalMs: Long, val bestMs: Long)
+class FoundRow(val points: DoubleArray, val from: String?, val to: String?, val number: Int, val drives: Int, val typicalMs: Long, val bestMs: Long, val distanceM: Double)
 
 /** "Koramangala → Electronic City", "From Home", "To Office", "Around Koramangala" or "Segment 2". */
 @Composable
@@ -277,7 +278,7 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
             val tracks = container.trips.tracks()
             saved.map { s ->
                 val summary = Stretches.summarize(Stretches.find(s.aLat, s.aLon, s.bLat, s.bLon, tracks))
-                SavedSegment(s.id, s.name, summary?.passes?.size ?: 0, summary?.typicalMs, summary?.fastest?.durationMs)
+                SavedSegment(s.id, s.name, summary?.passes?.size ?: 0, summary?.typicalMs, summary?.fastest?.durationMs, summary?.distanceM)
             }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -293,7 +294,7 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
                 suspend fun name(lat: Double, lon: Double) = SegmentNames.end(lat, lon, places, container.places, lookUp)
                 FoundRow(
                     doubleArrayOf(s.aLat, s.aLon, s.bLat, s.bLon), name(s.aLat, s.aLon), name(s.bLat, s.bLon), i + 1,
-                    s.summary.passes.size, s.summary.typicalMs, s.summary.fastest.durationMs,
+                    s.summary.passes.size, s.summary.typicalMs, s.summary.fastest.durationMs, s.summary.distanceM,
                 )
             }
             emit(rows(lookUp = false))
@@ -533,23 +534,21 @@ fun InsightsScreen(
             if (onNewSegment != null) item(key = "segments") {
                 Column(Modifier.padding(horizontal = ScreenPadding)) {
                     SectionTitle(stringResource(R.string.segments_title))
-                    if (segments.isEmpty() && found.isEmpty()) {
-                        Text(stringResource(R.string.segments_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (segments.isNotEmpty()) RowGroup(inset = 0.dp) { segments.forEach { s -> SegmentRow(HejjeIcons.Star, s.name, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onSegment(s.id) } } }
+                    Text(
+                        stringResource(if (segments.isEmpty() && found.isEmpty()) R.string.segments_empty else R.string.segments_about), Modifier.padding(bottom = 16.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (segments.isNotEmpty()) RowGroup(inset = 0.dp) { segments.forEach { s -> SegmentRow(true, s.name, s.distanceM, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onSegment(s.id) } } }
                     if (found.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.segments_found), style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = if (segments.isEmpty()) 0.dp else 16.dp, bottom = 8.dp),
-                        )
+                        InfoTitle(stringResource(R.string.segments_found), null, reading = stringResource(R.string.segments_found_when))
                         RowGroup(inset = 0.dp) {
                             found.forEach { s ->
                                 val title = s.title()
-                                SegmentRow(HejjeIcons.Map, title, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onFound(s.points, title) }
+                                SegmentRow(false, title, s.distanceM, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onFound(s.points, title) }
                             }
                         }
                     }
-                    TonalButton(onClick = { haptics.tick(); onNewSegment() }, modifier = Modifier.padding(top = 16.dp)) {
+                    MainButton(onClick = { haptics.tick(); onNewSegment() }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                         Icon(HejjeIcons.Plus, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.segments_new))
@@ -708,12 +707,20 @@ private fun TripList(title: String?, trips: List<TripWithTags>, f: Formatter, on
     }
 }
 
+/** A segment that was kept, with the star, or one that was found; how long it is, how often it was driven and the usual time. */
 @Composable
-private fun SegmentRow(icon: ImageVector, name: String, drives: Int, typicalMs: Long?, bestMs: Long?, f: Formatter, onClick: () -> Unit) = LinkRow(
-    name,
-    pluralStringResource(R.plurals.stretch_drives, drives, drives) + (typicalMs?.let { "  ·  " + stringResource(R.string.segment_usual, f.exact(it)) } ?: ""),
-    icon, inset = 0.dp, blob = Blob.OCTAGON, end = bestMs?.let { stringResource(R.string.segment_best, f.exact(it)) }, onClick = onClick,
-)
+private fun SegmentRow(kept: Boolean, name: String, distanceM: Double?, drives: Int, typicalMs: Long?, bestMs: Long?, f: Formatter, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    ListRow(
+        name,
+        listOfNotNull(
+            distanceM?.let { f.distance(it) }, pluralStringResource(R.plurals.stretch_drives, drives, drives),
+            typicalMs?.let { stringResource(R.string.segment_usual, f.exact(it)) }, bestMs?.let { stringResource(R.string.segment_best, f.exact(it)) },
+        ).joinToString(", "),
+        { if (kept) ShapeMark(HejjeIcons.Star, back = c.secondaryContainer, ink = c.onSecondaryContainer) else ShapeMark(HejjeIcons.Path) },
+        inset = 0.dp, end = { Chevron() }, onClick = onClick,
+    )
+}
 
 /** The kinds of road, the wild land and the landscapes of the chosen trips, and how many of them it is known for. */
 @Composable

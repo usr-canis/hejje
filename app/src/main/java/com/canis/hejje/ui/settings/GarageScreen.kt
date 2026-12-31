@@ -18,7 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +47,7 @@ import com.canis.hejje.recording.HealthId
 import com.canis.hejje.ui.Routes
 import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.EmptyState
+import com.canis.hejje.ui.components.Field
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.ListRow
@@ -163,7 +163,7 @@ private fun NewVehicleDialog(onDismiss: () -> Unit, onAdd: (VehicleKind, String)
         text = {
             Column {
                 KindChips(kind, { kind = it })
-                OutlinedTextField(
+                Field(
                     name, { name = it.take(40) }, Modifier.fillMaxWidth().padding(top = 12.dp),
                     label = { Text(stringResource(R.string.vehicle_name)) }, singleLine = true,
                 )
@@ -302,7 +302,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
         AlertDialog(
             onDismissRequest = { renaming = false },
             title = { Text(stringResource(R.string.vehicle_name)) },
-            text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true, placeholder = { Text(v.copy(name = "").label()) }) },
+            text = { Field(name, { name = it.take(40) }, singleLine = true, placeholder = { Text(v.copy(name = "").label()) }) },
             confirmButton = {
                 TextButton(onClick = { renaming = false; save { it.copy(name = name.trim()) } }) {
                     Text(stringResource(R.string.action_save), color = LocalPalette.current.accentText)

@@ -11,22 +11,22 @@ import com.canis.hejje.data.TripRepository
 import com.canis.hejje.data.db.RawDao
 import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.Places
+import com.canis.hejje.domain.ProcessorConfig
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SegmentData
-import com.canis.hejje.obd.ObdRows
-import com.canis.hejje.obd.ObdTrack
-import com.canis.hejje.domain.ProcessorConfig
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TripProcessor
+import com.canis.hejje.obd.ObdRows
+import com.canis.hejje.obd.ObdTrack
+import com.canis.hejje.widget.HejjeWidget
 import com.canis.hejje.work.PlaceWorker
 import com.canis.hejje.work.RoadWorker
 import com.canis.hejje.work.SummaryWorker
-import com.canis.hejje.widget.HejjeWidget
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 /** Marks a recording whose positions were too poor for a trip. */
 private const val WEAK = "weak:"
@@ -119,7 +119,7 @@ class TripFinalizer(
         // A passenger did not park anything; nor did an unknown vehicle (until you say which it was).
         if (route.size > 0 && !passenger && !vehicle.unset) {
             settings.update { it.copy(parkedLat = route.lat.last(), parkedLon = route.lon.last(), parkedAt = segment.end, lastVehicleId = vehicle.id) }
-            ParkedFix.note(context, segment.end, segment.start + route.t.last() * 1000L)
+            ParkedFix.note(context, segment.end, segment.start + route.t.last() * 1000L, route.acc.lastOrNull() ?: Float.NaN)
         }
         runCatching { saved?.invoke(segments) }
         if (tripId != null) {

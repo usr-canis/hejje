@@ -243,7 +243,7 @@ fun RoadsScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBack:
             Column(Modifier.padding(bottom = 16.dp)) {
                 Headline(
                     if (d == null) stringResource(R.string.roads_title) else stringResource(R.string.roads_of, f.distance(d.roads.meters)),
-                    periodLabel(period, today) + "  ·  " + pluralStringResource(R.plurals.stretch_drives, ids.size, ids.size),
+                    periodLabel(period, today) + "  ·  " + pluralStringResource(R.plurals.stretch_drives, ids.size, ids.size), page = true,
                 )
             }
         },

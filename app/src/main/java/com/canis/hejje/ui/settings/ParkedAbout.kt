@@ -1,11 +1,11 @@
 package com.canis.hejje.ui.settings
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,13 +49,14 @@ import com.canis.hejje.ui.components.PageHead
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.TonalButton
+import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.Wordmark
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** Where the car was when its Bluetooth last disconnected, with a way back to it. */
@@ -89,9 +90,10 @@ fun ParkedScreen(onBack: () -> Unit) {
                 ?: runCatching { com.canis.hejje.ui.trips.parkedPlace(container.db.trips().latest(), s)?.let { near.format(it) } }.getOrNull()
         }
         val fixAt = remember(s.parkedAt) { com.canis.hejje.recording.ParkedFix.of(context, s.parkedAt) }
+        val vehicle = s.vehicle(s.lastVehicleId).label()
         PageHead(
             place ?: label, HejjeIcons.Car,
-            if (fixAt != null) stringResource(R.string.parked_unknown, f.time(fixAt)) else stringResource(R.string.parked_since, f.relative(s.parkedAt, System.currentTimeMillis())), blob = Blob.SQUARE,
+            if (fixAt != null) stringResource(R.string.parked_unknown, f.time(fixAt)) else stringResource(R.string.parked_since, vehicle, f.time(s.parkedAt), f.relative(s.parkedAt, System.currentTimeMillis())), blob = Blob.SQUARE,
         )
         Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = ScreenPadding).clip(CardShape)) {
             TripMap(
@@ -100,17 +102,18 @@ fun ParkedScreen(onBack: () -> Unit) {
             )
         }
         Column(Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 16.dp)) {
-            Text(f.coordinates(lat, lon), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(16.dp))
-            MainButton(
-                onClick = {
-                    haptics.confirm()
-                    // A geo: link opens whichever maps app is the phone's default.
-                    val uri = String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", lat, lon, lat, lon, Uri.encode(label)).toUri()
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure { undo.show(noMaps) }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Icon(HejjeIcons.Navigate, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(stringResource(R.string.parked_navigate)) }
+            val within = remember(s.parkedAt) { com.canis.hejje.recording.ParkedFix.accuracy(context, s.parkedAt) }
+            Text(
+                listOfNotNull(within?.let { stringResource(R.string.parked_within, f.height(it)) }, stringResource(R.string.parked_basement)).joinToString(" ") + "\n" + f.coordinates(lat, lon),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MainButton({ haptics.confirm(); if (!com.canis.hejje.ui.trips.wayBack(context, lat, lon, label)) undo.show(noMaps) }, Modifier.weight(1f)) {
+                    Icon(HejjeIcons.Navigate, null, Modifier.padding(end = 8.dp).size(20.dp))
+                    Text(stringResource(R.string.parked_back))
+                }
+                TonalButton(onBack) { Text(stringResource(R.string.action_close)) }
+            }
             TextButton(
                 onClick = {
                     val at = s.parkedAt
