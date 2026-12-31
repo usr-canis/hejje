@@ -107,12 +107,12 @@ fun HardEventsChart(
             Text("+%.1f g".format(top), style = label, color = muted, modifier = Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 4.dp))
             Text("−%.1f g".format(top), style = label, color = muted, modifier = Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 4.dp))
         }
-        GraphEnds(over ?: GraphTime(emptyList(), emptyList(), f.time(start), f.time(end)))
+        GraphEnds(over ?: GraphTime(emptyList(), emptyList(), f.timeIn(start, start, end), f.timeIn(end, start, end)))
         if (selected != null) {
             Text(
                 stringResource(
                     if (selected.brake) R.string.hard_brake_detail else R.string.hard_accel_detail,
-                    "%.2f".format(selected.g), f.time(selected.at), f.speed(selected.speed),
+                    "%.2f".format(selected.g), f.timeIn(selected.at, start, end), f.speed(selected.speed),
                 ),
                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 8.dp),
             )

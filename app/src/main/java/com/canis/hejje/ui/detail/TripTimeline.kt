@@ -3,6 +3,7 @@ package com.canis.hejje.ui.detail
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +29,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +52,7 @@ import com.canis.hejje.ui.components.PulsingDot
 import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.TextAction
 import com.canis.hejje.ui.components.together
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,7 +114,7 @@ internal fun TripTimeline(
 ) {
     val places = LocalPlaces.current
     // Each moment stands after the leg or the stop it fell in.
-    val after = remember(entries, moments) { moments.groupBy { m -> entries.indexOfLast { (if (it is TimelineEntry.Leg) it.start else (it as TimelineEntry.Point).time) <= m.time }.coerceIn(0, (entries.size - 2).coerceAtLeast(0)) } }
+    val after = remember(entries, moments) { moments.groupBy { m -> entries.indexOfLast { it.at <= m.time }.coerceIn(entries.indexOfFirst { it is TimelineEntry.Point }.coerceAtLeast(0), (entries.size - 2).coerceAtLeast(0)) } }
     Column(Modifier.fillMaxWidth()) {
         entries.forEachIndexed { i, e ->
             when (e) {
@@ -123,16 +127,29 @@ internal fun TripTimeline(
                         ?: (if (e.kind == Kind.START) startName else null)
                         ?: (if (e.kind == Kind.END) endName else null)
                         ?: names[PlaceRepository.keyOf(e.lat, e.lon)]
-                    PointRow(e, name, first = i == 0, last = i == entries.size - 1, f, nameIt, ongoing) { onFocus(listOf(e.lat to e.lon), e.lat to e.lon, e.time) }
+                    PointRow(e, name, first = e.kind == Kind.START, last = i == entries.size - 1, f, nameIt, ongoing) { onFocus(listOf(e.lat to e.lon), e.lat to e.lon, e.time) }
                 }
+                is TimelineEntry.Day -> DayRow(e, first = i == 0, f) { onFocus(line(e.lat, e.lon), null, e.time) }
                 is TimelineEntry.Leg -> LegRow(e, f) {
-                    val step = (e.lat.size / 60).coerceAtLeast(1)
-                    onFocus(e.lat.indices.step(step).map { e.lat[it] to e.lon[it] } + (e.lat.last() to e.lon.last()), null, (e.start + e.end) / 2)
+                    onFocus(line(e.lat, e.lon), null, (e.start + e.end) / 2)
                 }
             }
             after[i]?.sortedBy { it.time }?.forEach { m -> MomentRow(m, last = i == entries.size - 1, f) { onMoment(m) } }
         }
     }
+}
+
+private fun line(lat: DoubleArray, lon: DoubleArray): List<Pair<Double, Double>> =
+    if (lat.isEmpty()) emptyList() else lat.indices.step((lat.size / 60).coerceAtLeast(1)).map { lat[it] to lon[it] } + (lat.last() to lon.last())
+
+/** Where a new day of the trip begins: which, how far it went on it and how long that took. */
+@Composable
+private fun DayRow(d: TimelineEntry.Day, first: Boolean, f: Formatter, onClick: () -> Unit) = Column(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) { heading(); role = Role.Button }.heightIn(min = 48.dp).padding(top = if (first) 0.dp else 16.dp, bottom = 8.dp),
+    verticalArrangement = Arrangement.Center,
+) {
+    Text(f.dayLabel(d.day, LocalDate.now()), style = MaterialTheme.typography.titleMedium)
+    Text(f.distance(d.distanceM).together() + " · " + f.duration(d.driveMs).together(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** As wide as "23:59" is with the phone's text size, and at least what it was. */

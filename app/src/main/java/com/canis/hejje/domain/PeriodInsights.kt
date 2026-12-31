@@ -23,7 +23,7 @@ data class Period(val kind: PeriodKind, val from: LocalDate, val to: LocalDate, 
     }
 }
 
-/** One bar of the overview chart: the distance driven [from]..[to]. */
+/** One bar of the overview chart: the distance driven [from]..[to], each day with what was driven on it. */
 data class Bucket(val from: LocalDate, val to: LocalDate, val distanceM: Double)
 
 /** How a list of parts of a whole is told: any number of them, and no crowd of slivers. */
@@ -42,6 +42,7 @@ object Parts {
 /** Places or tags: a name, the trips, and their distance. */
 data class Group(val name: String, val ids: List<Long>, val distanceM: Double)
 
+/** The figures of a period. A trip counts whole in the period it began in; the bars and the days driven go by each day itself. */
 data class PeriodInsights(
     val period: Period,
     val totals: Totals,
@@ -51,9 +52,9 @@ data class PeriodInsights(
     val longest: TripSummary?,
     val topSpeed: TripSummary?,
     val highest: TripSummary?,
-    val longestStreak: Int,
-    /** Days in a row up to today (or yesterday); only meaningful while the period includes today. */
-    val currentStreak: Int,
+    /** On how many of the period's [days] so far something was driven. */
+    val daysDriven: Int,
+    val days: Int,
     val nightShare: Float,
     /** Share of driving time on weekdays 08-11 and 17-21. */
     val rushShare: Float,
@@ -63,10 +64,15 @@ data class PeriodInsights(
     val bandsKind: VehicleKind = VehicleKind.CAR,
     /** The speed held longest across the period's trips, m/s; NaN with too little driving. */
     val cruising: Float,
-    /** Hard accelerations and brakings per 100 km; NaN under 10 km. */
-    val hardPer100Km: Float,
+    /** Hard accelerations and brakings, and the distance on which they could have been seen. */
+    val hard: Int,
+    val hardM: Double,
     val places: List<Group>,
+    /** By tag; trips with several tags are a group of their own ("Commute + Work"), so that together they are the whole. */
     val tags: List<Group>,
+    /** The trips whose place has no name, and those without a tag; null where there are none. */
+    val noPlace: Group?,
+    val noTag: Group?,
     /** Typical (median) distance driven ÷ straight line of the period's trips of 1 km or more. */
     val circuity: Double?,
     val mostWinding: TripSummary?,
@@ -83,11 +89,8 @@ object Periods {
             val same = if (today in period) a.plusDays(ChronoUnit.DAYS.between(period.from, today)) else null
             Insights.totals(all.filter { t -> day(t).let { it in a..b && (it != same || Instant.ofEpochMilli(t.start).atZone(zone).toLocalTime() <= clock) } })
         }
-        val days = trips.groupBy(day).keys
-        val drivenDays = all.map(day).toSet()
-        var current = 0
-        var cursor = if (today in drivenDays) today else today.minusDays(1)
-        while (cursor in drivenDays) { current++; cursor = cursor.minusDays(1) }
+        val daily = Insights.daily(all, zone).filterKeys { it in period }
+        val until = minOf(period.to, today)
 
         // Speed bands only add up across trips that share them: motor vehicles, or else bicycles.
         val bandsKind = if (trips.isEmpty() || trips.any { it.kind.motorised }) VehicleKind.CAR else VehicleKind.BICYCLE
@@ -96,35 +99,37 @@ object Periods {
             .forEach { t -> t.bandsMs?.forEachIndexed { i, v -> if (i < bands.size) bands[i] += v } }
         val moving = trips.sumOf { it.movingMs }.coerceAtLeast(1)
         val driven = trips.sumOf { t -> t.parts.sumOf { it.last - it.first } }.coerceAtLeast(1)
-        val km = trips.sumOf { it.distanceM } / 1000
+        // Hard braking depends on the vehicle: trips whose vehicle is not set yet are left out, and those where nobody could have seen one.
+        val told = trips.filter { it.vehicleId != Vehicle.UNSET_ID && it.hardEvents != null }
         val circuities = trips.filter { it.distanceM >= 1_000 }.mapNotNull { it.circuity }.sorted()
         fun groups(of: (TripSummary) -> List<String>) = trips.flatMap { t -> of(t).map { it to t } }.groupBy({ it.first }, { it.second })
             .map { (name, list) -> Group(name, list.map { it.id }, list.sumOf { it.distanceM }) }
             .sortedWith(compareByDescending<Group> { it.ids.size }.thenByDescending { it.distanceM })
 
+        fun rest(of: (TripSummary) -> Boolean) = trips.filter(of).takeIf { it.isNotEmpty() }?.let { l -> Group("", l.map { it.id }, l.sumOf { it.distanceM }) }
+
         return PeriodInsights(
             period = period,
             totals = Insights.totals(trips),
             previous = previous,
-            buckets = buckets(period, trips, day),
+            buckets = buckets(period, daily),
             longest = trips.maxByOrNull { it.distanceM },
             topSpeed = trips.maxByOrNull { it.maxSpeed },
             highest = trips.filter { it.altMax != null }.maxByOrNull { it.altMax!! },
-            longestStreak = longestRun(days),
-            currentStreak = if (today in period) current else 0,
+            daysDriven = daily.count { it.value > 0 && it.key <= until },
+            days = (ChronoUnit.DAYS.between(period.from, until) + 1).toInt().coerceAtLeast(0),
             nightShare = (trips.sumOf { it.nightShare.toDouble() * it.movingMs } / moving).toFloat(),
             rushShare = (trips.sumOf { rushMs(it, zone) }.toDouble() / driven).toFloat(),
             idleMs = trips.sumOf { it.idleMs },
             bandsMs = bands,
             bandsKind = bandsKind,
             cruising = cruising(trips),
-            // Hard braking depends on the vehicle: trips whose vehicle is not set yet are left out.
-            hardPer100Km = trips.filter { it.vehicleId != Vehicle.UNSET_ID }.let { known ->
-                val knownKm = known.sumOf { it.distanceM } / 1000
-                if (knownKm < 10) Float.NaN else (known.sumOf { it.hardEvents } / knownKm * 100).toFloat()
-            },
+            hard = told.sumOf { it.hardEvents!! },
+            hardM = told.sumOf { it.distanceM },
             places = groups { listOfNotNull(it.endPlace?.takeIf(String::isNotBlank)) },
-            tags = groups { it.tags },
+            tags = groups { t -> listOfNotNull(t.tags.sorted().joinToString(" + ").ifEmpty { null }) },
+            noPlace = rest { it.endPlace.isNullOrBlank() },
+            noTag = rest { it.tags.isEmpty() },
             circuity = if (circuities.isEmpty()) null else (circuities[(circuities.size - 1) / 2] + circuities[circuities.size / 2]) / 2,
             mostWinding = trips.filter { it.distanceM >= 2_000 && (it.twistiness ?: 0.0) >= RouteShape.STRAIGHT_MAX }.maxByOrNull { it.twistiness!! },
         )
@@ -147,8 +152,7 @@ object Periods {
         return prevFrom to minOf(prevTo, prevFrom.plusDays(elapsed))
     }
 
-    private fun buckets(p: Period, trips: List<TripSummary>, day: (TripSummary) -> LocalDate): List<Bucket> {
-        val byDay = trips.groupBy(day).mapValues { (_, l) -> l.sumOf { it.distanceM } }
+    private fun buckets(p: Period, byDay: Map<LocalDate, Double>): List<Bucket> {
         fun sum(a: LocalDate, b: LocalDate) = byDay.entries.filter { it.key >= a && it.key <= b }.sumOf { it.value }
         val months = ChronoUnit.MONTHS.between(p.from.withDayOfMonth(1), p.to.withDayOfMonth(1)).toInt() + 1
         return when {
@@ -158,18 +162,6 @@ object Periods {
                 (0 until months).map { i -> p.from.withDayOfMonth(1).plusMonths(i.toLong()).let { m -> Bucket(m, m.plusMonths(1).minusDays(1), sum(m, m.plusMonths(1).minusDays(1))) } }
             else -> (p.from.year..p.to.year).map { y -> LocalDate.of(y, 1, 1).let { a -> Bucket(a, a.plusYears(1).minusDays(1), sum(a, a.plusYears(1).minusDays(1))) } }
         }
-    }
-
-    private fun longestRun(days: Set<LocalDate>): Int {
-        var best = 0
-        var run = 0
-        var prev: LocalDate? = null
-        for (d in days.sorted()) {
-            run = if (prev != null && prev.plusDays(1) == d) run + 1 else 1
-            best = maxOf(best, run)
-            prev = d
-        }
-        return best
     }
 
     /** How much of a trip fell in weekday rush hours, ms. A night parked on the way is no part of it. */
@@ -190,7 +182,10 @@ object Periods {
         return total
     }
 
-    /** The cruising speed held for the most moving time across [trips], in the same 5 km/h steps as a trip's. */
+    /**
+     * The cruising speed most of the moving time went at. The trips without one count too: where they are most of the driving,
+     * the period has none either.
+     */
     private fun cruising(trips: List<TripSummary>): Float {
         val steps = LongArray(400 / StatsCalculator.CRUISE_STEP_KMH)
         for (t in trips) {
@@ -199,6 +194,6 @@ object Periods {
             val i = ((c * 3.6f) / StatsCalculator.CRUISE_STEP_KMH).toInt().coerceIn(0, steps.size - 1)
             steps[i] += t.movingMs
         }
-        return StatsCalculator.cruising(steps)
+        return StatsCalculator.cruising(steps, trips.sumOf { it.movingMs })
     }
 }

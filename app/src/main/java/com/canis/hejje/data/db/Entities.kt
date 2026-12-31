@@ -59,6 +59,8 @@ data class TripEntity(
     @ColumnInfo(defaultValue = "0") val passenger: Boolean = false,
     /** When you last edited it (0: not since 1.45.0). Road matching and place names are no edits. */
     @ColumnInfo(defaultValue = "0") val editedAt: Long = 0,
+    /** Whether hard braking could have been seen ([com.canis.hejje.domain.Coverage.tellsHard]); null: nobody knows. Without it, none counted is not none. */
+    val hardSeen: Boolean? = null,
 ) {
     /** Moving and standing still. Parked between two parts of the trip ([stoppedMs], such as a night) is never part of it. */
     val driveMs: Long get() = movingMs + idleMs

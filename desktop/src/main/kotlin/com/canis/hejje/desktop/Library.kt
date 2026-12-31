@@ -79,7 +79,7 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
             db.run(
                 "CREATE TABLE IF NOT EXISTS list(id TEXT PRIMARY KEY, start INTEGER, stop INTEGER, distance REAL, moving INTEGER, top REAL, place_a TEXT, place_b TEXT, note TEXT, tags TEXT, vehicle INTEGER, " +
                     "passenger INTEGER, source TEXT, fuel REAL, hard INTEGER, twin TEXT, thumb BLOB, lat_a REAL, lon_a REAL, lat_b REAL, lon_b REAL, words TEXT, month TEXT, idle INTEGER, stopped INTEGER, stops INTEGER, stop_ms INTEGER, gain REAL, loss REAL, " +
-                    "low REAL, high REAL, accels INTEGER, smooth INTEGER, bands TEXT, night REAL, parts INTEGER, baro INTEGER, cruising REAL, circuity REAL, twist REAL, share REAL) WITHOUT ROWID",
+                    "low REAL, high REAL, accels INTEGER, smooth INTEGER, bands TEXT, night REAL, parts INTEGER, baro INTEGER, cruising REAL, circuity REAL, twist REAL, share REAL, hard_seen INTEGER) WITHOUT ROWID",
             )
             db.run("CREATE INDEX IF NOT EXISTS list_start ON list(start DESC)")
             // Totals never read the wide rows.
@@ -152,12 +152,12 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         val note = f[TripFields.NOTE]?.value.orEmpty()
         val date = Instant.ofEpochMilli(t.startTime).atZone(zone).toLocalDate()
         db.run(
-            "INSERT OR REPLACE INTO list VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO list VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             id, t.startTime, t.endTime, t.distanceM, t.movingMs, t.maxSpeed.toDouble(), a, b, note, tags.joinToString("\n", "\n", "\n"), vehicleId, if (passenger) 1 else 0,
             f[TripFields.SOURCE]?.value.orEmpty(), t.fuel?.takeIf { it > 0 && it.isFinite() }, t.hardBrakes + t.hardAccels, t.thumb, t.startLat, t.startLon, t.endLat, t.endLon,
             TripSearch.normal(listOfNotNull(a, b, note, vehicle.name).plus(tags).joinToString(" ")), date.toString().take(7),
             t.idleMs, t.stoppedMs, t.stopCount, t.stopMs, t.elevGain.toDouble(), t.elevLoss.toDouble(), t.altMin?.toDouble(), t.altMax?.toDouble(), t.hardAccels, t.smoothness, t.bands, t.nightShare.toDouble(),
-            t.segmentCount, if (t.baro) 1 else 0, t.cruising?.toDouble(), t.circuity, t.twistiness, t.obdShare,
+            t.segmentCount, if (t.baro) 1 else 0, t.cruising?.toDouble(), t.circuity, t.twistiness, t.obdShare, t.hardSeen?.let { if (it) 1 else 0 },
         )
         // The same drive from another device: both stay, the better one counts.
         for (o in db.list("SELECT id, start, stop FROM list WHERE id != ? AND start < ? AND stop > ? AND start > ?", id, t.endTime, t.startTime, t.startTime - DAY) { Triple(it.text(0)!!, it.long(1), it.long(2)) }) {
@@ -187,7 +187,7 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
             TripEntity(
                 number, id, r.long(1), r.long(2), real(r, 3)!!, r.long(4), r.long(23), r.long(24), float(5)!!, r.long(25).toInt(), r.long(26), float(27)!!, float(28)!!, float(29), float(30), hard - accels, accels,
                 r.long(32).toInt(), r.text(33).orEmpty(), float(34)!!, real(r, 17)!!, real(r, 18)!!, real(r, 19)!!, real(r, 20)!!, r.text(6), r.text(7), r.text(8).orEmpty(), r.bytes(16) ?: ByteArray(0), r.long(35).toInt(), r.long(36) == 1L,
-                float(37), real(r, 38), real(r, 39), real(r, 13), real(r, 40), if (r.isNull(10)) null else r.long(10), r.long(11) == 1L,
+                float(37), real(r, 38), real(r, 39), real(r, 13), real(r, 40), if (r.isNull(10)) null else r.long(10), r.long(11) == 1L, hardSeen = if (r.isNull(41)) null else r.long(41) == 1L,
             ),
             r.text(9).orEmpty().split('\n').filter { it.isNotEmpty() }, r.text(12).orEmpty(), r.text(15),
         )
@@ -355,7 +355,7 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         private const val DAY = 86_400_000L
         private const val TABLE = "listVersion"
         /** Raised when the list's columns, or how they are worked out, change: it is then made again. */
-        private const val VERSION = "2"
+        private const val VERSION = "3"
         val NAME: String get() = "Desktop (" + (runCatching { File("/etc/hostname").readText().trim() }.getOrNull()?.ifBlank { null } ?: "Linux") + ")"
     }
 }

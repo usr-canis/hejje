@@ -272,7 +272,9 @@ class AnalyseDb(
         put("tags", t.tags.map { it.name }.sorted().joinToString(", ").ifEmpty { null })
         put("metres", e.distanceM); put("moving_ms", e.movingMs); put("standing_ms", e.idleMs); put("parked_ms", e.stoppedMs)
         put("top", e.maxSpeed.toDouble()); put("cruising", e.cruising?.toDouble())
-        put("hard_brakes", e.hardBrakes); put("hard_accels", e.hardAccels); // Without any height the climb is not known, which is not none.
+        // Where nobody could have seen one, none counted is not none.
+        put("hard_brakes", e.hardBrakes.takeIf { e.hardSeen == true }); put("hard_accels", e.hardAccels.takeIf { e.hardSeen == true })
+        // Without any height the climb is not known, which is not none.
         put("climb", if (e.altMin == null) null else e.elevGain.toDouble())
         put("start_lat", e.startLat); put("start_lon", e.startLon); put("end_lat", e.endLat); put("end_lon", e.endLon)
     }
@@ -348,7 +350,7 @@ class AnalyseDb(
             DriveFacts(
                 long("id"), LocalDateTime.ofEpochSecond(long("start_local"), 0, ZoneOffset.UTC), long("vehicle_id"), long("passenger") == 1L, text("from_place"), text("to_place"),
                 tags[long("id")].orEmpty(), num("metres"), long("moving_ms") + long("standing_ms"), long("moving_ms"), long("standing_ms"), num("top"), numOrNull("cruising"),
-                long("hard_brakes").toInt(), long("hard_accels").toInt(), numOrNull("climb"), numOrNull("fuel"), text("fuel_unit"), num("eco_metres"), num("eco_fuel"), numOrNull("idle_fuel"),
+                numOrNull("hard_brakes")?.toInt(), numOrNull("hard_accels")?.toInt(), numOrNull("climb"), numOrNull("fuel"), text("fuel_unit"), num("eco_metres"), num("eco_fuel"), numOrNull("idle_fuel"),
                 numOrNull("coolant"), numOrNull("warm_up_ms")?.toLong(), num("rpm_ms"), long("rpm_moving_ms"), numOrNull("peak_rpm"), numOrNull("volts"), long("obd_ms"), long("recorded_ms"),
             ),
         )
@@ -366,7 +368,7 @@ class AnalyseDb(
     companion object {
         const val NAME = "analyse.db"
         /** Raise it when the tables or how they are worked out change: the copy is then made again. */
-        const val VERSION = 3
+        const val VERSION = 4
         const val LIMIT_MS = 10_000L
         const val MAX_ROWS = 5_000
         const val FILE_LIMIT_MS = 120_000L

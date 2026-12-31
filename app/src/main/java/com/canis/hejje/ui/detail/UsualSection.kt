@@ -103,7 +103,8 @@ private fun UsualFigures(u: Usual, f: Formatter) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodyMedium
     val usual = f.duration(u.usualMs)
-    val drives = if (u.sameHour) pluralStringResource(R.plurals.usual_drives_around, u.n, u.n, f.time(u.me.start)) else pluralStringResource(R.plurals.usual_drives, u.n, u.n)
+    val around = if (!u.sameDays) R.plurals.usual_drives_around else if (u.weekend) R.plurals.usual_weekend_around else R.plurals.usual_weekdays_around
+    val drives = if (u.sameHour) pluralStringResource(around, u.n, u.n, f.time(u.me.start)) else pluralStringResource(R.plurals.usual_drives, u.n, u.n)
     Headline(
         when {
             u.aboutSame -> stringResource(R.string.usual_same)

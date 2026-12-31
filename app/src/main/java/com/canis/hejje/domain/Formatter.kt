@@ -110,5 +110,26 @@ class Formatter(val miles: Boolean = false, val labels: Labels = Labels(), priva
     fun time(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         Instant.ofEpochMilli(epochMs).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm", locale))
 
+    /** "06:00 – 20:00". Where it ended on another day that is said: "18:00 – Sun, 27 Dec 14:05". */
+    fun span(from: Long, to: Long, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): String =
+        time(from, zone) + " – " + (if (TripDays.several(from, to, zone)) dayLabel(Insights.dayOf(to, zone), Insights.dayOf(now, zone)) + " " else "") + time(to, zone)
+
+    /** With the day it began: "Fri, 25 Dec  ·  06:00 – 20:00", or "Fri, 25 Dec 18:00 – Sun, 27 Dec 14:05". */
+    fun daySpan(from: Long, to: Long, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): String =
+        dayLabel(Insights.dayOf(from, zone), Insights.dayOf(now, zone)) + (if (TripDays.several(from, to, zone)) " " else "  ·  ") + span(from, to, zone, now)
+
+    /** The same with full dates, for paper: "Fri, 25 Dec 2026 18:00 – Sun, 27 Dec 2026 14:05". */
+    fun dateSpan(from: Long, to: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        fun day(t: Long) = Insights.dayOf(t, zone).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale))
+        return if (TripDays.several(from, to, zone)) day(from) + " " + time(from, zone) + " – " + day(to) + " " + time(to, zone) else day(from) + "  ·  " + time(from, zone) + " – " + time(to, zone)
+    }
+
+    /** A moment of a trip from [from] to [to]: "14:05", and on a trip over several days which one: "Sat 14:05", or "26 Dec 14:05" where a weekday comes twice. */
+    fun timeIn(t: Long, from: Long, to: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val a = Insights.dayOf(from, zone); val b = Insights.dayOf(to, zone)
+        if (a == b) return time(t, zone)
+        return Insights.dayOf(t, zone).format(DateTimeFormatter.ofPattern(if (b < a.plusDays(7)) "EEE" else "d MMM", locale)) + " " + time(t, zone)
+    }
+
     fun coordinates(lat: Double, lon: Double): String = String.format(Locale.US, "%.4f, %.4f", lat, lon)
 }

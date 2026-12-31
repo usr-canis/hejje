@@ -2,6 +2,7 @@ package com.canis.hejje.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,12 +39,15 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -57,7 +62,6 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * Speed over time as a soft area chart in accent shades. Tap or drag to pick a moment; the
@@ -180,7 +184,8 @@ fun ShareList(key: String, parts: List<SharePart>, others: @Composable (List<Sha
 
 /**
  * GitHub-style calendar: one column per week (Monday on top), one rounded cell per day, shaded by
- * the distance driven. Opens scrolled to the current week; tap a day for its trips.
+ * how its distance ranks among the days driven. Opens scrolled to the current week. A day is small under a finger, so a tap beside
+ * a driven day opens that one; dragging moves the calendar.
  */
 @Composable
 fun Heatmap(
@@ -200,11 +205,12 @@ fun Heatmap(
     val first = daily.keys.minOrNull()?.let(Insights::weekStart) ?: lastWeek
     val weeks = max(26, ChronoUnit.WEEKS.between(first, lastWeek).toInt() + 1)
     val start = lastWeek.minusWeeks((weeks - 1).toLong())
-    val peak = remember(daily) { daily.values.maxOrNull() ?: 0.0 }
+    val shades = remember(daily) { dayShades(daily) }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = weeks - 1)
     val cell = 22.dp
     val locale = LocalConfiguration.current.locales[0]
     val gap = 3.dp
+    val pick by rememberUpdatedState(onDay)
     LazyRow(modifier, state = state, horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = PaddingValues(horizontal = ScreenPadding)) {
         items(weeks) { w ->
             val monday = start.plusWeeks(w.toLong())
@@ -227,7 +233,7 @@ fun Heatmap(
                     val color = when {
                         day > today -> Color.Transparent
                         distance <= 0.0 -> empty
-                        else -> palette.accentShade(sqrt(distance / peak.coerceAtLeast(1.0)).toFloat())
+                        else -> palette.accentShade(shades[day] ?: 1f)
                     }
                     val faded = range != null && day !in range
                     val ring = if (day == selected) palette.accentText else Color.Transparent
@@ -238,12 +244,33 @@ fun Heatmap(
                                 drawRect(if (faded) color.copy(alpha = color.alpha * 0.35f) else color)
                                 drawRoundRect(ring, style = Stroke(2.dp.toPx()), cornerRadius = CornerRadius(5.dp.toPx()))
                             }
-                            .then(if (day <= today) Modifier.clickable { onDay(day) }.semantics { contentDescription = description } else Modifier),
+                            .then(
+                                if (day <= today) Modifier.pointerInput(day, daily, today) { detectTapGestures { p -> pick(nearestDay(day, p.x / size.width - .5f, p.y / size.height - .5f, daily, today)) } }
+                                    .semantics { contentDescription = description; role = Role.Button; onClick { pick(day); true } } else Modifier,
+                            ),
                     )
                 }
             }
         }
     }
+}
+
+/** The four shades of the calendar: each a quarter of the days driven, from the shortest to the longest. One very long day leaves the others apart. */
+internal fun dayShades(daily: Map<LocalDate, Double>): Map<LocalDate, Float> {
+    val days = daily.filterValues { it > 0 }
+    val sorted = days.values.sorted()
+    // Days as long as each other have the same shade.
+    return days.mapValues { (_, m) -> (sorted.indexOfLast { it <= m } * 4 / sorted.size + 1) / 4f }
+}
+
+/** The day meant by a tap in [day]'s cell, [x] and [y] cells from its middle: itself where something was driven, or else the driven day right beside it that is nearest. */
+internal fun nearestDay(day: LocalDate, x: Float, y: Float, daily: Map<LocalDate, Double>, today: LocalDate): LocalDate {
+    if ((daily[day] ?: 0.0) > 0) return day
+    val row = day.dayOfWeek.value - 1
+    return (-1..1).flatMap { w -> (-1..1).map { w to it } }.filter { (_, d) -> row + d in 0..6 }
+        .map { (w, d) -> Triple(day.plusDays(w * 7L + d), w - x, d - y) }
+        .filter { (it, _, _) -> it <= today && (daily[it] ?: 0.0) > 0 }
+        .minByOrNull { (_, a, b) -> a * a + b * b }?.first ?: day
 }
 
 /** Less ▪▪▪▪ More: what the calendar's shades mean. */

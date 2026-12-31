@@ -138,7 +138,6 @@ import com.canis.hejje.ui.share.SharePage
 import com.canis.hejje.ui.share.TripReport
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.tripTitle
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -234,6 +233,7 @@ fun TripDetailScreen(
                 )
                 TripReport.Row(f.time(e.time), name ?: kind, if (e.kind == TimelineEntry.Kind.PARKED || e.kind == TimelineEntry.Kind.UNRECORDED) kind + " · " + f.duration(e.durationMs) else kind)
             }
+            is TimelineEntry.Day -> TripReport.Row("", f.dayLabel(e.day, e.day.minusYears(1)), f.distance(e.distanceM) + " · " + f.duration(e.driveMs))
             is TimelineEntry.Leg -> TripReport.Row(
                 "", "",
                 listOf(
@@ -245,7 +245,7 @@ fun TripDetailScreen(
         // Moments keep their number on the map, in the order they came; those in private places stay out.
         val marked = vm.moments.value.filter { m -> m.lat == null || m.lon == null || !PrivacyZones.inside(m.lat, m.lon, hidden) }
         val numbers = marked.withIndex().associate { (n, m) -> m.id to "${n + 1}" }
-        val rows = state.timeline.map { e -> (if (e is TimelineEntry.Point) e.time else (e as TimelineEntry.Leg).start) to row(e) } +
+        val rows = state.timeline.map { e -> e.at to row(e) } +
             marked.map { m ->
                 val kind = MomentIcons.label(res, m.kind)
                 m.time to TripReport.Row(f.time(m.time), m.name.ifEmpty { kind }, listOf(if (m.name.isEmpty()) "" else kind, m.note).filter { it.isNotEmpty() }.joinToString(" · "), numbers[m.id])
@@ -256,7 +256,7 @@ fun TripDetailScreen(
                 Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy"))
             } else title,
             // Its title is the date already where the places are private.
-            date = (if (secret) "" else Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) + "  ·  ") + f.time(t.startTime) + " – " + f.time(t.endTime) +
+            date = (if (secret) "" else f.dateSpan(t.startTime, t.endTime)).ifEmpty { f.span(t.startTime, t.endTime) } +
                 "  ·  " + state.settings.vehicle(t.vehicleId).tripLabel(context, t.passenger),
             stats = s, cruising = t.cruising,
             routes = state.segments.flatMap { PrivacyZones.trim(it.data.route, hidden) },
@@ -474,12 +474,10 @@ fun TripDetailScreen(
                         if (!sky.ready) Spacer(Modifier.height(62.dp))
                         sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> haptics.tick(); part = p; centre.recentre() } }
                         Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-                        val zone = ZoneId.systemDefault()
                         // The row is as tall as its touch target, so the gaps around the text come with it.
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                f.dayLabel(Insights.dayOf(trip.startTime, zone), LocalDate.now(zone)) + "  ·  " +
-                                    f.time(trip.startTime) + " – " + f.time(trip.endTime),
+                                f.daySpan(trip.startTime, trip.endTime),
                                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                             )
                             VehicleLabel(vehicle, trip.passenger) { haptics.tick(); choosingVehicle = true }
@@ -507,10 +505,10 @@ fun TripDetailScreen(
                     }
                     StatRow(first = false) {
                         StatTile(labelAvg, f.speed(countUp(trip.avgMovingSpeed)), Modifier.weight(1f))
-                        StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1.25f))
+                        StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, trip.movingMs, f), Modifier.weight(1.25f))
                         StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
                     }
-                    sky.scene?.let { partText(it, part, f) }?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+                    sky.scene?.let { partText(it, part, f, state.segments) }?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
                     // Started by motion: the first part isn't in the figures above, and the page says so.
                     state.startGap?.let { gap ->
                         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
@@ -747,12 +745,12 @@ fun TripDetailScreen(
                 Column {
                     state.previous?.let { p ->
                         TextAction(onClick = { merging = false; vm.merge(p.id) { u -> haptics.confirm(); undo.show(if (u != null) msgMerged else msgFailed, u) } }, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.detail_merge_previous_at, f.time(p.startTime) + " – " + f.time(p.endTime)), modifier = Modifier.fillMaxWidth())
+                            Text(stringResource(R.string.detail_merge_previous_at, f.daySpan(p.startTime, p.endTime)), modifier = Modifier.fillMaxWidth())
                         }
                     }
                     state.next?.let { n ->
                         TextAction(onClick = { merging = false; vm.merge(n.id) { u -> haptics.confirm(); undo.show(if (u != null) msgMerged else msgFailed, u) } }, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.detail_merge_next_at, f.time(n.startTime) + " – " + f.time(n.endTime)), modifier = Modifier.fillMaxWidth())
+                            Text(stringResource(R.string.detail_merge_next_at, f.daySpan(n.startTime, n.endTime)), modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -802,7 +800,7 @@ fun TripDetailScreen(
                         },
                     )
                     Text(
-                        f.time(state.chart.times[range.start.roundToInt()]) + " – " + f.time(state.chart.times[range.endInclusive.roundToInt()]),
+                        state.chart.time(range.start.roundToInt(), f) + " – " + state.chart.time(range.endInclusive.roundToInt(), f),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 } else {

@@ -36,8 +36,11 @@ class ChartSeries(
             if (from >= 0 && (!dark || i == size - 1)) { nights += x(from) to x(i); from = -1 }
         }
         val parked = (1 until size).filter { times[it] - times[it - 1] > spanMs + 60_000 }.map { (x(it - 1) + x(it)) / 2 }
-        return GraphTime(nights, parked, f.time(times[0]), f.time(times[size - 1]))
+        return GraphTime(nights, parked, time(0, f), time(size - 1, f))
     }
+
+    /** When its [i]th point was, with the day on a trip over several. */
+    fun time(i: Int, f: Formatter): String = f.timeIn(times[i], times[0], times[size - 1])
 
     companion object {
         val EMPTY = ChartSeries(FloatArray(0), LongArray(0), DoubleArray(0), DoubleArray(0), FloatArray(0))

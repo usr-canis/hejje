@@ -381,7 +381,6 @@
     <string name="place_icon_coffee">Coffee</string>
     <string name="tl_name">Name</string>
     <string name="share_avg_speed">Avg moving</string>
-    <string name="insights_tags_both">A trip with two tags counts in both.</string>
     <plurals name="share_others">
         <item quantity="one">%d other</item>
         <item quantity="other">%d others</item>
@@ -659,14 +658,21 @@
     <string name="detail_gpx_saved">GPX file saved</string>
 
     <!-- Insights -->
-    <string name="insights_empty">Your totals, streaks and driving calendar appear here after your first trip.</string>
+    <string name="insights_empty">Your totals, days driven and driving calendar appear here after your first trip.</string>
     <string name="insights_trips">Trips</string>
     <string name="insights_per_trip">Per trip</string>
     <string name="insights_day_none">no driving</string>
     <string name="insights_records">Highlights</string>
     <string name="insights_longest_trip">Longest trip</string>
     <string name="insights_top_speed">Top speed</string>
-    <string name="insights_longest_streak">Longest streak</string>
+    <string name="insights_days_driven">Days driven</string>
+    <!-- "19 of 30" -->
+    <string name="days_of">%1$d of %2$d</string>
+    <string name="insights_no_tag">No tag</string>
+    <string name="insights_fuel">Fuel</string>
+    <string name="insights_fuel_standing">Fuel standing still</string>
+    <!-- "Known for 1,204 km of 1,350 km." -->
+    <string name="insights_fuel_of">Known for %1$s of %2$s.</string>
     <string name="insights_places">Most frequent places</string>
     <string name="insights_tags">By tag</string>
 
@@ -724,7 +730,10 @@
     <string name="part_night">Night %1$d</string>
     <string name="part_by_day">By day</string>
     <string name="part_by_night">At night</string>
-    <string name="part_shown">The map shows %1$s, %2$s to %3$s, in the light it had. The figures stay for the whole trip.</string>
+    <!-- "Day 2, Sat 06:10 to Sat 18:20: 412 km in 7 h 40 min." -->
+    <string name="part_shown">%1$s, %2$s to %3$s: %4$s in %5$s.</string>
+    <string name="part_shown_plain">%1$s, %2$s to %3$s.</string>
+    <string name="part_light">The map shows it in the light it had. The figures stay for the whole trip.</string>
     <string name="part_shown_light">The map shows the drive in the light it had.</string>
     <string name="sky_sunrise">Sunrise %1$s</string>
     <string name="sky_sunset">Sunset %1$s</string>
@@ -1078,7 +1087,6 @@
     <string name="vehicle_engine_note">These apply to this vehicle’s drives only. Two vehicles can share one adapter and still keep their own settings.</string>
     <string name="obd_other_device">Other device</string>
     <string name="obd_check_note">If a step fails, Hejje says which one and what to try. Only reading commands are ever sent to the vehicle.</string>
-    <string name="obd_est">est.</string>
     <string name="obd_engine_section">Engine</string>
     <string name="obd_fuel_used">Fuel used</string>
     <string name="obd_economy">Economy</string>
@@ -1124,7 +1132,8 @@
     <string name="info_about">About %1$s</string>
     <string name="stat_cruising">Cruising</string>
     <string name="approx_value">≈ %1$s</string>
-    <string name="cruising_note">Cruising is the speed you held for the most time while moving, in steps of 5 km/h. Crawling traffic under 10 km/h is left out. Over several trips, each trip counts whole for its own cruising speed.</string>
+    <string name="cruising_none">No steady speed</string>
+    <string name="cruising_note">Cruising is the speed you really held: within 15 km/h, for at least 2 of every 5 minutes you moved faster than 10 km/h. In changing traffic there is none, and that is said. Over several trips, each trip counts whole for its own cruising speed.</string>
     <string name="timeline_note">Only stops of 15 minutes or more count as stops. Shorter waits are part of standing-still or parked time.\n\nThe line follows the drive in order: waves where it moved, flat where it stood still for half a minute or more (the longest of those), dots where it was parked. Parked time is always drawn equally wide, however long it was.</string>
     <string name="stops_none">None</string>
     <string name="stops_value">%1$d · %2$s</string>
@@ -1152,11 +1161,13 @@
     <string name="cmp_more">%1$d%% more than %2$s</string>
     <string name="cmp_less">%1$d%% less than %2$s</string>
     <string name="cmp_same">About the same as %1$s</string>
-    <string name="streak_now">now %1$d</string>
     <string name="insights_when">When you drive</string>
-    <string name="when_note">Night is when the sun is down. Rush hours are 8–11 and 17–21 on weekdays.</string>
+    <string name="when_note">Each day shows what was driven on it, also on a trip over several days. The totals count a trip whole, on the day it began. Night is when the sun is down. Rush hours are 8–11 and 17–21 on weekdays.</string>
     <string name="stat_rush">Rush hours</string>
     <string name="insights_how">How you drive</string>
+    <string name="stat_hard">Hard events</string>
+    <!-- "3 in 41 km" -->
+    <string name="hard_in">%1$d in %2$s</string>
     <string name="stat_hard_per_100">Hard events per 100 %1$s</string>
     <string name="insights_where">Where you drive</string>
     <string name="insights_bars_description">Distance driven in each part of the period; the longest bar is %1$s.</string>
@@ -1420,6 +1431,14 @@
         <item quantity="one">%1$d similar drive</item>
         <item quantity="other">%1$d similar drives</item>
     </plurals>
+    <plurals name="usual_weekdays_around">
+        <item quantity="one">%1$d similar weekday drive around %2$s</item>
+        <item quantity="other">%1$d similar weekday drives around %2$s</item>
+    </plurals>
+    <plurals name="usual_weekend_around">
+        <item quantity="one">%1$d similar weekend drive around %2$s</item>
+        <item quantity="other">%1$d similar weekend drives around %2$s</item>
+    </plurals>
     <plurals name="usual_drives_around">
         <item quantity="one">%1$d similar drive around %2$s</item>
         <item quantity="other">%1$d similar drives around %2$s</item>
@@ -1507,6 +1526,9 @@
     <string name="grave_title">Graveyard</string>
     <string name="grave_text">Features that once lived in Hejje. The engine was here too, but he got reincarnated.</string>
     <string name="grave_rip">R.I.P.</string>
+    <string name="grave_streak">Longest streak</string>
+    <string name="grave_streak_dates">3 Nov 2026 – 1 Jan 2027</string>
+    <string name="grave_streak_text">Broke on a day off. Everyone felt better.</string>
     <string name="grave_widget">The big widget</string>
     <string name="grave_widget_dates">12 Nov – 31 Dec 2026</string>
     <string name="grave_widget_text">Did three jobs. Three others took over.</string>

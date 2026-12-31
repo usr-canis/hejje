@@ -103,7 +103,7 @@ object AnalyseRows {
         return whole.copy(
             distanceM = rows.sumOf { it.metres }, totalMs = rows.sumOf { it.lengthMs }, movingMs = rows.sumOf { it.movingMs },
             standingMs = rows.sumOf { max(0L, it.lengthMs - it.movingMs) }, topSpeed = rows.maxOf { it.top }, cruising = null,
-            hardBrakes = events.count { it.brake }, hardAccels = events.count { !it.brake }, climbM = 0.0,
+            hardBrakes = whole.hardBrakes?.let { events.count { it.brake } }, hardAccels = whole.hardAccels?.let { events.count { !it.brake } }, climbM = 0.0,
             fuel = if (fuel.isEmpty()) null else fuel.sumOf { it.fuel!! } / 1000.0, idleFuel = if (fuel.isEmpty()) null else fuel.sumOf { it.idleFuel!! } / 1000.0,
             economyM = eco.sumOf { it.metres }, economyFuel = eco.sumOf { it.fuel!! } / 1000.0,
             coolant = rows.mapNotNull { it.coolant }.maxOrNull(), warmUpMs = null,

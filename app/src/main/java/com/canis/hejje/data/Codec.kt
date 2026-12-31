@@ -2,6 +2,7 @@ package com.canis.hejje.data
 
 import com.canis.hejje.data.db.SegmentEntity
 import com.canis.hejje.data.db.TripEntity
+import com.canis.hejje.domain.Coverage
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.Segment
@@ -118,6 +119,7 @@ object Codec {
             obdShare = obd?.share?.toDouble(),
             vehicleId = base?.vehicleId,
             passenger = passenger,
+            hardSeen = Coverage.tellsHard(sorted),
         )
     }
 }

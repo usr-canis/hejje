@@ -79,7 +79,7 @@ class AnalyseReadyTest {
             same("$month", l.sumOf { it.distanceM } / 1000, km)
             same("$month economy", Analyse.cell(Pick(Measure.ECONOMY, Way.AVERAGE), l).value, kmpl)
         }
-        assertEquals(facts.sumOf { it.hardBrakes }.coerceAtMost(20), example(R.string.query_example_brakes).rows.size)
+        assertEquals(facts.sumOf { it.hardBrakes ?: 0 }.coerceAtMost(20), example(R.string.query_example_brakes).rows.size)
         val warm = example(R.string.query_example_warm).rows
         val sums = copy.query("select sum(rpm_moving * rpm_sec), sum(rpm_sec) from readings where coolant_c is not null and rpm_sec > 0").rows.single()
         same("no reading twice or left out", (sums[1] as Double) / 60, warm.sumOf { it[2] as Double }); same("rpm", sums[0] as Double, warm.sumOf { (it[1] as Double) * (it[2] as Double) * 60 })
@@ -94,7 +94,8 @@ class AnalyseReadyTest {
         assertEquals("Monday to Friday, in order", listOf("mon", "tue", "wed", "thu", "fri"), traffic.map { (it[0] as String).lowercase() })
         traffic.forEachIndexed { d, (_, n, moving, standing, kmh) ->
             val l = mine.filter { it.start.dayOfWeek.value == d + 1 }
-            assertEquals(l.size.toLong(), n); same("moving", l.map { it.movingMs / 60_000.0 }.average(), moving); same("standing", l.map { it.standingMs / 60_000.0 }.average(), standing)
+            assertEquals(l.size.toLong(), n); val tens = l.sumOf { it.distanceM } / 10_000
+            same("moving", l.sumOf { it.movingMs } / 60_000.0 / tens, moving); same("standing", l.sumOf { it.standingMs } / 60_000.0 / tens, standing)
             same("speed", l.sumOf { it.distanceM } / l.sumOf { it.movingMs } * 3600, kmh)
         }
         for ((week, n, coolant, warm, volts) in example(R.string.analyse_ready_engine).rows) {

@@ -162,8 +162,9 @@ data class DriveFacts(
     val standingMs: Long,
     val topSpeed: Double,
     val cruising: Double?,
-    val hardBrakes: Int,
-    val hardAccels: Int,
+    /** Null where nobody could have seen one. */
+    val hardBrakes: Int?,
+    val hardAccels: Int?,
     val climbM: Double?,
     val fuel: Double?,
     /** L or kg. */

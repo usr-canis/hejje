@@ -81,9 +81,11 @@ object AnalyseSql {
         val one = when {
             m == Measure.TRIPS -> "1"
             spot != null && (m == Measure.HARD_BRAKES || m == Measure.HARD_ACCELS) ->
-                "(select count(*) from hard_events e where e.trip_id = t.id and e.kind = '${if (m == Measure.HARD_BRAKES) "brake" else "accelerate"}'\n    and ${circle(spot, "e.")})"
+                "(select case when t.$name is not null then count(*) end from hard_events e where e.trip_id = t.id and e.kind = '${if (m == Measure.HARD_BRAKES) "brake" else "accelerate"}'\n    and ${circle(spot, "e.")})"
             else -> "$h.$name"
         }
+        // Only the way on which one could have been seen.
+        val hardKm = "case when t.$name is not null then $h.km end"
         if (single) return when {
             p.way == Way.PER_100_KM -> "case when t.km >= 10 then $one / t.km * 100 end as ${name}_per_100_km"
             m == Measure.ECONOMY && (p.way == Way.HIGHEST || p.way == Way.LOWEST) -> "case when $h.obd_km >= 2 then $one end as $name"
@@ -92,7 +94,7 @@ object AnalyseSql {
         val sum = when (p.way) {
             Way.TOTAL -> "sum($one)"
             Way.HIGHEST, Way.LOWEST -> (if (p.way == Way.HIGHEST) "max" else "min") + if (m == Measure.ECONOMY) "(case when $h.obd_km >= 2 then $one end)" else "($one)"
-            Way.PER_100_KM -> "case when sum($h.km) >= 10 then sum($one) / sum($h.km) * 100 end"
+            Way.PER_100_KM -> "case when sum($hardKm) >= 10 then sum($one) / sum($hardKm) * 100 end"
             Way.AVERAGE -> when (m) {
                 Measure.AVERAGE_SPEED -> "sum(case when $h.moving_min > 0 then $h.km end) / sum($h.moving_min) * 60"
                 Measure.RPM -> "sum($h.avg_rpm * $h.rpm_min) / sum($h.rpm_min)"

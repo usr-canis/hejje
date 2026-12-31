@@ -30,7 +30,7 @@ import okhttp3.OkHttpClient
 class AppContainer(val app: Application) {
     companion object {
         private const val KEY_STATS_VERSION = "statsVersion"
-        const val STATS_VERSION = 6
+        const val STATS_VERSION = 7
     }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

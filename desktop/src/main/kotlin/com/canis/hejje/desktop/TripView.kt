@@ -137,7 +137,6 @@ import com.canis.hejje.ui.trips.tripTitle
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
-import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
@@ -333,7 +332,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    f.dayLabel(dayOf(trip.startTime), LocalDate.now()) + "  ·  " + f.time(trip.startTime) + " – " + f.time(trip.endTime) + "  ·  " + o.source,
+                    f.daySpan(trip.startTime, trip.endTime) + "  ·  " + o.source,
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 )
                 VehicleLabel(vehicle, trip.passenger) { choosing = true }
@@ -349,11 +348,11 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             }
             StatRow(first = false) {
                 StatTile(stringResource(R.string.stat_avg_speed), f.speed(trip.avgMovingSpeed), Modifier.weight(1f))
-                StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f))
+                StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, trip.movingMs, f), Modifier.weight(1f))
                 StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
             }
         }
-        sky.scene?.let { scene -> if (part != 0) item(key = "part") { partText(scene, part, f)?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } } }
+        sky.scene?.let { scene -> if (part != 0) item(key = "part") { partText(scene, part, f, o.page.segments)?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } } }
         o.gap?.let { gap -> item(key = "gap") { Text(startGapText(gap, o.gapM, f), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } }
         o.page.twin?.let { other ->
             item(key = "twin") {

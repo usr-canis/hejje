@@ -40,9 +40,12 @@ import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.Segment
+import com.canis.hejje.domain.TripDays
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.components.together
 import com.canis.hejje.ui.theme.LocalReduceMotion
 import kotlin.math.abs
 import kotlin.math.cos
@@ -112,10 +115,17 @@ internal fun partName(scene: DriveLight.Scene, part: Int): String {
 
 /** What the map shows of the drive, in a sentence: a part, with its times. Null for the whole drive. */
 @Composable
-internal fun partText(scene: DriveLight.Scene, part: Int, f: Formatter): String? {
+internal fun partText(scene: DriveLight.Scene, part: Int, f: Formatter, segments: List<Segment> = emptyList()): String? {
     if (part == 0) return null
     val p = scene.parts.getOrNull(part - 1) ?: return stringResource(R.string.part_shown_light)
-    return stringResource(R.string.part_shown, partName(scene, part), f.time(p.from), f.time(p.to))
+    // On a trip over several days the day is said too, and in one sentence how far it went then.
+    val from = scene.parts.first().from
+    val to = scene.parts.last().to
+    val driven = remember(segments, p) { TripDays.between(segments, p.from, p.to) }
+    val name = partName(scene, part)
+    val shown = if (driven == null) stringResource(R.string.part_shown_plain, name, f.timeIn(p.from, from, to), f.timeIn(p.to, from, to))
+    else stringResource(R.string.part_shown, name, f.timeIn(p.from, from, to), f.timeIn(p.to, from, to), f.distance(driven.first).together(), f.duration(driven.second).together())
+    return shown + " " + stringResource(R.string.part_light)
 }
 
 /** The whole drive, then each of its days and nights. A drive that had only one of them has that one to look at. */

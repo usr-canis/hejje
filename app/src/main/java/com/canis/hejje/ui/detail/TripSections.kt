@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -127,7 +128,7 @@ internal fun TripSpeed(s: TripStats, chart: ChartSeries, selected: Int, onSelect
     Text(
         if (on) {
             listOfNotNull(
-                f.time(chart.times[selected]),
+                chart.time(selected, f),
                 // On a long drive one step of the chart is the mean of a minute or more.
                 f.speed(chart.speeds[selected]).let { if ((chart.times.last() - chart.times.first()) / chart.size > 30_000) stringResource(R.string.chart_average, it) else it },
                 chart.alts.getOrNull(selected)?.takeUnless { it.isNaN() }?.let { f.height(it) },
@@ -306,10 +307,12 @@ internal fun twistLabel(degPerKm: Double): Int = when {
     else -> R.string.twist_winding
 }
 
-/** "≈ 55 km/h", or a dash when there was too little driving to tell. */
+/** "≈ 55 km/h"; "No steady speed" where none was held; a dash when there was too little driving to tell. */
 @Composable
-internal fun cruisingText(mps: Float?, f: Formatter): String =
-    if (mps == null || mps.isNaN()) "–" else stringResource(R.string.approx_value, f.speed(mps))
+internal fun cruisingText(mps: Float?, movingMs: Long, f: Formatter): String = LocalContext.current.resources.let { cruisingText(it, mps, movingMs, f) }
+
+internal fun cruisingText(res: android.content.res.Resources, mps: Float?, movingMs: Long, f: Formatter): String =
+    if (mps != null && !mps.isNaN()) res.getString(R.string.approx_value, f.speed(mps)) else if (movingMs >= StatsCalculator.CRUISE_MIN_MS) res.getString(R.string.cruising_none) else "–"
 
 
 /** A part of a trip: the same sections as a whole trip, in the same order, without the charts. */

@@ -18,6 +18,7 @@ class SearchTrip(
     val tags: List<String> = emptyList(),
     /** Areas the route went through, between its ends. */
     val via: List<String> = emptyList(),
+    val end: Long = start,
 )
 
 /** A trip that matches, how well, and why (for matches that the trip's title doesn't show). */
@@ -143,10 +144,12 @@ object TripSearch {
     }
 
     private fun filters(q: Query, t: SearchTrip, zone: ZoneId): Boolean {
-        val day = Insights.dayOf(t.start, zone)
-        if (q.dates.isNotEmpty() && q.dates.none { day in it }) return false
-        if (q.weekdays.isNotEmpty() && day.dayOfWeek !in q.weekdays) return false
-        q.weekends?.let { w -> if ((day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY) != w) return false }
+        // A trip over several days is found by each of them.
+        val last = Insights.dayOf(t.end, zone)
+        val days = generateSequence(Insights.dayOf(t.start, zone)) { it.plusDays(1) }.takeWhile { it <= last }.toList()
+        if (q.dates.isNotEmpty() && q.dates.none { span -> days.any { it in span } }) return false
+        if (q.weekdays.isNotEmpty() && days.none { it.dayOfWeek in q.weekdays }) return false
+        q.weekends?.let { w -> if (days.none { (it.dayOfWeek == DayOfWeek.SATURDAY || it.dayOfWeek == DayOfWeek.SUNDAY) == w }) return false }
         q.daypart?.let { p -> if (java.time.Instant.ofEpochMilli(t.start).atZone(zone).hour !in p) return false }
         q.distance?.let { if (t.distanceM !in it) return false }
         return true

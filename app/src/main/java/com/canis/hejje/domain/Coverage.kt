@@ -65,6 +65,9 @@ class Coverage(
             Geo.distance(from.lat.last(), from.lon.last(), to.lat.first(), to.lon.first()) - max(0L, blindS) * LATE_MPS >= APART_M
         }.map { it.first.end }.toSet()
 
+        /** Whether hard braking could have been seen on all of a drive, by the drive alone; null: nobody can tell. */
+        fun tellsHard(segments: List<Segment>): Boolean? = segments.map(::routeTells).let { told -> if (false in told) false else if (told.isEmpty() || null in told) null else true }
+
         fun of(segments: List<Segment>, raw: List<TripRaw>): Coverage {
             val sorted = segments.sortedBy { it.start }
             val fixes = raw.flatMap { it.fixes() }.sortedBy { it.t }

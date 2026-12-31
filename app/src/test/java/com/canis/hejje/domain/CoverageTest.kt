@@ -77,6 +77,9 @@ class CoverageTest {
         assertNull("its positions are gone", seen(saver, kept = false))
         val gpx = DriveSim().drive(600, 14f).points.map { RawPoint(it.t, it.lat, it.lon) }
         assertEquals("an imported track has no speeds", false, seen(gpx, kept = false))
+        // What is kept with each trip, for the figures over many.
+        fun kept(vararg p: List<RawPoint>) = Coverage.tellsHard(p.map { TripProcessor.process(it, it.first().t, it.last().t)!! })
+        assertEquals(listOf(true, null, false, false), listOf(kept(drive), kept(saver), kept(gpx), kept(drive, gpx)))
     }
 
     @Test fun fluidity_isEstimatedWhereOnlyHardBrakingCouldNotBeSeen() {

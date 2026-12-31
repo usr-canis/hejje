@@ -148,8 +148,8 @@ object Analyse {
         Measure.AVERAGE_SPEED -> if (t.movingMs > 0) t.distanceM / (t.movingMs / 1000.0) else null
         Measure.TOP_SPEED -> t.topSpeed
         Measure.CRUISING -> t.cruising
-        Measure.HARD_BRAKES -> t.hardBrakes.toDouble()
-        Measure.HARD_ACCELS -> t.hardAccels.toDouble()
+        Measure.HARD_BRAKES -> t.hardBrakes?.toDouble()
+        Measure.HARD_ACCELS -> t.hardAccels?.toDouble()
         Measure.FUEL -> t.fuel
         Measure.ECONOMY -> if (t.economyFuel > MIN_FUEL) t.economyM / 1000.0 / t.economyFuel else null
         Measure.IDLE_FUEL -> t.idleFuel
@@ -180,7 +180,7 @@ object Analyse {
                 if (best == null) Cell(null, 0) else Cell(of(m, best), fit.size, trip = best.id, unit = unit)
             }
             Way.PER_100_KM -> {
-                val metres = trips.sumOf { it.distanceM }
+                val metres = known.sumOf { it.distanceM }
                 if (metres < PER_100_FROM_M) Cell(null, 0) else Cell(known.sumOf { of(m, it)!! } / (metres / 100_000.0), n, few)
             }
             Way.AVERAGE -> when (m) {

@@ -155,11 +155,11 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         val range = dateRange(fl, today)
         val dist = distanceRange(fl.distance)
         val kept = trips.filter { t ->
-            val day = Insights.dayOf(t.trip.startTime, zone)
+            val day = Insights.dayOf(t.trip.startTime, zone)..Insights.dayOf(t.trip.endTime, zone)
             (fl.tag == null || t.tags.any { it.name == fl.tag }) &&
                 (fl.vehicle == null || Garage.of(garage, t.trip.vehicleId).id == fl.vehicle) &&
                 (!fl.passenger || t.trip.passenger) &&
-                (range == null || day in range) &&
+                (range == null || (day.start <= range.endInclusive && day.endInclusive >= range.start)) &&
                 (dist == null || t.trip.distanceM in dist)
         }
         val q = TripSearch.parse(q0, today, container.settings.current.miles)
@@ -169,7 +169,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
                 e.id, e.startTime, e.distanceM,
                 listOfNotNull(Places.placeAt(e.startLat, e.startLon, places)?.name, e.startPlace).joinToString(" · ").ifEmpty { null },
                 listOfNotNull(Places.placeAt(e.endLat, e.endLon, places)?.name, e.endPlace).joinToString(" · ").ifEmpty { null },
-                e.note, t.tags.map { it.name }, via[e.id].orEmpty(),
+                e.note, t.tags.map { it.name }, via[e.id].orEmpty(), end = e.endTime,
             )
         }
         val near = m?.near?.associateBy { it.id }.orEmpty()

@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 15,
-    "identityHash": "82f661054b3dc3ff38fec749539d6e9a",
+    "identityHash": "c7fd50ff55eaa7d81ee92c563aac2857",
     "entities": [
       {
         "tableName": "trips",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL, `startTime` INTEGER NOT NULL, `endTime` INTEGER NOT NULL, `distanceM` REAL NOT NULL, `movingMs` INTEGER NOT NULL, `idleMs` INTEGER NOT NULL, `stoppedMs` INTEGER NOT NULL, `maxSpeed` REAL NOT NULL, `stopCount` INTEGER NOT NULL, `stopMs` INTEGER NOT NULL, `elevGain` REAL NOT NULL, `elevLoss` REAL NOT NULL, `altMin` REAL, `altMax` REAL, `hardBrakes` INTEGER NOT NULL, `hardAccels` INTEGER NOT NULL, `smoothness` INTEGER NOT NULL, `bands` TEXT NOT NULL, `nightShare` REAL NOT NULL, `startLat` REAL NOT NULL, `startLon` REAL NOT NULL, `endLat` REAL NOT NULL, `endLon` REAL NOT NULL, `startPlace` TEXT, `endPlace` TEXT, `note` TEXT NOT NULL, `thumb` BLOB NOT NULL, `segmentCount` INTEGER NOT NULL, `baro` INTEGER NOT NULL, `cruising` REAL, `circuity` REAL, `twistiness` REAL, `fuel` REAL, `obdShare` REAL, `vehicleId` INTEGER, `passenger` INTEGER NOT NULL DEFAULT 0, `editedAt` INTEGER NOT NULL DEFAULT 0)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL, `startTime` INTEGER NOT NULL, `endTime` INTEGER NOT NULL, `distanceM` REAL NOT NULL, `movingMs` INTEGER NOT NULL, `idleMs` INTEGER NOT NULL, `stoppedMs` INTEGER NOT NULL, `maxSpeed` REAL NOT NULL, `stopCount` INTEGER NOT NULL, `stopMs` INTEGER NOT NULL, `elevGain` REAL NOT NULL, `elevLoss` REAL NOT NULL, `altMin` REAL, `altMax` REAL, `hardBrakes` INTEGER NOT NULL, `hardAccels` INTEGER NOT NULL, `smoothness` INTEGER NOT NULL, `bands` TEXT NOT NULL, `nightShare` REAL NOT NULL, `startLat` REAL NOT NULL, `startLon` REAL NOT NULL, `endLat` REAL NOT NULL, `endLon` REAL NOT NULL, `startPlace` TEXT, `endPlace` TEXT, `note` TEXT NOT NULL, `thumb` BLOB NOT NULL, `segmentCount` INTEGER NOT NULL, `baro` INTEGER NOT NULL, `cruising` REAL, `circuity` REAL, `twistiness` REAL, `fuel` REAL, `obdShare` REAL, `vehicleId` INTEGER, `passenger` INTEGER NOT NULL DEFAULT 0, `editedAt` INTEGER NOT NULL DEFAULT 0, `hardSeen` INTEGER)",
         "fields": [
           {
             "fieldPath": "id",
@@ -227,6 +227,11 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
+          },
+          {
+            "fieldPath": "hardSeen",
+            "columnName": "hardSeen",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -1472,7 +1477,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '82f661054b3dc3ff38fec749539d6e9a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c7fd50ff55eaa7d81ee92c563aac2857')"
     ]
   }
 }

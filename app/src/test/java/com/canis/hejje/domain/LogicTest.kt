@@ -126,7 +126,7 @@ class LogicTest {
         assertEquals(stats.totalMs, stats.movingMs + stats.idleMs + stats.stoppedMs)
     }
 
-    @Test fun insights_weeksStartOnMonday_andStreaks() {
+    @Test fun insights_weeksStartOnMonday_andCountTheDaysDriven() {
         val zone = ZoneId.of("Asia/Kolkata")
         val day = 86_400_000L
         fun trip(id: Long, dayOffset: Int, km: Double, tags: List<String> = emptyList(), place: String? = null) =
@@ -156,17 +156,32 @@ class LogicTest {
         assertEquals(6L, all.topSpeed?.id)
         // Highlights follow the period: this week's longest is the 30 km drive.
         assertEquals(3L, week.longest?.id)
-        assertEquals(4, week.currentStreak)
-        assertEquals(3, week.longestStreak)
-        assertEquals(4, all.longestStreak)
+        assertEquals("Monday to Wednesday", 3 to 3, week.daysDriven to week.days)
+        assertEquals(5 to 13, all.daysDriven to all.days)
         assertEquals("Office", all.places.first().name)
         assertEquals(3, all.places.first().ids.size)
         // None is left out without a word: the page gathers what is small itself.
         assertEquals(trips.mapNotNull { it.endPlace }.filter(String::isNotBlank).distinct().size, all.places.size)
         assertEquals(Group("Work", listOf(1L, 2L), 30_000.0), all.tags.first())
-        // A day without driving keeps yesterday's streak alive until the day is over.
-        assertEquals(4, Periods.compute(trips, Period.of(PeriodKind.WEEK, today.plusDays(1), 0, null), today.plusDays(1), zone).currentStreak)
-        assertEquals(0, Periods.compute(trips, Period.of(PeriodKind.WEEK, today.plusDays(2), 0, null), today.plusDays(2), zone).currentStreak)
+    }
+
+    @Test fun insights_sharesOfTheWholeAreTheWhole_andHardEventsCountOnlyWhereSeen() {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val day = LocalDate.of(2026, 1, 14)
+        fun trip(id: Long, km: Double, tags: List<String>, place: String?, hard: Int?) = day.atTime(8 + id.toInt(), 0).atZone(zone).toInstant().toEpochMilli().let {
+            TripSummary(id, it, it + 1_800_000, km * 1000, 1_500_000, 20f, endPlace = place, tags = tags, hardEvents = hard, vehicleId = 1)
+        }
+        val trips = listOf(
+            trip(1, 10.0, listOf("Work", "Commute"), "Office", 2), trip(2, 20.0, listOf("Commute", "Work"), "Office", 1),
+            trip(3, 30.0, listOf("Work"), "Home", null), trip(4, 40.0, emptyList(), null, 0),
+        )
+        val p = Periods.compute(trips, Period.of(PeriodKind.WEEK, day, 0, null), day, zone)
+        // A trip with two tags is one part of its own: nothing counts twice.
+        assertEquals(listOf("Commute + Work" to 30_000.0, "Work" to 30_000.0), p.tags.sortedBy { it.name }.map { it.name to it.distanceM })
+        assertEquals(p.totals.distanceM, p.tags.sumOf { it.distanceM } + p.noTag!!.distanceM, 0.1)
+        assertEquals(listOf(4L), p.noPlace!!.ids)
+        assertEquals(4, p.places.sumOf { it.ids.size } + p.noPlace.ids.size)
+        assertEquals("nobody could see trip 3", 3 to 70_000.0, p.hard to p.hardM)
     }
 
     @Test fun insights_aRunningWeekIsComparedUpToTheSameTimeOfDay() {

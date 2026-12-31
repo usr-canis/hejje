@@ -14,6 +14,7 @@ import com.canis.hejje.domain.TripStats
 import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
+import com.canis.hejje.ui.detail.cruisingText
 import java.io.OutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -97,7 +98,7 @@ object TripReport {
                 str(if (parked > 0) R.string.stat_time_parked else R.string.stat_time) to com.canis.hejje.ui.detail.timeText(s.driveMs, parked, f),
                 str(R.string.stat_moving) to f.duration(s.movingMs),
                 str(R.string.stat_avg_speed) to f.speed(s.avgMovingSpeed),
-                str(R.string.stat_cruising) to (c.cruising?.takeUnless { it.isNaN() }?.let { str(R.string.approx_value, f.speed(it)) } ?: "–"),
+                str(R.string.stat_cruising) to cruisingText(context.resources, c.cruising, c.stats.movingMs, f),
                 str(R.string.stat_max_speed) to f.speed(s.maxSpeed),
             ),
             columns = 3,
@@ -221,12 +222,11 @@ object TripReport {
             out += figures(
                 buildList {
                     if (o.fuel != null) {
-                        val est = " · " + str(R.string.obd_est)
-                        add(str(R.string.obd_fuel_used) + est to ObdFormat.fuel(o.fuel, o.fuelUnit))
-                        add(str(R.string.obd_economy) + est to (o.economy?.let { ObdFormat.economy(it, o.fuelUnit, f.miles) } ?: "–"))
+                        add(str(R.string.obd_fuel_used) to ObdFormat.about(ObdFormat.fuel(o.fuel, o.fuelUnit)))
+                        add(str(R.string.obd_economy) to ObdFormat.about(o.economy?.let { ObdFormat.economy(it, o.fuelUnit, f.miles) } ?: "–"))
                     }
                     o.idleMs?.let { add(str(R.string.obd_idling) to f.duration(it)) }
-                    if (o.idleMs != null) o.idleFuel?.let { add(str(R.string.obd_idle_fuel) to ObdFormat.fuel(it, o.fuelUnit)) }
+                    if (o.idleMs != null) o.idleFuel?.let { add(str(R.string.obd_idle_fuel) to ObdFormat.about(ObdFormat.fuel(it, o.fuelUnit))) }
                     if (o.rpmMax != null) add(str(R.string.obd_rpm_avg_top) to (if (o.rpmAvg == null) "–" else "%,d / %,d".format(o.rpmAvg.roundToInt(), o.rpmMax.roundToInt())))
                     o.coolantMax?.let { add(str(R.string.obd_coolant_peak) to ObdFormat.temp(it)) }
                     if (o.voltStart != null && o.voltEnd != null) add(str(R.string.obd_battery) to "%.1f → %.1f V".format(o.voltStart, o.voltEnd))

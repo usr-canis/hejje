@@ -151,7 +151,7 @@ class AnalyseTest {
     }
 
     @Test fun aSpotAroundEverything_isTheWholeTrip() = runBlocking {
-        val one = facts.first { it.fuel != null && it.hardBrakes > 0 }
+        val one = facts.first { it.fuel != null && (it.hardBrakes ?: 0) > 0 }
         val at = trips.trip(one.id)!!
         val near = copy.near(Spot(at.startLat, at.startLon, 100_000), facts).getValue(one.id)
         assertEquals(one.distanceM, near.distanceM, 1e-6); assertEquals(one.movingMs, near.movingMs); assertEquals(one.standingMs, near.standingMs)

@@ -263,7 +263,7 @@ fun MoodGraph(trip: EngineTrip, f: Formatter, /** The other graphs of the trip, 
                 }
             }
         }
-        GraphEnds(over ?: GraphTime(emptyList(), emptyList(), f.time(trip.start), f.time(trip.end)), Modifier.padding(start = 84.dp))
+        GraphEnds(over ?: GraphTime(emptyList(), emptyList(), f.timeIn(trip.start, trip.start, trip.end), f.timeIn(trip.end, trip.start, trip.end)), Modifier.padding(start = 84.dp))
         val p = picked
         if (p == null) {
             Text(
@@ -279,7 +279,7 @@ fun MoodGraph(trip: EngineTrip, f: Formatter, /** The other graphs of the trip, 
                 Image(painterResource(face(p.lane, night)), null, Modifier.size(width = 56.dp, height = 40.dp), colorFilter = faded(.7f))
                 Column(Modifier.padding(start = 12.dp)) {
                     Text(
-                        stringResource(R.string.engine_moment, f.time(p.from), f.time(p.to), stringResource(p.lane.label())),
+                        stringResource(R.string.engine_moment, f.timeIn(p.from, trip.start, trip.end), f.timeIn(p.to, trip.start, trip.end), stringResource(p.lane.label())),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     val readings = listOfNotNull(

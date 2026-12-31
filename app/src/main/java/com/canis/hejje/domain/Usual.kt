@@ -25,6 +25,9 @@ class Usual(
     val all: List<DriveTime>,
     /** Whether [others] are only those that set off around the same time of day. */
     val sameHour: Boolean,
+    /** Whether they are also only those of the same kind of day: Monday to Friday, or the weekend. */
+    val sameDays: Boolean,
+    val weekend: Boolean,
     private val sameMs: Long,
 ) {
     val n get() = others.size
@@ -75,9 +78,14 @@ class Usual(
             val recent = all.filter { me.start - it.start <= YEAR_MS }.take(LATEST).takeIf { it.size >= RANGE_FROM } ?: all
             val then = minute(me.start, zone)
             val near = recent.filter { d -> abs(minute(d.start, zone) - then).let { min(it, 1440 - it) } <= HOUR_MIN }
-            val use = near.size >= SAME_HOUR_FROM
-            return Usual(me, if (use) near else recent, all, use, sameMs)
+            // Monday to Friday and the weekend are two kinds of traffic, where there are enough drives of each.
+            val alike = near.filter { weekend(it.start, zone) == weekend(me.start, zone) }
+            val days = alike.size >= SAME_HOUR_FROM
+            val hour = days || near.size >= SAME_HOUR_FROM
+            return Usual(me, if (days) alike else if (hour) near else recent, all, hour, days, weekend(me.start, zone), sameMs)
         }
+
+        private fun weekend(at: Long, zone: ZoneId) = Instant.ofEpochMilli(at).atZone(zone).dayOfWeek.value > 5
 
         private fun minute(at: Long, zone: ZoneId) = Instant.ofEpochMilli(at).atZone(zone).let { it.hour * 60 + it.minute }
 

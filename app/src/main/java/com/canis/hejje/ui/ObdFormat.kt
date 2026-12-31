@@ -5,6 +5,9 @@ import kotlin.math.roundToInt
 
 /** How OBD figures read on screen. */
 object ObdFormat {
+    /** Fuel is worked out, not measured: "≈ 3.2 L". Not known stays "–". */
+    fun about(text: String): String = if (text == "–") text else "≈ $text"
+
     /** RPM band label such as "1,400–2,800 rpm", from the band edges [l] ([com.canis.hejje.obd.ObdStats.rpmEdges]). */
     fun rpmBand(i: Int, l: IntArray): String {
         return when (i) {

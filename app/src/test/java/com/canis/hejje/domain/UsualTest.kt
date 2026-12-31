@@ -11,7 +11,8 @@ import org.junit.Test
 
 class UsualTest {
     private val zone = ZoneOffset.UTC
-    private fun at(day: Int, hour: Int = 8, min: Int = 0) = LocalDateTime.of(2026, 1, 1, hour, min).plusDays(day.toLong()).toInstant(zone).toEpochMilli()
+    /** The [day]th working day from a Monday on: weekends are a kind of their own. */
+    private fun at(day: Int, hour: Int = 8, min: Int = 0) = LocalDateTime.of(2026, 1, 5, hour, min).plusDays(day / 5 * 7L + day % 5).toInstant(zone).toEpochMilli()
     private var id = 0L
     private fun drive(day: Int, minutes: Double, standing: Double = 5.0, hour: Int = 8) = DriveTime(++id, at(day, hour), (minutes * 60_000).toLong(), (standing * 60_000).toLong(), 10f)
     private fun compare(me: DriveTime, others: List<DriveTime>) = Usual.of(me, others, Usual.SAME_TRIP_MS, zone)
@@ -59,6 +60,20 @@ class UsualTest {
         compare(drive(300, 31.0, hour = 9), evening + morning)!!.let { assertTrue(it.sameHour); assertEquals(5, it.n); assertEquals(30 * 60_000L, it.usualMs); assertEquals(11, it.all.size) }
         compare(drive(300, 31.0, hour = 9), evening + morning.take(4))!!.let { assertFalse(it.sameHour); assertEquals(10, it.n) }
         assertTrue(compare(drive(300, 31.0, hour = 0), List(5) { drive(200 + it, 30.0, hour = 23) })!!.sameHour)
+    }
+
+    @Test fun weekdaysAndWeekendsAreTwoKinds_whereThereAreEnough() {
+        fun on(id: Int, date: java.time.LocalDate, minutes: Double) = DriveTime(id.toLong(), date.atTime(9, 0).toInstant(zone).toEpochMilli(), (minutes * 60_000).toLong(), 0L, 10f)
+        val monday = java.time.LocalDate.of(2026, 3, 2)
+        val weekdays = (0 until 6).map { on(it, monday.plusDays(it % 5L + 7L * (it / 5)), 50.0) }
+        val weekends = (0 until 5).map { on(20 + it, monday.plusDays(5L + it % 2 + 7L * (it / 2)), 25.0) }
+        val tuesday = Usual.of(on(99, monday.plusDays(29), 48.0), weekdays + weekends, Usual.SAME_TRIP_MS, zone)!!
+        assertEquals(Triple(true, false, 6), Triple(tuesday.sameDays, tuesday.weekend, tuesday.n)); assertEquals(50 * 60_000L, tuesday.usualMs)
+        val saturday = Usual.of(on(99, monday.plusDays(33), 26.0), weekdays + weekends, Usual.SAME_TRIP_MS, zone)!!
+        assertEquals(Triple(true, true, 5), Triple(saturday.sameDays, saturday.weekend, saturday.n)); assertEquals(25 * 60_000L, saturday.usualMs)
+        // Too few of the same kind of day: all of that hour, as before.
+        val few = Usual.of(on(99, monday.plusDays(33), 26.0), weekdays + weekends.take(2), Usual.SAME_TRIP_MS, zone)!!
+        assertFalse(few.sameDays); assertTrue(few.sameHour); assertEquals(8, few.n)
     }
 
     @Test fun range_rank_andUnusual() {

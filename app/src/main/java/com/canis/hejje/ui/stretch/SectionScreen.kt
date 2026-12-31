@@ -31,7 +31,6 @@ import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Formatter
-import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.RouteShape
 import com.canis.hejje.domain.Segment
@@ -70,7 +69,6 @@ import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.trips.tripTitle
-import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -195,7 +193,7 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
             val zone = ZoneId.systemDefault()
             sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> haptics.tick(); part = p } }
             Text(
-                f.dayLabel(Insights.dayOf(stats.start, zone), LocalDate.now(zone)) + "  ·  " + f.time(stats.start) + " – " + f.time(stats.end),
+                f.daySpan(stats.start, stats.end),
                 style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() },
             )
             Text(

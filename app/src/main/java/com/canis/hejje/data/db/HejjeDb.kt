@@ -198,6 +198,7 @@ abstract class HejjeDb : RoomDatabase() {
                         "`createdAt` INTEGER NOT NULL, `editedAt` INTEGER NOT NULL)",
                 )
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_routes_uuid` ON `routes` (`uuid`)")
+                db.execSQL("ALTER TABLE trips ADD COLUMN hardSeen INTEGER")
             }
         }
 

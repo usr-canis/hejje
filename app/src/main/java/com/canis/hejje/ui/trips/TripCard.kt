@@ -82,7 +82,7 @@ fun TripCard(
     // No-break spaces keep "69 km/h" together when the line wraps.
     fun line(parts: List<String?>) = parts.filterNotNull().joinToString("  ·  ") { it.replace(' ', '\u00A0') }
     // Fuel (with OBD on: [fuelUnit] set) only for trips the adapter saw for most of their time.
-    val fuel = fuelUnit?.let { unit -> trip.fuel?.takeIf { (trip.obdShare ?: 0.0) >= 0.5 }?.let { ObdFormat.fuel(it.toFloat(), unit) } }
+    val fuel = fuelUnit?.let { unit -> trip.fuel?.takeIf { (trip.obdShare ?: 0.0) >= 0.5 }?.let { ObdFormat.about(ObdFormat.fuel(it.toFloat(), unit)) } }
     val top = if (first) 22.dp else 6.dp
     val bottom = if (last) 22.dp else 6.dp
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -96,7 +96,7 @@ fun TripCard(
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TripVehicleIcon(trip.vehicleId, trip.passenger)
-                    Text("${f.time(trip.startTime)} – ${f.time(trip.endTime)}", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
+                    Text(f.span(trip.startTime, trip.endTime), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
                 }
                 Text(line(listOf(f.duration(trip.driveMs), f.speed(trip.avgMovingSpeed).replace("/", "/\u2060"), fuel)), style = MaterialTheme.typography.bodyMedium, color = muted)
                 if (item.tags.isNotEmpty()) Text(

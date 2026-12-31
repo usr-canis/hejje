@@ -14,10 +14,12 @@ object StatsCalculator {
     const val MIN_STOP_MS = 15 * 60_000L
     /** Standard gravity, m/s², to give accelerations in g. */
     const val G = 9.80665f
-    /** Cruising speed: the 5 km/h step held longest, counting only 10 km/h and up, after 2 min of it. */
+    /** Cruising speed: the 15 km/h held longest, if they hold [CRUISE_SHARE] of the driving at 10 km/h and up, after 2 min of it. */
     const val CRUISE_STEP_KMH = 5
     const val CRUISE_FROM_KMH = 10f
     const val CRUISE_MIN_MS = 120_000L
+    const val CRUISE_SHARE = .4
+    private const val CRUISE_WIDE = 3
     private const val NIGHT_SUN_ALTITUDE = -0.833
     /** An event's peak may sit a little under the threshold it was found with (it is averaged differently). */
     private const val EVENT_TOLERANCE = 0.9f
@@ -225,7 +227,7 @@ object StatsCalculator {
             hardestAccelG = if (accels > 0) accelPeak / G else Float.NaN,
             smoothness = fluidity,
             bandsMs = bands,
-            cruising = cruising(cruise),
+            cruising = cruising(cruise).coerceAtMost(maxSpeed),
             nightShare = if (sampledMs > 0) nightMs.toFloat() / sampledMs else 0f,
             cornering = cornering,
             sensorShare = if (moving > 0) (sensedMs.toFloat() / moving).coerceAtMost(1f) else 0f,
@@ -235,10 +237,16 @@ object StatsCalculator {
         )
     }
 
-    /** The middle of the 5 km/h step held longest, m/s; NaN under [CRUISE_MIN_MS] at 10 km/h and up. */
-    fun cruising(stepsMs: LongArray): Float {
+    /**
+     * The speed really held, m/s: the middle, by time, of the 15 km/h that hold the most of [stepsMs]. NaN where they hold less than
+     * [CRUISE_SHARE] of [ofMs]: in changing traffic no speed was held. Also under [CRUISE_MIN_MS].
+     */
+    fun cruising(stepsMs: LongArray, ofMs: Long = stepsMs.sum()): Float {
         if (stepsMs.sum() < CRUISE_MIN_MS) return Float.NaN
-        val best = stepsMs.indices.maxBy { stepsMs[it] }
-        return (best * CRUISE_STEP_KMH + CRUISE_STEP_KMH / 2f) / 3.6f
+        fun held(i: Int) = (i until i + CRUISE_WIDE).sumOf { stepsMs[it] }
+        val best = (0..stepsMs.size - CRUISE_WIDE).maxBy(::held)
+        if (held(best) < ofMs * CRUISE_SHARE) return Float.NaN
+        val middle = (best until best + CRUISE_WIDE).sumOf { stepsMs[it] * (it + .5) } / held(best)
+        return (middle * CRUISE_STEP_KMH / 3.6).toFloat()
     }
 }

@@ -45,17 +45,16 @@ internal const val ALL_READ = 95
  */
 @Composable
 internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, healthRead: Boolean? = null, intake: @Composable () -> Unit = {}) {
-    val est = stringResource(R.string.obd_est)
     Column {
         if (s.fuel != null) InfoTitle(stringResource(R.string.obd_engine_section), stringResource(R.string.obd_fuel_note), reading = stringResource(R.string.obd_from)) else InfoTitle(stringResource(R.string.obd_engine_section), null, reading = stringResource(R.string.obd_from))
         // Only what the car reported on this trip: no tiles of dashes for readings it never gives.
         val tiles = buildList {
             if (s.fuel != null) {
-                add(stringResource(R.string.obd_fuel_used) + " · " + est to ObdFormat.fuel(s.fuel, s.fuelUnit))
-                add(stringResource(R.string.obd_economy) + " · " + est to (s.economy?.let { ObdFormat.economy(it, s.fuelUnit, f.miles) } ?: "–"))
+                add(stringResource(R.string.obd_fuel_used) to ObdFormat.about(ObdFormat.fuel(s.fuel, s.fuelUnit)))
+                add(stringResource(R.string.obd_economy) to ObdFormat.about(s.economy?.let { ObdFormat.economy(it, s.fuelUnit, f.miles) } ?: "–"))
             }
             s.idleMs?.let { add(stringResource(R.string.obd_idling) to f.duration(it)) }
-            s.idleFuel?.takeIf { s.idleMs != null }?.let { add(stringResource(R.string.obd_idle_fuel) + " · " + est to ObdFormat.fuel(it, s.fuelUnit)) }
+            s.idleFuel?.takeIf { s.idleMs != null }?.let { add(stringResource(R.string.obd_idle_fuel) to ObdFormat.about(ObdFormat.fuel(it, s.fuelUnit))) }
             if (s.rpmMax != null) {
                 add(stringResource(R.string.obd_rpm_avg_top) to (if (s.rpmAvg == null) "–" else "%,d / %,d".format(s.rpmAvg.roundToInt(), s.rpmMax.roundToInt())))
             }

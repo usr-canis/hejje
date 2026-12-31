@@ -235,7 +235,7 @@ fun StretchScreen(
                     Column(Modifier.padding(top = 16.dp)) {
                         Text(f.distance(p.distanceM) + " · " + f.exact(p.durationMs), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            listOfNotNull(f.time(p.start) + " – " + f.time(p.end), if (p.parkedMs >= 30_000) stringResource(R.string.stretch_parked, f.duration(p.parkedMs)) else null).joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
+                            listOfNotNull(f.span(p.start, p.end), if (p.parkedMs >= 30_000) stringResource(R.string.stretch_parked, f.duration(p.parkedMs)) else null).joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         // Against the usual time through here, once there are a few drives to compare.
