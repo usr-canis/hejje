@@ -50,8 +50,8 @@ settings at any time.
 The app uses the internet for these things only:
 
 1. **Map tiles** from [OpenFreeMap](https://openfreemap.org), to draw maps. Like any web request,
-   this tells the tile server your IP address and which map area is being shown. A trip's own map also
-   shows its hills: for those the app downloads terrain heights of the area shown from the
+   this tells the tile server your IP address and which map area is being shown. Every map also
+   shows the hills: for those the app downloads terrain heights of the area shown from the
    [Mapzen terrain tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/), in the same way.
 2. **Place names** from the [Nominatim](https://nominatim.org) service of OpenStreetMap, to name
    where a trip started and ended, the areas it passed on the way, and the wild parts it went through. The app
@@ -66,12 +66,12 @@ The app uses the internet for these things only:
    position each hour, rounded to about 10 km, and keeps the answer on your phone. Private places
    are left out of the request. It can be switched off in Settings ("Weather on trip maps"); the light of
    day and night on the map is worked out on the phone and needs no request.
-4. **Real land on trip maps**, also after a trip: its map shows the forests, grassland and farmland around it, as green as
-   they were at that time of year. The app asks NASA's [Global Imagery Browse Services](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api)
-   for map tiles about 150 km across or larger, for the 16 days of the trip (and earlier ones when those are
+4. **Real land on maps**: every map shows the forests, grassland and farmland around it as green as satellites see them,
+   and one day or night of a trip as they were at that time of year. The app asks NASA's [Global Imagery Browse Services](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api)
+   for map tiles about 150 km across or larger, for the 16 days of the trip, or those of today (and earlier ones when those are
    not published yet), and keeps them on your phone. Like any web request, this tells NASA your IP address.
-   Your position and route are not sent, and nothing is asked for a trip that lies wholly in private places.
-   It can be switched off in Settings ("Real land on trip maps"); the map then shows the usual colours of the
+   Your position and route are not sent, and nothing is asked after a trip that lies wholly in private places; opening a map asks for the wide area it lies in.
+   It can be switched off in Settings ("Real land on maps"); maps then show the usual colours of the
    season, worked out on the phone.
 5. **Wildlife on trips**, also after a trip: where it went through forest, scrub, grassland or wetland, the app asks
    [iNaturalist](https://www.inaturalist.org) and [GBIF](https://www.gbif.org) which animals were recorded

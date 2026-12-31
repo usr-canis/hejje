@@ -49,7 +49,7 @@
 
 ### Trips
 - Map of the route coloured by speed, a timeline (start, stops of 15 minutes or more, finish) and a fluidity score.
-- A trip's map follows the app's light or dark theme. Choose one of its days or nights, and it shows the light and weather of that part, with the forests, grassland and farmland around it as green as satellites measured them that season, shaded hills and longer shadows from taller buildings.
+- Every map lies on the real land: forests, grassland and farmland as green as satellites see them, water, and shaded hills, in light and dark. A trip's map follows the app's theme. Choose one of its days or nights, and it shows the light and weather of that part, with the forests, grassland and farmland around it as green as satellites measured them that season, shaded hills and longer shadows from taller buildings.
 - Speed, elevation and hard acceleration/braking charts linked to the map: tap or drag any chart to see where you were. Tap a braking point to see how hard it was, in g.
 - Time, moving time, average while moving, cruising (the speed you held longest) and top speed, idle time, speed and RPM bands. Time parked between two parts of a trip, such as a night, is shown beside the time and never added to it.
 - Three views, by pulling the sheet: mostly map, balanced, or mostly trip.

@@ -97,6 +97,8 @@ import com.canis.hejje.ui.map.MapButton
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEngine
 import com.canis.hejje.ui.map.MapFrame
+import com.canis.hejje.ui.map.MapGround
+import com.canis.hejje.ui.map.MapLand
 import com.canis.hejje.ui.map.MapStyle
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.FigureStyle
@@ -422,6 +424,13 @@ private fun LiveMapView(
                 }
             }
             LaunchedEffect(map, width, height, frame.top) { snapshotFlow { sheet?.top }.collect { map.visible = free(it) } }
+            // The land along the whole drive so far; it changes only every half degree.
+            var styled by remember { mutableStateOf<org.maplibre.android.maps.Style?>(null) }
+            DisposableEffect(map) { map.onStyle = { styled = it }; onDispose { map.onStyle = null } }
+            val shown = remember(kind == LiveKind.PARKED, line.size / 50, spot?.let { (la, lo) -> (la * 20).toInt() to (lo * 20).toInt() }) {
+                MapGround.box((if (kind == LiveKind.PARKED) emptySequence() else line.asSequence()) + listOfNotNull(spot).asSequence(), .5)
+            }
+            MapLand(styled, shown, colors.land, calm)
             LaunchedEffect(map, dark, settings.live3d) {
                 puck.colors = colors
                 tiger?.dark = dark

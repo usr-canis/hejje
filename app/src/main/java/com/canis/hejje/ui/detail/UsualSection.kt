@@ -20,6 +20,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,7 +76,9 @@ internal fun UsualSection(state: UsualState, f: Formatter, onSimilar: () -> Unit
                 else -> UsualFigures(u, f)
             }
             Spacer(Modifier.height(16.dp))
-            RowGroup(inset = 0.dp) { LinkRow(stringResource(R.string.usual_all), stringResource(R.string.usual_all_note), HejjeIcons.History, inset = 0.dp, onClick = onSimilar) }
+            val best = remember(u) { Usual.hours(u.all + u.me)?.first }
+            val note = if (best == null) stringResource(R.string.usual_all_note) else stringResource(R.string.usual_all_best, String.format(java.util.Locale.ROOT, "%02d:00", best.hour))
+            RowGroup(inset = 0.dp) { LinkRow(stringResource(R.string.usual_all), note, HejjeIcons.History, inset = 0.dp, onClick = onSimilar) }
         }
         if (state.segments.isNotEmpty()) {
             PartTitle(stringResource(R.string.usual_segments))

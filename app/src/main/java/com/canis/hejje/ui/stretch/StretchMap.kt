@@ -49,6 +49,8 @@ import com.canis.hejje.ui.map.Flags
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEngine
 import com.canis.hejje.ui.map.MapFrame
+import com.canis.hejje.ui.map.MapGround
+import com.canis.hejje.ui.map.MapLand
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.map.MapStyle
 import com.canis.hejje.ui.map.holdArea
@@ -209,6 +211,11 @@ fun StretchMap(
         style = null
         m.setStyle(Style.Builder().fromJson(MapStyle.json(palette.isDark))) { style = it }
     }
+
+    val shown = remember(lines, frame, stretch, dots) {
+        MapGround.box((lines + frame + listOfNotNull(stretch)).asSequence().flatMap { r -> (0 until r.size).asSequence().map { r.lat[it] to r.lon[it] } } + dots.asSequence())
+    }
+    MapLand(style, shown, MapGround.tone(palette.isDark), reduceMotion)
 
     LaunchedEffect(map, size) {
         val c = MapStyle.creditMargins(context, size)

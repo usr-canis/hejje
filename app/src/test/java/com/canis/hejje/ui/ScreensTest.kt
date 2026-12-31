@@ -413,6 +413,7 @@ class ScreensTest {
         rule.onNodeWithText("All similar drives").performClick()
         await("Best time to leave")
         await("Around 09:00")
+        rule.onNodeWithText("Best time to leave").assertExists()
         shot("similar")
     }
 

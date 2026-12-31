@@ -50,14 +50,14 @@ object MapStyle {
     )
 
     private val light = Colors(
-        background = "#F1EEEA", water = "#D5DDE3", green = "#E3E8DD", building = "#E8E4DF",
+        background = "#F1EEEA", water = "#B4D0E0", green = "#BFD8AC", building = "#E8E4DF",
         roadMinor = "#FFFFFF", roadMajor = "#FFFFFF", motorway = "#E4DED6", rail = "#D8D3CD",
-        boundary = "#C9C3BC", label = "#6F6963", labelMinor = "#9A948E", halo = "#F1EEEA",
+        boundary = "#C9C3BC", label = "#4D4843", labelMinor = "#6B655E", halo = "#F6F2EC",
     )
     private val dark = Colors(
-        background = "#181B1E", water = "#11161B", green = "#1B211E", building = "#1F2326",
-        roadMinor = "#262A2E", roadMajor = "#2E3337", motorway = "#383E43", rail = "#2A2E32",
-        boundary = "#3A3F44", label = "#8E8984", labelMinor = "#6A6661", halo = "#181B1E",
+        background = "#181B1E", water = "#0D2030", green = "#23442A", building = "#2A312D",
+        roadMinor = "#3E4845", roadMajor = "#55615C", motorway = "#6C7867", rail = "#2A2E32",
+        boundary = "#3A3F44", label = "#C4BFB9", labelMinor = "#A09B95", halo = "#181B1E",
     )
 
     /** The country as the eye sees it by day; the light of the drive is laid over it. */
@@ -82,14 +82,26 @@ object MapStyle {
     /** Which names a map carries: all of them, only towns and cities (for a small picture), or none. */
     enum class Names { ALL, TOWNS, NONE }
 
+    /** The drawn woods, fields and parks, close up only: from farther off the land itself shows them, and has no straight edges. */
+    fun close(most: Double) = """["interpolate",["linear"],["zoom"],10,0,12.5,$most]"""
+
+    /** The heights the hills are shaded from. Half as sharp as they come: a quarter of the download, and hills are soft anyway. */
+    const val HEIGHTS = """"dem":{"type":"raster-dem","tiles":["$DEM"],"tileSize":512,"encoding":"terrarium","maxzoom":13,"attribution":"Terrain Tiles: Mapzen, AWS Open Data"}"""
+
+    /** The shaded hills. Unseen until the map has drawn what it is for, or there from the start with [strong]: their heights are not fetched before. */
+    fun hills(dark: Boolean, strong: Float? = null) =
+        """{"id":"$HILLS","type":"hillshade","source":"dem","layout":{"visibility":"${if (strong == null) "none" else "visible"}"},"paint":{"hillshade-exaggeration":${strong ?: 0},"hillshade-illumination-anchor":"map",""" +
+            (if (dark) """"hillshade-shadow-color":"#000000","hillshade-highlight-color":"#6E7A70","hillshade-accent-color":"#05070A"}}"""
+            else """"hillshade-shadow-color":"#4A4636","hillshade-highlight-color":"#FFFBEA","hillshade-accent-color":"#5E5844"}}""")
+
     /** @param withTiles false gives just the plain background (used when tiles are not wanted). */
-    fun json(dark: Boolean, withTiles: Boolean = true, night: Night? = null, land: Season.Land? = null, names: Names = Names.ALL): String {
+    fun json(dark: Boolean, withTiles: Boolean = true, night: Night? = null, land: Season.Land? = null, names: Names = Names.ALL, /** Hills from the start, for a picture. */ hills: Float? = null): String {
         val c = if (night != null) real else if (dark) this.dark else light
         val layers = ArrayList<String>()
         fun hex(rgb: Int) = String.format(java.util.Locale.US, "#%06X", rgb)
         layers += """{"id":"background","type":"background","paint":{"background-color":"${land?.let { hex(it.ground) } ?: c.background}"}}"""
         if (withTiles) {
-            fun fill(id: String, layer: String, color: String, filter: String? = null, minzoom: Int = 0, opacity: Double = 1.0) {
+            fun fill(id: String, layer: String, color: String, filter: String? = null, minzoom: Int = 0, opacity: Any = 1.0) {
                 layers += """{"id":"$id","type":"fill","source":"ofm","source-layer":"$layer","minzoom":$minzoom""" +
                     (filter?.let { ""","filter":$it""" } ?: "") + ""","paint":{"fill-color":"$color","fill-opacity":$opacity}}"""
             }
@@ -119,14 +131,10 @@ object MapStyle {
             // On a drive's own map the land is colour alone: woods and fields drawn by hand on the street
             // map end in straight lines where the land itself does not.
             if (night == null) {
-                fill("landcover", "landcover", c.green, """["in",["get","class"],["literal",["wood","grass","farmland"]]]""", opacity = 0.6)
-                fill("park", "park", c.green)
+                fill("landcover", "landcover", c.green, """["in",["get","class"],["literal",["wood","grass","farmland"]]]""", opacity = close(0.6))
+                fill("park", "park", c.green, opacity = close(0.9))
             }
-            // The hills come in once the drive is on the map: their heights are not fetched before.
-            if (land != null) {
-                layers += """{"id":"$HILLS","type":"hillshade","source":"dem","layout":{"visibility":"none"},"paint":{"hillshade-exaggeration":0,"hillshade-illumination-anchor":"map",""" +
-                    """"hillshade-shadow-color":"#4A4636","hillshade-highlight-color":"#FFFBEA","hillshade-accent-color":"#5E5844"}}"""
-            }
+            layers += hills(dark && night == null, hills)
             fill("water", "water", c.water)
             line("waterway", "waterway", c.water, """["==",["geometry-type"],"LineString"]""", w(8 to 0.5, 14 to 2.0), minzoom = 8)
             // Shadows fall from the buildings once the sun is known (moved by the map).
@@ -163,9 +171,7 @@ object MapStyle {
                 label("place-city", "place", """["==",["get","class"],"city"]""", "15", c.label, minzoom = 4, maxzoom = 14)
             }
         }
-        val sources = if (withTiles) """"ofm":{"type":"vector","url":"$TILES","attribution":"$ATTRIBUTION"}""" +
-            // Half as sharp as they come: a quarter of the download, and hills are soft anyway.
-            (if (land != null) ""","dem":{"type":"raster-dem","tiles":["$DEM"],"tileSize":512,"encoding":"terrarium","maxzoom":13,"attribution":"Terrain Tiles: Mapzen, AWS Open Data"}""" else "") else ""
+        val sources = if (withTiles) """"ofm":{"type":"vector","url":"$TILES","attribution":"$ATTRIBUTION"},$HEIGHTS""" else ""
         return """{"version":8,"name":"Hejje ${if (dark) "dark" else "light"}","glyphs":"$GLYPHS","sources":{$sources},"layers":[${layers.joinToString(",")}]}"""
     }
 

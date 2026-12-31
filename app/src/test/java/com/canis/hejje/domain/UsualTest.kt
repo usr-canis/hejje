@@ -1,13 +1,13 @@
 package com.canis.hejje.domain
 
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDateTime
-import java.time.ZoneOffset
 
 class UsualTest {
     private val zone = ZoneOffset.UTC
@@ -86,6 +86,7 @@ class UsualTest {
     @Test fun bestTimeToLeave_needsThreeDrivesInTwoHours() {
         val eight = List(3) { drive(it, 40.0, hour = 8) }
         assertNull(Usual.hours(eight + List(2) { drive(it, 25.0, hour = 11) }, zone))
+        assertEquals("the hour that is known is told, with nothing to compare it with", listOf(3), Usual.known(eight + List(2) { drive(it, 25.0, hour = 11) }, zone).map { it.drives })
         val (best, worst) = Usual.hours(eight + List(4) { drive(it, 25.0, hour = 11) }, zone)!!
         assertEquals(listOf(11, 4, 8), listOf(best.hour, best.drives, worst.hour))
         assertNull(Usual.hours(eight + List(4) { drive(it, 40.5, hour = 11) }, zone))

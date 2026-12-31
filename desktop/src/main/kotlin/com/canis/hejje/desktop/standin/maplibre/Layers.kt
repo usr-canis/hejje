@@ -43,6 +43,7 @@ object PropertyFactory {
     fun circleOpacity(v: Float) = paint("circle-opacity", v)
     fun circleStrokeColor(v: Any) = colour("circle-stroke-color", v)
     fun circleStrokeWidth(v: Float) = paint("circle-stroke-width", v)
+    fun backgroundColor(v: Any) = colour("background-color", v)
     fun rasterOpacity(v: Float) = paint("raster-opacity", v)
     fun rasterFadeDuration(v: Float) = paint("raster-fade-duration", v)
     fun hillshadeExaggeration(v: Float) = paint("hillshade-exaggeration", v)

@@ -1,6 +1,7 @@
 package com.canis.hejje.ui.live
 
 import com.canis.hejje.domain.Sun
+import com.canis.hejje.ui.map.MapGround
 import com.canis.hejje.ui.map.MapStyle
 
 /** The live map's colours (#RRGGBB): deep forest, and the drive in a tiger's stripes. */
@@ -11,6 +12,8 @@ internal class LiveColors(
     val label: String, val labelMinor: String, val halo: String,
     val route: String, val routeCasing: String, val stripes: String, val place: String,
 ) {
+    val land get() = if (dark) MapGround.LIVE_NIGHT else MapGround.LIVE_DAY
+
     companion object {
         private val DAY = LiveColors(
             dark = false, background = "#E6EAD8", water = "#AECBD0", green = "#B9CFA3", building = "#D9DCC8", buildingTop = "#CDD1BA",
@@ -70,7 +73,7 @@ internal object LiveMapStyle {
         val layers = ArrayList<String>()
         fun w(vararg stops: Pair<Int, Double>) =
             """["interpolate",["exponential",1.5],["zoom"],${stops.joinToString(",") { "${it.first},${it.second}" }}]"""
-        fun fill(id: String, layer: String, color: String, filter: String? = null, minzoom: Int = 0, opacity: Double = 1.0) {
+        fun fill(id: String, layer: String, color: String, filter: String? = null, minzoom: Int = 0, opacity: Any = 1.0) {
             layers += """{"id":"$id","type":"fill","source":"ofm","source-layer":"$layer","minzoom":$minzoom""" +
                 (filter?.let { ""","filter":$it""" } ?: "") + ""","paint":{"fill-color":"$color","fill-opacity":$opacity}}"""
         }
@@ -93,8 +96,9 @@ internal object LiveMapStyle {
         val motorwayW = w(5 to 0.8, 12 to 3.0, 14 to 6.0, 18 to 24.0)
 
         layers += """{"id":"background","type":"background","paint":{"background-color":"${c.background}"}}"""
-        fill("landcover", "landcover", c.green, """["in",["get","class"],["literal",["wood","grass","farmland"]]]""", opacity = 0.6)
-        fill("park", "park", c.green)
+        fill("landcover", "landcover", c.green, """["in",["get","class"],["literal",["wood","grass","farmland"]]]""", opacity = MapStyle.close(0.6))
+        fill("park", "park", c.green, opacity = MapStyle.close(0.9))
+        layers += MapStyle.hills(c.dark)
         fill("water", "water", c.water)
         line("waterway", "waterway", c.water, """["==",["geometry-type"],"LineString"]""", w(8 to 0.5, 14 to 2.0), minzoom = 8)
         if (!buildings3d) fill("building", "building", c.building, minzoom = 15)
@@ -148,7 +152,7 @@ internal object LiveMapStyle {
             """"text-size":17,"text-max-width":16,"text-anchor":"top","text-offset":[0,0.9],"text-allow-overlap":true,"text-ignore-placement":true},""" +
             """"paint":{"text-color":"${c.label}","text-halo-color":"${c.halo}","text-halo-width":2}}"""
 
-        val sources = """"ofm":{"type":"vector","url":"${MapStyle.TILES}","attribution":"${MapStyle.ATTRIBUTION}"},""" +
+        val sources = """"ofm":{"type":"vector","url":"${MapStyle.TILES}","attribution":"${MapStyle.ATTRIBUTION}"},${MapStyle.HEIGHTS},""" +
             listOf(ROUTE, TIP, OLD, STRIPES, PLACES).joinToString(",") { """"$it":{"type":"geojson","data":$EMPTY}""" }
         return """{"version":8,"name":"Hejje live","glyphs":"${MapStyle.GLYPHS}","sources":{$sources},"layers":[${layers.joinToString(",")}]}"""
     }

@@ -89,6 +89,8 @@ internal class LiveMap(
     private var map: MapLibreMap? = null
     private var style: Style? = null
     private var styleKey: String? = null
+    /** A style is on the map. */
+    var onStyle: ((Style) -> Unit)? = null
     /** The part of the map not covered by the sheet and the buttons, px. */
     var visible: Rect? = null
         set(value) { if (field != value) { field = value; wake() } }
@@ -227,6 +229,7 @@ internal class LiveMap(
         styleKey = key
         m.setStyle(Style.Builder().fromJson(json)) { s ->
             style = s
+            onStyle?.invoke(s)
             striped = null
             old = null
             namesBut()

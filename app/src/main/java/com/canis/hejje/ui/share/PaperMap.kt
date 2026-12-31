@@ -8,8 +8,10 @@ import android.graphics.Path
 import android.graphics.RectF
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.withSave
+import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.Route
 import com.canis.hejje.ui.map.Flags
+import com.canis.hejje.ui.map.MapGround
 import com.canis.hejje.ui.map.MapStyle
 import com.canis.hejje.ui.theme.LightPalette
 import kotlin.coroutines.resume
@@ -30,12 +32,22 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
 import org.maplibre.android.snapshotter.MapSnapshotter
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.RasterLayer
 
 /** Which piece of the earth a flat map of [width] by [height] shows: Web Mercator, as the map engine draws it. */
 class PaperFrame(val lat: Double, val lon: Double, val zoom: Double, val width: Int, val height: Int) {
     private val world = TILE * 2.0.pow(zoom)
     fun x(lon: Double): Float = (width / 2.0 + (mx(lon) - mx(this.lon)) * world).toFloat()
     fun y(lat: Double): Float = (height / 2.0 + (my(lat) - my(this.lat)) * world).toFloat()
+
+    /** The land in the frame. */
+    fun box(): DriveLight.Box {
+        fun lat(y: Double) = Math.toDegrees(atan(sinh(PI * (1 - 2 * y))))
+        val across = width / 2.0 / world
+        val up = height / 2.0 / world
+        return DriveLight.Box(lat((my(lat) + up).coerceAtMost(1.0)), (lon - 360 * across).coerceAtLeast(-180.0), lat((my(lat) - up).coerceAtLeast(0.0)), (lon + 360 * across).coerceAtMost(180.0))
+    }
 
     companion object {
         private const val TILE = 512.0
@@ -63,12 +75,26 @@ class PaperFrame(val lat: Double, val lon: Double, val zoom: Double, val width: 
 object PaperMap {
     /** Long enough for a slow connection; then the drive is drawn without a map. */
     private const val WAIT_MS = 25_000L
+    /** The satellites' land is waited for only so long: the map is there without it too. */
+    private const val LAND_MS = 8_000L
 
     /** What a map shows in a picture that goes out: it must be said on it. */
-    const val CREDIT = "© OpenMapTiles © OpenStreetMap"
+    const val CREDIT = "© OpenMapTiles © OpenStreetMap · Mapzen · NASA"
 
     /** The land, roads and names of [frame], [ratio] pixels to each of its points; null without internet or when it takes too long. */
     suspend fun load(context: Context, frame: PaperFrame, ratio: Float, names: MapStyle.Names): Bitmap? = withContext(Dispatchers.Main) {
+        val land = withTimeoutOrNull(LAND_MS) {
+            (context.applicationContext as? com.canis.hejje.HejjeApp)?.container?.let { c ->
+                MapGround.pictures(c, frame.box())?.let { p -> withContext(Dispatchers.Default) { p.zip(MapGround.bitmaps(p, MapGround.LIGHT)) } }
+            }
+        }
+        val style = Style.Builder().fromJson(MapStyle.json(dark = false, names = names, hills = MapGround.LIGHT.hills))
+        runCatching {
+            land?.forEachIndexed { i, (p, bitmap) ->
+                style.withSource(MapGround.source("ground-$i", p.box, bitmap))
+                style.withLayerBelow(RasterLayer("ground-$i", "ground-$i").withProperties(PropertyFactory.rasterFadeDuration(0f)), "landcover")
+            }
+        }
         withTimeoutOrNull(WAIT_MS) {
             suspendCancellableCoroutine { done ->
                 // An engine that cannot start is a map that cannot be had, never a lost export.
@@ -77,7 +103,7 @@ object PaperMap {
                     val snap = MapSnapshotter(
                         context.applicationContext,
                         MapSnapshotter.Options(frame.width, frame.height).withPixelRatio(ratio).withLogo(false).withAttribution(false)
-                            .withStyleBuilder(Style.Builder().fromJson(MapStyle.json(dark = false, names = names)))
+                            .withStyleBuilder(style)
                             .withCameraPosition(CameraPosition.Builder().target(LatLng(frame.lat, frame.lon)).zoom(frame.zoom).build()),
                     )
                     done.invokeOnCancellation { runCatching { snap.cancel() } }

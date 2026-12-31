@@ -1,9 +1,11 @@
 package com.canis.hejje.ui.map
 
-import com.canis.hejje.domain.DriveLight
-import com.canis.hejje.domain.Geo
-import com.canis.hejje.domain.DrivePoints
 import com.canis.hejje.data.Weather
+import com.canis.hejje.domain.DriveLight
+import com.canis.hejje.domain.DrivePoints
+import com.canis.hejje.domain.Geo
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -15,7 +17,6 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -23,8 +24,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 class DriveMapTest {
     @get:Rule val folder = TemporaryFolder()
@@ -71,7 +70,6 @@ class DriveMapTest {
         assertEquals("#%06X".format(land.ground), layers[0]["paint"]!!.jsonObject["background-color"]!!.jsonPrimitive.content)
         // Other maps stay plain and never ask for heights.
         assertTrue("dem" in style["sources"]!!.jsonObject)
-        assertFalse("dem" in MapStyle.json(false))
     }
 
     @Test fun inDarkMode_theDayIsDimmed_andTheNightStaysAsItWas() {

@@ -30,6 +30,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Shares of a whole (speed, RPM, roads, land, places, tags) are one bar and under it a list with colour, name, share and value (`ShareBars`; `ShareList` where a part leads to its trips). Never a bar for each. No fixed number of parts: every one has its colour (`Palette.kinds`), slivers are together as "others", which opens (`Parts`).
 
 ## Trip maps
+- Every map, wherever it is, lies on the real land with its greens, water and shaded hills (`MapGround`, `MapLand`): trips, segments, roads, search, places, parked, live, pictures and PDF. None is left plain (`MapGroundTest`).
 - The whole trip follows the app's theme. Only a part of it, one of its days or nights, shows the light and weather it had (`DriveLight`). No time or weather pill on it.
 - In dark mode the day on a part is dimmed to about half, with light names and a dark route outline; the night stays as it is.
 - It stays flat, seen from above, with depth: shaded hills and shadows by building height. No tilt, no 3D buildings.
@@ -50,6 +51,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
 
 ## Compared to usual
+- The best time to leave is on All similar drives, and on the row that leads there once it is known. When it is not known, that is said, with what is missing.
 - Similar: both ends within 300 m, same direction, 80% of the same roads, same kind of vehicle; never as a passenger. The rules are in `Usual`.
 - The fewer drives, the less it says. Neutral colours, no records, no badges.
 

@@ -93,17 +93,7 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
             }
             if (drives.size >= Usual.USUAL_FROM) {
                 item(key = "best") {
-                    val hours = Usual.hours(drives + usual.me)
-                    fun hour(h: Int) = String.format(Locale.ROOT, "%02d:00", h)
-                    if (hours != null) {
-                        SectionTitle(stringResource(R.string.similar_best))
-                        val (best, worst) = hours
-                        Headline(
-                            stringResource(R.string.similar_around, hour(best.hour)),
-                            stringResource(R.string.similar_best_note, f.duration(best.usualMs), f.duration(worst.usualMs), hour(worst.hour), best.drives, worst.drives),
-                        )
-                        Spacer(Modifier.height(16.dp))
-                    }
+                    BestTime(drives + usual.me, f)
                     val shown = drives + usual.me
                     val times = shown.map { ChartDrive(it.start, it.totalMs, it === usual.me) }
                     SectionTitle(stringResource(R.string.times_all))
@@ -137,4 +127,31 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
             }
         }
     }
+}
+
+/** The hour of the day to set off at. It is said either way: also that it cannot be known yet, and what is missing. */
+@Composable
+internal fun BestTime(drives: List<com.canis.hejje.domain.DriveTime>, f: com.canis.hejje.domain.Formatter) {
+    val hours = Usual.hours(drives)
+    fun hour(h: Int) = String.format(Locale.ROOT, "%02d:00", h)
+    SectionTitle(stringResource(R.string.similar_best))
+    if (hours != null) {
+        val (best, worst) = hours
+        Headline(
+            stringResource(R.string.similar_around, hour(best.hour)),
+            stringResource(R.string.similar_best_note, f.duration(best.usualMs), f.duration(worst.usualMs), hour(worst.hour), best.drives, worst.drives),
+        )
+    } else {
+        val known = Usual.known(drives)
+        val one = known.firstOrNull()
+        if (one != null && known.size > 1) Headline(
+            stringResource(R.string.similar_best_same),
+            known.map { stringResource(R.string.similar_best_hour, hour(it.hour), f.duration(it.usualMs)) }.joinToString(" · "),
+        ) else Headline(
+            stringResource(R.string.similar_best_unknown),
+            if (one == null) stringResource(R.string.similar_best_few, Usual.USUAL_FROM)
+            else stringResource(R.string.similar_best_one, one.drives, hour(one.hour), f.duration(one.usualMs), Usual.USUAL_FROM),
+        )
+    }
+    Spacer(Modifier.height(16.dp))
 }

@@ -630,8 +630,8 @@
     <string name="insights_roads_note">Distances now follow the roads, so totals may differ a little from before.</string>
     <string name="settings_map_weather">Weather on trip maps</string>
     <string name="settings_map_weather_summary">Rain, cloud and mist as a weather model has them. Sends the date and rough area (about 10 km) to Open-Meteo</string>
-    <string name="settings_map_land">Real land on trip maps</string>
-    <string name="settings_map_land_summary">Forests, grassland and farms, as green as they were, or usually are at that time of year. Asks NASA for the wider area (150 km or more) and that time of year</string>
+    <string name="settings_map_land">Real land on maps</string>
+    <string name="settings_map_land_summary">Forests, grassland and farms on every map, as green as satellites saw them. Asks NASA for the wider area (150 km or more) and the time of year</string>
     <string name="map_full">Full screen map</string>
     <string name="map_shrink">Shrink map</string>
     <string name="map_recentre">Recentre map</string>
@@ -850,7 +850,7 @@
     <string name="about_privacy_title">Your data</string>
     <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, and for place names, weather, land and wildlife, each with its own switch in Settings. Weather, land and wildlife get only a rough area. Place names need exact points: where a trip starts, ends and passes every few km, never inside your private places. A backup goes only where you send it.</string>
     <string name="about_credits_title">Maps and place names</string>
-    <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Trip maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Landscapes from Natural Earth (public domain). Names of fault codes from OBDex (CC0). Wildlife records by iNaturalist contributors and the publishers in GBIF.org, under CC0, CC BY and CC BY-NC. Trip maps use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0) and MapLibre Native.</string>
+    <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Landscapes from Natural Earth (public domain). Names of fault codes from OBDex (CC0). Wildlife records by iNaturalist contributors and the publishers in GBIF.org, under CC0, CC BY and CC BY-NC. Maps use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0) and MapLibre Native.</string>
     <string name="about_link_osm">OpenStreetMap copyright</string>
     <string name="about_link_ofm">OpenFreeMap</string>
     <string name="about_licence">Hejje is free software under the GNU General Public License v3 or later. It will always be free: no ads, no paid features.</string>
@@ -1341,7 +1341,8 @@
     <string name="usual_lately">Lately</string>
     <string name="usual_trend">The latest 5 took %1$s on average, the 5 before %2$s</string>
     <string name="usual_all">All similar drives</string>
-    <string name="usual_all_note">Best time to leave, other routes</string>
+    <string name="usual_all_note">When you set off, other routes</string>
+    <string name="usual_all_best">Best time to leave: around %1$s</string>
     <string name="usual_segments">Saved segments on this drive</string>
     <string name="usual_segment_last">Last time %1$s</string>
     <string name="usual_segment_two">Before: %1$s and %2$s</string>
@@ -1409,6 +1410,11 @@
     <string name="similar_best">Best time to leave</string>
     <string name="similar_around">Around %1$s</string>
     <string name="similar_best_note">Usually %1$s, against %2$s around %3$s. From %4$d and %5$d drives.</string>
+    <string name="similar_best_same">Hardly any difference</string>
+    <string name="similar_best_hour">Around %1$s usually %2$s</string>
+    <string name="similar_best_unknown">Not known yet</string>
+    <string name="similar_best_one">%1$d drives set off around %2$s: usually %3$s. With %4$d drives around another hour, the two can be compared.</string>
+    <string name="similar_best_few">It takes %1$d drives around each of two different hours to compare them.</string>
     <string name="similar_routes">Other routes</string>
     <string name="similar_via">Via %1$s</string>
     <string name="similar_other">Another way</string>

@@ -89,7 +89,6 @@ import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
-import org.maplibre.android.style.layers.HillshadeLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -427,14 +426,20 @@ fun TripMap(
         if (pictured?.first !== s || land == null) return@LaunchedEffect
         if (!raised) {
             delay(500)
-            runCatching { LightLayers.hills(s) }
+            runCatching { MapGround.hills(s) }
             raised = true
         }
         val pictures = ground ?: return@LaunchedEffect
         val bitmaps = withContext(Dispatchers.Default) { pictures.map { Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888) } }
-        runCatching { LightLayers.ground(s, pictures, bitmaps, if (reduceMotion) 0 else 600) }
+        runCatching { MapGround.put(s, pictures, bitmaps, if (reduceMotion) 0 else 600) }
     }
     LaunchedEffect(light == null, palette.isDark) { if (light == null) { sky = null; lookCallback?.invoke(MapLook(topDark = palette.isDark)) } }
+    // Everything but a part of a drive lies on the land in the theme's colours.
+    val shown = remember(routes, markers, circles, center) {
+        MapGround.box(routes.asSequence().flatMap { r -> (0 until r.size).asSequence().map { r.lat[it] to r.lon[it] } } + markers.asSequence().map { it.lat to it.lon } +
+            circles.asSequence().map { it.lat to it.lon } + listOfNotNull(center).asSequence())
+    }
+    MapLand(if (light == null) style else null, shown, MapGround.tone(palette.isDark), reduceMotion, ground)
     // What the middle of the map had for a sky, and what is behind the buttons.
     DisposableEffect(map, style, light, part, pictured, fit, frame) {
         val m = map
@@ -600,31 +605,6 @@ private object LightLayers {
                 PropertyFactory.fillTranslate(arrayOf((sin(az) * far).toFloat(), (-cos(az) * far).toFloat())),
                 PropertyFactory.fillOpacity(if (length > 0) (0.34 * clear).toFloat() else 0f),
             )
-        }
-    }
-
-    fun hills(style: Style) {
-        style.getLayerAs<HillshadeLayer>(MapStyle.HILLS)?.apply {
-            hillshadeExaggerationTransition = TransitionOptions(600, 0)
-            setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.hillshadeExaggeration(0.45f))
-        }
-    }
-
-    /** The land as satellites saw it, in place of the usual season's colours. */
-    fun ground(style: Style, pictures: List<LandCover.Picture>, bitmaps: List<Bitmap>, ms: Long) {
-        var below = "background"
-        pictures.forEachIndexed { i, p ->
-            val id = "ground-$i"
-            val b = p.box
-            if (style.getSource(id) == null) {
-                style.addSource(ImageSource(id, LatLngQuad(LatLng(b.north, b.west), LatLng(b.north, b.east), LatLng(b.south, b.east), LatLng(b.south, b.west)), bitmaps[i]))
-                style.addLayerAbove(RasterLayer(id, id).withProperties(PropertyFactory.rasterFadeDuration(0f), PropertyFactory.rasterOpacity(0f)), below)
-                style.getLayerAs<RasterLayer>(id)?.apply {
-                    rasterOpacityTransition = TransitionOptions(ms, 0)
-                    setProperties(PropertyFactory.rasterOpacity(1f))
-                }
-            }
-            below = id
         }
     }
 
