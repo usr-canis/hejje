@@ -155,6 +155,10 @@ class TripFinalizer(
 
     /** Home <-> Work trips become "Commute", and a place's own tag goes on trips that end there. */
     private suspend fun autoTag(tripId: Long) {
+        val driverTag = settings.current.driverTag.trim()
+        if (driverTag.isNotEmpty()) {
+            trips.setTag(tripId, driverTag, true)
+        }
         val dao = zones ?: return
         val trip = trips.trip(tripId) ?: return
         val places = dao.all().map { it.toPlace() }

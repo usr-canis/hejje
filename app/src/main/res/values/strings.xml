@@ -1861,4 +1861,8 @@
     </plurals>
     <string name="obd_adapters">Adapters</string>
     <string name="obd_while_driving">While driving</string>
+    <string name="settings_driver_tag">Default driver tag</string>
+    <string name="settings_driver_tag_off">Off · tap to auto-tag trips recorded on this phone</string>
+    <string name="settings_driver_tag_on">Auto-tags new trips as “%1$s”</string>
+    <string name="settings_driver_tag_hint">Tag name (e.g. Me, Wife)</string>
 </resources>

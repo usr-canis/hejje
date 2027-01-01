@@ -101,6 +101,8 @@ data class SettingsData(
     val lastVehicleId: Long = com.canis.hejje.domain.Vehicle.FIRST_ID,
     /** The adapters ([com.canis.hejje.obd.ObdAdapters] JSON); null until first edited (then the one above). */
     val obdAdaptersJson: String? = null,
+    /** Per-phone tag automatically added to every new trip saved on this device (not synced via backup). */
+    val driverTag: String = "",
 ) {
     /** Every OBD adapter set up (empty: none). */
     val adapters: List<com.canis.hejje.obd.ObdAdapter> by lazy {

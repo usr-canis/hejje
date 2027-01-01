@@ -107,6 +107,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val vehicles = stringPreferencesKey("vehicles")
         val lastVehicleId = longPreferencesKey("lastVehicleId")
         val obdAdapters = stringPreferencesKey("obdAdapters")
+        val driverTag = stringPreferencesKey("driverTag")
     }
 
     private fun read(p: Preferences): SettingsData {
@@ -152,6 +153,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             followRoads = p[K.followRoads] ?: d.followRoads, roadsNote = p[K.roadsNote] ?: d.roadsNote,
             obdScale = p[K.obdScale] ?: d.obdScale, obdScaleCount = p[K.obdScaleCount] ?: 0,
             vehiclesJson = p[K.vehicles], lastVehicleId = p[K.lastVehicleId] ?: d.lastVehicleId, obdAdaptersJson = p[K.obdAdapters],
+            driverTag = p[K.driverTag] ?: "",
         )
     }
 
@@ -178,6 +180,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.liveHiddenPlaces, s.liveHiddenPlaces.takeIf { it.isNotEmpty() }?.map(Long::toString)?.toSet())
         set(K.followRoads, s.followRoads); set(K.roadsNote, s.roadsNote)
         set(K.vehicles, s.vehiclesJson); set(K.lastVehicleId, s.lastVehicleId); set(K.obdAdapters, s.obdAdaptersJson)
+        set(K.driverTag, s.driverTag.ifBlank { null })
     }
 
     /** Always holds the latest settings; loaded once up front so background receivers can read it at once. */

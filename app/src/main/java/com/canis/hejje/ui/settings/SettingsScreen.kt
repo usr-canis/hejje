@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -173,11 +174,45 @@ fun SettingsScreen(onBack: () -> Unit, open: Int = -1, onOpen: (String) -> Unit)
                 )
             }
             if (group < 0) item {
+                var editingDriverTag by remember { mutableStateOf(false) }
+                val currentTag = s.driverTag.trim()
+                if (editingDriverTag) {
+                    var draft by remember(s.driverTag) { mutableStateOf(s.driverTag) }
+                    AlertDialog(
+                        onDismissRequest = { editingDriverTag = false },
+                        title = { Text(stringResource(R.string.settings_driver_tag)) },
+                        text = {
+                            OutlinedTextField(
+                                value = draft,
+                                onValueChange = { draft = it },
+                                label = { Text(stringResource(R.string.settings_driver_tag_hint)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val cleaned = draft.trim()
+                                scope.launch { container.settings.update { it.copy(driverTag = cleaned) } }
+                                editingDriverTag = false
+                            }) { Text(stringResource(R.string.action_save)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { editingDriverTag = false }) { Text(stringResource(R.string.action_cancel)) }
+                        },
+                    )
+                }
                 @Composable
                 fun open(i: Int) = SettingRow(stringResource(groups[i].first), stringResource(groups[i].second), chevron = true, icon = icons[i]) { group = i }
                 Header(R.string.settings_drives)
                 RowGroup {
                     SettingRow(stringResource(R.string.garage), stringResource(R.string.garage_summary), chevron = true, icon = HejjeIcons.Car) { onOpen(Routes.GARAGE) }
+                    SettingRow(
+                        stringResource(R.string.settings_driver_tag),
+                        if (currentTag.isEmpty()) stringResource(R.string.settings_driver_tag_off)
+                        else stringResource(R.string.settings_driver_tag_on, currentTag),
+                        chevron = true,
+                    ) { editingDriverTag = true }
                     open(0); open(1)
                 }
                 Header(R.string.settings_phone)
