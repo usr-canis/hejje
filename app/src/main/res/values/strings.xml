@@ -1861,4 +1861,9 @@
     </plurals>
     <string name="obd_adapters">Adapters</string>
     <string name="obd_while_driving">While driving</string>
+    <string name="vehicle_merge_gap">Join stops under</string>
+    <string name="vehicle_merge_gap_note">Set lower (e.g. Off or 5–10 min) for scooters and city errands so separate rides stay apart.</string>
+    <string name="vehicle_merge_gap_default">Default (%1$d min)</string>
+    <string name="vehicle_merge_gap_off">Off (separate trips)</string>
+    <string name="vehicle_merge_gap_min">%1$d min</string>
 </resources>

@@ -104,7 +104,8 @@ class TripFinalizer(
         val segment = segments.last()
         // Every reading stays with the trip; only then does the recording's own copy go.
         val pieces = com.canis.hejje.domain.TripRaw.pieces(raw, obd?.points(session).orEmpty())
-        val tripId = trips.keep({ trips.addRecording(segments, s.mergeGapMs, s.minTripM, vehicle.id, passenger, join) }, { pieces }) { rawDao.delete(session); obd?.delete(session) }
+        val mergeGapMs = (vehicle.mergeGapMin ?: s.mergeGapMin) * 60_000L
+        val tripId = trips.keep({ trips.addRecording(segments, mergeGapMs, s.minTripM, vehicle.id, passenger, join) }, { pieces }) { rawDao.delete(session); obd?.delete(session) }
         val distance = segments.sumOf { it.data.profile.dist.sum().toDouble() }.roundToLong().toString()
         when {
             tripId == null -> log?.add(LogKind.TRIP_SHORT, distance)

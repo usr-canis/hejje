@@ -49,6 +49,8 @@ data class Vehicle(
     val endOnDisconnect: Boolean = true,
     /** End the drive after this many minutes without moving (0: never). */
     val stillMin: Int = 15,
+    /** Join stops shorter than this many minutes into one trip (0: never, null: use global default). */
+    val mergeGapMin: Int? = null,
     /** Hard braking and acceleration: 0 = low, 1 = normal, 2 = high sensitivity. */
     val sensitivity: Int = 1,
     /** Cars, motorbikes and scooters: connect the OBD adapter (when one is set up) on its drives. */
@@ -95,6 +97,7 @@ data class Vehicle(
         /** Stored on a trip whose vehicle is not known yet: you are asked, nothing is guessed. */
         const val UNSET_ID = 0L
         val STILL_CHOICES = intArrayOf(10, 15, 30, 0)
+        val MERGE_CHOICES = intArrayOf(0, 5, 10, 15, 30, 60, 90, 120)
         /** The car every earlier trip was made in, before the garage existed. */
         val DEFAULT = Vehicle(FIRST_ID, "", VehicleKind.CAR)
         /** Stands in for the unknown vehicle: its figures are worked out like a car's, but the ones that depend on the vehicle are not shown. */

@@ -193,6 +193,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var stillPicker by rememberSaveable { mutableStateOf(false) }
+    var mergePicker by rememberSaveable { mutableStateOf(false) }
     var sensitivityPicker by rememberSaveable { mutableStateOf(false) }
     val fix = rememberFixer(onCar = {}) { refresh++ }
     val link = rememberCarLinker { refresh++ }
@@ -264,6 +265,16 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                 Text(
                     stringResource(R.string.vehicle_end_still_note), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp),
+                )
+                val mergeText = when (val m = v.mergeGapMin) {
+                    null -> stringResource(R.string.vehicle_merge_gap_default, s.mergeGapMin)
+                    0 -> stringResource(R.string.vehicle_merge_gap_off)
+                    else -> stringResource(R.string.vehicle_merge_gap_min, m)
+                }
+                SettingRow(stringResource(R.string.vehicle_merge_gap), mergeText) { mergePicker = true }
+                Text(
+                    stringResource(R.string.vehicle_merge_gap_note), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenPadding),
                 )
             }
             item(key = "style") {
@@ -354,6 +365,19 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
             v.stillMin,
             { m -> stillPicker = false; save { it.copy(stillMin = m) } },
             { stillPicker = false },
+        )
+    }
+    if (mergePicker) {
+        val defaultLabel = stringResource(R.string.vehicle_merge_gap_default, s.mergeGapMin)
+        val offLabel = stringResource(R.string.vehicle_merge_gap_off)
+        val choices = listOf<Pair<Int?, String>>(null to defaultLabel) +
+            Vehicle.MERGE_CHOICES.map { m -> m to if (m == 0) offLabel else stringResource(R.string.vehicle_merge_gap_min, m) }
+        ChoiceDialog(
+            stringResource(R.string.vehicle_merge_gap),
+            choices,
+            v.mergeGapMin,
+            { m -> mergePicker = false; save { it.copy(mergeGapMin = m) } },
+            { mergePicker = false },
         )
     }
     if (sensitivityPicker) {
