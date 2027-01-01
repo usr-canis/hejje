@@ -46,8 +46,12 @@ class CarPresenceService : CompanionDeviceService() {
         if (Build.VERSION.SDK_INT < 36) return
         val address = CarBluetooth.addressOf(this, event.associationId) ?: return
         when (event.event) {
-            DevicePresenceEvent.EVENT_BT_CONNECTED -> container.controller.carConnected(DriveLog.SOURCE_COMPANION, address)
-            DevicePresenceEvent.EVENT_BT_DISCONNECTED -> container.controller.carDisconnected(source = DriveLog.SOURCE_COMPANION, address = address)
+            DevicePresenceEvent.EVENT_BT_CONNECTED,
+            DevicePresenceEvent.EVENT_BLE_APPEARED,
+            -> container.controller.carConnected(DriveLog.SOURCE_COMPANION, address)
+            DevicePresenceEvent.EVENT_BT_DISCONNECTED,
+            DevicePresenceEvent.EVENT_BLE_DISAPPEARED,
+            -> container.controller.carDisconnected(source = DriveLog.SOURCE_COMPANION, address = address)
         }
     }
 

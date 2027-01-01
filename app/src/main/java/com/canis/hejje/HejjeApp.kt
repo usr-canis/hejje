@@ -23,6 +23,8 @@ class HejjeApp : Application() {
         container.controller.recover()
         // A vehicle's device that connected while the app was not running.
         container.controller.catchUp()
+        // Keep a chip-level BLE auto-connect request open for BLE-only vehicles.
+        container.bleWatcher.watch(container.settings.data.map { it.vehicles })
         com.canis.hejje.recording.OldMotionStart.clear(this)
         container.scope.launch { container.log.prune() }
         container.scope.launch { container.upgradeStats() }

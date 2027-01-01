@@ -45,6 +45,15 @@ object CarBluetooth {
             main.post { callback(false) }
             return
         }
+        val btManager = context.getSystemService(BluetoothManager::class.java)
+        val gattConnected = runCatching {
+            btManager?.getConnectedDevices(BluetoothProfile.GATT)
+                ?.any { it.address.equals(address, ignoreCase = true) } == true
+        }.getOrDefault(false)
+        if (gattConnected) {
+            main.post { callback(true) }
+            return
+        }
         val profiles = intArrayOf(BluetoothProfile.HEADSET, BluetoothProfile.A2DP)
         var remaining = profiles.size
         var done = false

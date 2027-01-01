@@ -37,6 +37,8 @@ class AppContainer(val app: Application) {
     val settings = SettingsStore(app, scope)
     val db = HejjeDb.create(app)
     val trips = TripRepository(db, { id, at -> settings.current.car(id, at) }) { settings.current.vehicles }
+    /** Chip-level BLE auto-connect watcher for BLE-only vehicles (e.g. scooters without Classic BT audio). */
+    val bleWatcher by lazy { com.canis.hejje.recording.BleAutoConnectWatcher(app, controller, scope) }
     /** The lines of all drives, for the map of every road driven. */
     val roadLines by lazy { com.canis.hejje.ui.insights.RoadLines(this) }
     val notifier = Notifier(app)
